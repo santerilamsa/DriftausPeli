@@ -28,12 +28,12 @@ Oikaise auto nostamalla kaasu.
 Pisteitä kertyy driftatusta matkasta: jyrkempi luisukulma antaa enemmän. Törmäys vie käynnissä olevan driftin pisteet.
 Kierros päättyy maaliviivalle.
 
-## Auton malli
+## Autojen mallit
 
-Auto mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
+Autot (viima, kulma ja jyry) mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
 
 ```
-blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.glb
+blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public/models/kulma.glb
 ```
 
 ## Askeleet
@@ -53,3 +53,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 13. Pisteet ja maali
 - [x] 14. Kaiteiden tilalle hidastava piennar ja kiviä
 - [x] 15. Uudet kentät: Talvitie ja Satama
+- [x] 16. Kaksi uutta autoa ja autovalinta

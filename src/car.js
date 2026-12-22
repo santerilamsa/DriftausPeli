@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/car.glb`;
+const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
 const FRONT = -2.3;
 const ROAD_LEVEL = 0.05;
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
@@ -34,36 +34,9 @@ function createReflections(renderer) {
   return texture;
 }
 
-/**
- * Lataa auton. Keula osoittaa paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0.
- * Malli tehdään skriptillä tools/blender/car.py.
- */
-export async function createCar(renderer) {
-  const { scene: model } = await new GLTFLoader().loadAsync(MODEL_URL);
-  const envMap = createReflections(renderer);
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-    const { material } = object;
-    material.envMap = envMap;
-    // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
-    object.castShadow = SHADOW_MATERIALS.has(material.name);
-    if (material.transparent) material.depthWrite = false;
-  });
-
-  const car = new THREE.Group();
-  car.add(model);
-
-  // Molempien ajovalojen yhteinen valokeila
-  const beam = new THREE.SpotLight(0xe8f0ff, 900, 70, 0.45, 0.7, 1.8);
-  beam.position.set(0, 0.62, FRONT - 0.1);
-  beam.target.position.set(0, 0, -18);
-  car.add(beam, beam.target);
-
-  const frontSpin = new THREE.Quaternion();
-  const rearSpin = new THREE.Quaternion();
-  const turn = new THREE.Quaternion();
-  const body = model.getObjectByName('Body');
-  const parts = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
+/** Etsii mallista korin ja kääntyvät osat. */
+function readParts(model, frontSpin, rearSpin) {
+  const wheels = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
     const object = model.getObjectByName(name);
     return {
       object,
@@ -72,18 +45,74 @@ export async function createCar(renderer) {
       steers: FRONT_PARTS.includes(name),
     };
   });
+  return { model, body: model.getObjectByName('Body'), wheels };
+}
+
+/**
+ * Pelaajan auto. Keula osoittaa paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0.
+ * Malli vaihdetaan show-kutsulla, ja jo ladatut mallit pysyvät muistissa.
+ */
+export function createCar(renderer) {
+  const loader = new GLTFLoader();
+  const envMap = createReflections(renderer);
+  const frontSpin = new THREE.Quaternion();
+  const rearSpin = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
+  const loaded = new Map();
+  let wanted = null;
+  let parts = null;
+
+  async function load(id) {
+    const { scene: model } = await loader.loadAsync(modelUrl(id));
+    model.traverse((object) => {
+      if (!object.isMesh) return;
+      const { material } = object;
+      material.envMap = envMap;
+      // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
+      object.castShadow = SHADOW_MATERIALS.has(material.name);
+      if (material.transparent) material.depthWrite = false;
+    });
+    return readParts(model, frontSpin, rearSpin);
+  }
+
+  const car = new THREE.Group();
+
+  // Molempien ajovalojen yhteinen valokeila
+  const beam = new THREE.SpotLight(0xe8f0ff, 900, 70, 0.45, 0.7, 1.8);
+  beam.position.set(0, 0.62, FRONT - 0.1);
+  beam.target.position.set(0, 0, -18);
+  car.add(beam, beam.target);
+
+  /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
+  async function show(id) {
+    wanted = id;
+    if (!loaded.has(id)) loaded.set(id, load(id));
+    let next;
+    try {
+      next = await loaded.get(id);
+    } catch (error) {
+      loaded.delete(id); // seuraava valinta yrittää uudelleen
+      throw error;
+    }
+    if (wanted !== id) return; // pelaaja ehti valita toisen
+    if (parts) car.remove(parts.model);
+    parts = next;
+    car.add(parts.model);
+  }
 
   /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
   function applyVehicle(vehicle) {
     car.position.set(vehicle.x, ROAD_LEVEL, vehicle.z);
     car.rotation.y = vehicle.heading;
+    if (!parts) return;
+    const { body, wheels } = parts;
     body.rotation.x = THREE.MathUtils.clamp(vehicle.acceleration * 0.0022, -0.03, 0.03);
     body.rotation.z = THREE.MathUtils.clamp(-vehicle.lateral * 0.0035, -0.04, 0.04);
 
     frontSpin.setFromAxisAngle(AXIS_X, vehicle.frontSpin);
     rearSpin.setFromAxisAngle(AXIS_X, vehicle.rearSpin);
     turn.setFromAxisAngle(AXIS_Y, vehicle.steer);
-    for (const { object, rest, spin, steers } of parts) {
+    for (const { object, rest, spin, steers } of wheels) {
       object.quaternion.identity();
       if (steers) object.quaternion.multiply(turn);
       if (spin) object.quaternion.multiply(spin);
@@ -98,5 +127,5 @@ export async function createCar(renderer) {
     return [-0.5, 0.5].map((x) => ({ position: car.localToWorld(new THREE.Vector3(x, 0.73, 2.35)), color: tailColor }));
   }
 
-  return { object: car, applyVehicle, tailLights };
+  return { object: car, show, applyVehicle, tailLights };
 }

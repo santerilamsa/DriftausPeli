@@ -26,19 +26,28 @@ const time = (seconds) => {
 };
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQuit }) {
+export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
     <form class="menu-panel" data-view="main">
       <h1>Driftaus<span>Peli</span></h1>
       <fieldset>
-        <legend>Valitse kenttä</legend>
+        <legend>Kenttä</legend>
         ${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
             ${trackOutline(line)}
             <span><strong>${name}</strong><small>${description}</small><small data-record="${id}"></small></span>
+          </label>`).join('')}
+      </fieldset>
+      <fieldset class="cars">
+        <legend>Auto</legend>
+        ${cars.map(({ id, name, description, color }) => `
+          <label class="car">
+            <input type="radio" name="car" value="${id}">
+            <i style="background: ${color}"></i>
+            <span><strong>${name}</strong><small>${description}</small></span>
           </label>`).join('')}
       </fieldset>
       <button class="primary" type="submit">Aja</button>
@@ -48,19 +57,22 @@ export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQu
       <h2>Tauko</h2>
       <button class="primary" type="button" data-action="resume">Jatka</button>
       <button type="button" data-action="restart">Aloita alusta</button>
-      <button type="button" data-action="quit">Vaihda kenttää</button>
+      <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>
     <div class="menu-panel" data-view="result" role="dialog" aria-label="Tulos">
       <h2>Maalissa</h2>
       <p class="result-score"></p>
       <p class="result-details"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
-      <button type="button" data-action="quit">Vaihda kenttää</button>
+      <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
 
   const form = root.querySelector('form');
-  form.addEventListener('change', () => onSelect(form.level.value));
+  form.addEventListener('change', ({ target }) => {
+    if (target.name === 'car') onSelectCar(target.value);
+    else onSelectLevel(target.value);
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     onPlay();
@@ -83,10 +95,11 @@ export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQu
     },
 
     /** view: 'main', 'pause', 'result' tai null, kun valikko on piilossa. */
-    show(view, levelId) {
+    show(view, selected) {
       root.hidden = !view;
       for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
-      if (levelId) form.querySelector(`[value="${levelId}"]`).checked = true;
+      form.level.value = selected.level;
+      form.car.value = selected.car;
       if (view === 'main') showRecords();
       const focus = view === 'main' ? 'input:checked' : '.primary';
       if (view) root.querySelector(`[data-view="${view}"] ${focus}`).focus();
