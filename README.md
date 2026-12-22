@@ -65,3 +65,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 24. Neljäs kenttä: Kaupunki
 - [x] 25. Vauhdin tuntu: elävä kamera ja reunojen sumennus
 - [x] 26. Autot heijastavat ympäristönsä valot
+- [x] 27. Hienommat kentät: järvet, mökit, sataman kalusto ja elävä kaupunki

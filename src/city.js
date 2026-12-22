@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
-import { NEON, createNeon } from './neon.js';
+import { NEON, SHOP_WORDS, createNeon } from './neon.js';
+import { MODELS, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
+import { createShopfronts } from './shopfront.js';
 import { createTunnel, tunnelRange } from './tunnel.js';
 
 const FRONT = EDGE_OFFSET + 3.4; // talojen julkisivu keskilinjasta
@@ -11,7 +13,11 @@ const TOWERS = 90;
 const TOWER_REACH = 95;
 const BOLLARD_SPACING = 3; // näytepisteinä
 const NEON_COLORS = [0xff2a6d, 0x25d5ff, 0x9b4dff, 0xff5a1f, 0x2bff9a, 0xff3b3b, 0x4d7cff, 0xffc53d];
-const WALLS = [0x5b5550, 0x4a4d55, 0x64574c, 0x3f4650, 0x57504f, 0x6a6660];
+const WALLS = [0x6e6257, 0x565b66, 0x7d5e4c, 0x4a5563, 0x6a5452, 0x857c70];
+const PAINTS = [0xa7abb0, 0x1c1e22, 0x7a1d1a, 0x1f3556, 0xd2d0c8, 0x2f4a3c, 0x54585e, 0x8c6a2c];
+const UMBRELLAS = [0x9a2c30, 0x2c5c8c, 0xcfc9bd, 0x3a3a42, 0xb8862c, 0x3d7a62];
+const PARKED = EDGE_OFFSET + 1.8; // pysäköidyn auton keskikohta
+const FLOOR = 4.6; // ensimmäinen asuinkerros
 
 /** Kahden kierretyn suorakulmion törmäys ylhäältä katsottuna. */
 export function overlaps(a, b) {
@@ -129,12 +135,31 @@ function createFacadeMaterial() {
           float far = smoothstep(0.35, 0.9, max(soft.x, soft.y));
           float luck = pick(id + floor(vSeed * 91.0));
           float floorLit = step(0.86, pick(vec2(id.y, floor(vSeed * 57.0))));
+          float wall = pick(floor(vWall.xy * vec2(3.2, 11.0) + vec2(0.5 * mod(floor(vWall.y * 11.0), 2.0), 0.0)));
+          float bricks = step(fract(vSeed * 3.7), 0.5) * (1.0 - smoothstep(0.02, 0.09, fwidth(vWall.y)));
+          diffuseColor.rgb *= 1.0 + 0.45 * (wall - 0.5) * bricks;
+          diffuseColor.rgb *= 0.82 + 0.36 * pick(floor(vWall.xy / vec2(4.6, 3.1)) + floor(vSeed * 31.0)) * (1.0 - far);
+          // Vaalea karmi ja ikkunapenkki
+          vec2 trim = 1.0 - smoothstep(0.5 - margin + 0.03 - soft, 0.5 - margin + 0.03 + soft, inside);
+          float frame = trim.x * trim.y * step(4.6, vWall.y) * step((id.y + 1.0) * cell.y + 4.9, vHeight) * (1.0 - window) * (1.0 - far);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.28), 0.55 * frame);
+          // Ristikarmi, verhot ja kattovalo ikkunan sisällä
+          vec2 at = (fract(grid) - margin) / (1.0 - 2.0 * margin);
+          float cross_ = style > 0.6 ? abs(fract(at.x * 3.0) - 0.5) - 0.47 : 0.02 - min(abs(at.x - 0.5), abs(at.y - 0.62) * 1.4);
+          window *= 1.0 - (1.0 - far) * smoothstep(-soft.x, soft.x, cross_) * 0.9;
+          float drape = pick(id + 5.0 + floor(vSeed * 23.0));
+          float curtain = step(0.45, drape) * step(0.5 - 0.42 * drape, abs(at.x - 0.5)) * (0.75 + 0.25 * sin(at.x * 90.0));
+          float blind = step(drape, 0.22) * step(0.35 + drape * 2.0, at.y);
           float lit = mix(max(step(0.68, luck), floorLit * step(0.15, luck)), 0.36, far);
           window = mix(window, 0.3 * step(4.6, vWall.y), far);
           float tone = pick(id.yx + 17.0 + floor(vSeed * 13.0));
           vec3 warm = mix(vec3(1.0, 0.56, 0.24), vec3(0.62, 0.80, 1.0), step(0.74, tone));
           float shade = 0.35 + 0.65 * smoothstep(0.1, 0.9, fract(grid.y)) * (0.5 + 0.5 * tone);
-          totalEmissiveRadiance += warm * window * lit * mix(shade, 0.6, far) * 0.75;
+          float ceiling = smoothstep(0.35, 0.0, length((at - vec2(0.5, 0.95)) * vec2(1.0, 1.6)));
+          float room = shade * (1.0 - 0.55 * curtain) * (1.0 - 0.6 * blind) + 0.7 * ceiling;
+          totalEmissiveRadiance += warm * window * lit * mix(room, 0.6, far) * 0.75;
+          // Pimeistä ikkunoista heijastuu kaupungin kajo.
+          totalEmissiveRadiance += vec3(0.016, 0.014, 0.026) * window * (1.0 - lit) * (0.4 + at.y) * (1.0 - far);
           diffuseColor.rgb *= 1.0 - 0.75 * window;
           // Kerrosten listat ja tummempi kivijalka
           diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - far) * (1.0 - smoothstep(0.0, 0.07, fract(grid.y))) * step(4.6, vWall.y);
@@ -152,14 +177,14 @@ function createBuildings(plan, random) {
   const mesh = new THREE.InstancedMesh(geometry, createFacadeMaterial(), plan.length);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  plan.forEach(({ x, z, width, height, depth, angle }, i) => {
+  plan.forEach(({ x, z, width, height, depth, angle, seed }, i) => {
     dummy.position.set(x, 0, z);
     dummy.rotation.y = angle;
     dummy.scale.set(width, height, depth);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
     mesh.setColorAt(i, color.set(WALLS[Math.floor(random() * WALLS.length)]).multiplyScalar(0.7 + random() * 0.6));
-    data.set([width, height, depth, random()], i * 4);
+    data.set([width, height, depth, seed], i * 4);
   });
   geometry.setAttribute('building', new THREE.InstancedBufferAttribute(data, 4));
   mesh.frustumCulled = false;
@@ -170,10 +195,13 @@ function createBuildings(plan, random) {
 function planSigns(plan, random) {
   const signs = [];
   const pools = [];
+  const washes = [];
+  const shops = [];
   const house = new THREE.Object3D();
   const local = new THREE.Object3D();
   const pickColor = () => NEON_COLORS[Math.floor(random() * NEON_COLORS.length)];
-  for (const { x, z, width, height, depth, angle, street } of plan) {
+  for (const building of plan) {
+    const { x, z, width, height, depth, angle, street } = building;
     house.position.set(x, 0, z);
     house.rotation.y = angle;
     house.updateMatrix();
@@ -196,28 +224,45 @@ function planSigns(plan, random) {
       continue;
     }
     // Näyteikkuna ja sen yllä kyltti
-    const shop = random() < 0.8;
+    const shop = random() < 0.92;
+    building.shop = shop;
+    let words = [];
     if (shop) {
-      add([0, 1.95, face], 0, 0, [width * 0.86, 3], NEON.shops[random() < 0.5 ? 0 : 1], random() < 0.6 ? 0xffc38a : 0xa9d4ff, 0.75);
+      const roll = random();
+      const kind = roll < 0.18 ? 0 : roll < 0.36 ? 1 : roll < 0.74 ? 2 : 3;
+      words = SHOP_WORDS[kind];
+      const warm = kind > 0 && random() < 0.75;
+      const [wide, tall] = [width * 0.86, 3];
+      add([0, 1.95, face], 0, 0, [wide, tall], NEON.shops[kind % 2], warm ? 0xffc38a : 0xa9d4ff, 0.75);
+      shops.push({
+        matrix: signs.at(-1).matrix, width: wide, height: tall, kind, seed: random(), tint: kind === 3 ? 0xffffff : warm ? 0xffd2a0 : 0xd4e8ff,
+      });
     }
     if (shop && random() < 0.85) {
       const color = pickColor();
       const wide = Math.min(width * 0.7, 9);
-      add([(random() - 0.5) * (width - wide), 5, face + 0.1], 0, 0, [wide, wide / 4], word(), color, 1.35);
-      house.updateMatrix();
+      add([(random() - 0.5) * (width - wide), 5, face + 0.1], 0, 0, [wide, wide / 4], words[Math.floor(random() * words.length)], color, 1.35);
       pools.push({ position: new THREE.Vector3(0, 0, depth / 2 + 3.4).applyMatrix4(house.matrix), color });
+      washes.push({ matrix: signs.at(-1).matrix, size: [wide * 2.1, 9], color });
     }
     // Seinästä ulkoneva pystykyltti näkyy kauas katua pitkin.
     if (random() < 0.5 && height > 14) {
       const tall = 5 + random() * 3;
       add([(random() < 0.5 ? -1 : 1) * (width / 2 - 0.8), 6.6 + tall / 2, depth / 2 + 1.1], Math.PI / 2, Math.PI / 2, [tall, tall / 4], word(), pickColor(), 1.4);
+      const { matrix, color } = signs.at(-1);
+      local.position.setFromMatrixPosition(matrix.clone().premultiply(house.matrix.clone().invert())).setZ(face - 0.04);
+      local.rotation.set(0, 0, 0);
+      local.updateMatrix();
+      washes.push({ matrix: house.matrix.clone().multiply(local.matrix), size: [9, tall * 1.9], color });
     }
+    // Valomainos katolla
+    if (random() < 0.16 && height < 26) add([0, height + 2.3, depth / 2 - 0.6], 0, 0, [Math.min(width * 0.9, 12), Math.min(width * 0.9, 12) / 4], word(), pickColor(), 1.3);
   }
-  return { signs, pools };
+  return { signs, pools, washes, shops };
 }
 
-/** Kylttien väri jalkakäytävällä ja kadun reunassa. */
-function createPools(pools) {
+/** Kylttien ja lamppujen hehku pinnoilla: pools maassa ja washes seinillä. */
+function createPools(pools, washes) {
   const material = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
       varying vec2 vAt;
@@ -244,13 +289,21 @@ function createPools(pools) {
     `,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), material, pools.length);
+  const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), material, pools.length + washes.length);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   pools.forEach(({ position, color: hex }, i) => {
     matrix.makeScale(17, 1, 17).setPosition(position.x, 0.072, position.z);
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, color.set(hex));
+  });
+  const turned = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+  washes.forEach(({ matrix: place, size: [w, h], color: hex }, i) => {
+    const [position, spin, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    place.decompose(position, spin, scale);
+    matrix.compose(position, spin, scale.set(w, h, 1)).multiply(turned);
+    mesh.setMatrixAt(pools.length + i, matrix);
+    mesh.setColorAt(pools.length + i, color.set(hex).multiplyScalar(0.9));
   });
   mesh.frustumCulled = false;
   return mesh;
@@ -276,15 +329,177 @@ function createBollards(samples, [first, last]) {
   return group;
 }
 
-/** Yöllinen kaupunki: talot, neonvalot, tunneli ja pollarit. */
-export function createCity({ samples }, noise, tunnel) {
+/** Talojen reliefi: räystäät, listat, parvekkeet, markiisit ja kattojen laitteet. */
+function createDetails(plan, random) {
+  const boxes = [];
+  const beacons = [];
+  for (const building of plan) {
+    const { width, height, depth, street, seed } = building;
+    const house = new THREE.Matrix4().makeRotationY(building.angle).setPosition(building.x, 0, building.z);
+    const add = (size, position, color, tilt = 0) => boxes.push({ x: building.x, z: building.z, house, size, position, color, tilt });
+    const stone = random() < 0.5 ? 0x8a8278 : 0x4c4e55;
+    add([width + 0.5, 0.55, depth + 0.5], [0, height + 0.05, 0], stone);
+    add([width - 0.6, 0.5, depth - 0.6], [0, height + 0.12, 0], 0x1c1d21);
+    // Hissikonehuone, ilmastointi, vesisäiliö ja antenni
+    add([3 + random() * 2, 2.4, 3.2], [(random() - 0.5) * width * 0.5, height + 1.4, (random() - 0.5) * depth * 0.4], 0x45474d);
+    for (let i = 0; i < 2; i++) add([1.6, 1.1, 1.3], [(random() - 0.5) * width * 0.75, height + 0.9, depth * (0.1 + random() * 0.28)], 0x767a80);
+    if (!street) {
+      if (random() < 0.6) {
+        const [x, tall] = [(random() - 0.5) * width * 0.4, 6 + random() * 8];
+        add([0.22, tall, 0.22], [x, height + tall / 2, 0], 0x55585e);
+        beacons.push(new THREE.Vector3(x, height + tall, 0).applyMatrix4(house));
+      }
+      continue;
+    }
+    const front = depth / 2;
+    add([width + 0.12, 0.26, 0.5], [0, 3.72, front], stone);
+    for (const side of [-1, 1]) add([0.55, height - 3.8, 0.36], [side * (width / 2 - 0.28), (height + 3.8) / 2, front], stone);
+    if (building.shop && random() < 0.42) {
+      // Raidallinen markiisi näyteikkunan yllä
+      const stripes = Math.round((width * 0.86) / 0.75);
+      const cloth = [0x9c2f2a, 0x2a5a48, 0x2c4470, 0xa86a24][Math.floor(random() * 4)];
+      for (let i = 0; i < stripes; i++) {
+        add([0.75, 0.05, 1.25], [(i - (stripes - 1) / 2) * 0.75, 3.36, front + 0.62], i % 2 ? 0xc9c3b4 : cloth, 0.42);
+      }
+    }
+    // Parvekkeet osuvat julkisivun ikkunoiden kohdalle.
+    const wideWindows = (((seed + 3) * 7.31) % 1) > 0.6;
+    if (!wideWindows && random() < 0.5) {
+      const columns = Math.floor(width / 2 / 2.3) - 1;
+      for (let column = -columns; column < columns; column += 2) {
+        for (let y = FLOOR + 3.1; y < height - 3; y += 3.1) {
+          const x = (column + 0.5) * 2.3;
+          add([2.1, 0.14, 1.1], [x, y + 0.35, front + 0.5], 0x77736c);
+          add([2.1, 0.75, 0.05], [x, y + 0.8, front + 1.03], stone);
+        }
+      }
+    } else {
+      for (let i = 0; i < 5; i++) add([0.85, 0.6, 0.4], [(Math.floor(random() * 5) - 2) * (width / 6), FLOOR + 3.2 + Math.floor(random() * ((height - 11) / 3.1)) * 3.1, front + 0.2], 0x9a9c9e);
+    }
+  }
+  const group = new THREE.Group();
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  const paint = new THREE.MeshLambertMaterial();
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  for (const area of byArea(boxes)) {
+    const mesh = new THREE.InstancedMesh(cube, paint, area.length);
+    area.forEach(({ house, size, position, color: hex, tilt }, i) => {
+      dummy.position.set(...position);
+      dummy.rotation.x = tilt;
+      dummy.scale.set(...size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix.premultiply(house));
+      mesh.setColorAt(i, color.set(hex));
+    });
+    group.add(mesh);
+  }
+  const lights = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xff2a1c, fog: false }), beacons.length);
+  beacons.forEach(({ x, y, z }, i) => lights.setMatrixAt(i, dummy.matrix.makeTranslation(x, y, z)));
+  group.add(lights);
+  return group;
+}
+
+/** Pysäköidyt autot, kulkijat ja liikennevalot. Kaikki ovat ajettavan alueen ulkopuolella. */
+export function planStreetLife(samples, [first, last], crossings, random) {
+  const count = samples.length;
+  const spacing = samples[0].position.distanceTo(samples[1].position);
+  const near = (i, center, reach) => Math.abs(((i - center + count * 1.5) % count) - count / 2) < reach;
+  const inTunnel = (i) => i > first - 5 && i < last + 5;
+  const signalPosts = crossings.map((place) => Math.round(place * count));
+  const [cars, walkers] = [[], []];
+  for (const side of [-1, 1]) {
+    for (let i = 4; i < count - 4;) {
+      const spot = roadside(samples[i], side, PARKED);
+      const free = !inTunnel(i) && signalPosts.every((post) => !near(i, post, 7)) && isOffRoad(samples, spot, 1.9, 4.8, EDGE_OFFSET + 0.35);
+      if (!free || random() < 0.3) {
+        if (free && random() < 0.75) {
+          const offset = EDGE_OFFSET + 1.1 + random() * 1.7;
+          for (let person = 0, group = random() < 0.35 ? 2 : 1; person < group; person++) {
+            const at = roadside(samples[i], side, offset + person * 0.7);
+            walkers.push({ ...at, turn: at.turn + (random() < 0.5 ? 0 : Math.PI) + (random() - 0.5) * 0.7, scale: 0.94 + random() * 0.12, color: UMBRELLAS[Math.floor(random() * UMBRELLAS.length)] });
+          }
+        }
+        i += Math.round((4 + random() * 9) / spacing);
+        continue;
+      }
+      const roll = random();
+      const model = roll < 0.42 ? 'sedan' : roll < 0.78 ? 'hatch' : roll < 0.9 ? 'van' : 'taxi';
+      // Oikealla puolella keula osoittaa ajosuuntaan.
+      cars.push({ ...spot, model, color: model === 'taxi' ? 0xd9a21c : PAINTS[Math.floor(random() * PAINTS.length)] });
+      i += Math.ceil(5.6 / spacing);
+    }
+  }
+  const signals = signalPosts.filter((i) => !inTunnel(i)).flatMap((i) => [
+    { ...roadside(samples[(i + 6) % count], 1, EDGE_OFFSET + 0.5) },
+    { ...roadside(samples[i - 2], -1, EDGE_OFFSET + 0.5) },
+  ]);
+  return { cars, walkers, signals };
+}
+
+function createStreetLife({ cars, walkers, signals }) {
+  const group = new THREE.Group();
+  const paint = createPropMaterial(true);
+  const plain = createPropMaterial();
+  const add = (name, material, places) => {
+    const model = buildModel(MODELS[name]());
+    for (const area of byArea(places)) group.add(repeatModel(model, material, area));
+  };
+  const of = (...models) => cars.filter(({ model }) => models.includes(model));
+  add('sedan', paint, of('sedan', 'taxi'));
+  add('hatch', paint, of('hatch'));
+  add('van', paint, of('van'));
+  add('taxiSign', plain, of('taxi'));
+  add('walker', plain, walkers);
+  add('signal', plain, signals);
+
+  // Autojen alla on pehmeä varjo.
+  const shade = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }), cars.length,
+  );
+  const dummy = new THREE.Object3D();
+  cars.forEach(({ x, z, turn }, i) => {
+    dummy.position.set(x, 0.066, z);
+    dummy.rotation.y = turn;
+    dummy.scale.set(2.5, 1, 5.6);
+    dummy.updateMatrix();
+    shade.setMatrixAt(i, dummy.matrix);
+  });
+  group.add(shade);
+  return group;
+}
+
+/** Liikennevalojen heijastukset märässä kadussa. */
+const signalGlow = (signals) => signals.flatMap(({ x, z, turn }) => {
+  const post = new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z);
+  return [2.9, 5.4].map((along) => ({
+    matrix: post.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(along, 5.3, -0.16)).scale(new THREE.Vector3(2.4, 2.4, 1)),
+    image: NEON.dot, color: 0x18ff8c, brightness: 1.6,
+  }));
+});
+
+/** Yöllinen kaupunki: talot, neonvalot, tunneli, pollarit ja kadun elämä. */
+export function createCity({ samples }, noise, { tunnel, road: { crossings } }) {
   const random = createRandom(57);
   const range = tunnelRange(tunnel, samples.length);
-  const plan = planBuildings(samples, range, random);
-  const { signs, pools } = planSigns(plan, random);
+  const plan = planBuildings(samples, range, random).map((building) => ({ ...building, seed: random() }));
+  const { signs, pools, washes, shops } = planSigns(plan, random);
   const passage = createTunnel(samples, range);
-  const neon = createNeon([...signs, ...passage.signs], noise, random);
+  const life = planStreetLife(samples, range, crossings, random);
+  const neon = createNeon([...signs, ...passage.signs, ...signalGlow(life.signals)], noise, random);
+  const shopfronts = createShopfronts(shops);
   const object = new THREE.Group();
-  object.add(createBuildings(plan, random), createBollards(samples, range), passage.object, createPools(pools), neon.object);
-  return { object, update: neon.update, dispose: neon.dispose };
+  object.add(
+    createBuildings(plan, random), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
+    passage.object, shopfronts.object, createPools(pools, washes), neon.object,
+  );
+  return {
+    object,
+    update: neon.update,
+    dispose() {
+      neon.dispose();
+      shopfronts.dispose();
+    },
+  };
 }
