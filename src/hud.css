@@ -1,0 +1,23 @@
+.hud {
+  position: fixed;
+  inset: 1.25rem 1.75rem auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: #eef2f6;
+  font: 1.05rem/1.1 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+}
+.hud[hidden] {
+  display: none;
+}
+.hud b {
+  font-size: 2.4rem;
+}
+.hud span {
+  margin-left: 0.6rem;
+  color: #e2a52f;
+  font-size: 1.6rem;
+}

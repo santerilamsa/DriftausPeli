@@ -1,4 +1,5 @@
 import './menu.css';
+import { readRecord } from './records.js';
 import { createTrack } from './road.js';
 
 const KEYS = [
@@ -17,6 +18,13 @@ function trackOutline(points) {
   return `<svg viewBox="-12 -12 ${(width + 24).toFixed(0)} ${(height + 24).toFixed(0)}" aria-hidden="true"><polygon points="${path}"/></svg>`;
 }
 
+const points = (value) => `${value.toLocaleString('fi-FI')} pistettä`;
+const time = (seconds) => {
+  const minutes = Math.floor(seconds / 60);
+  const rest = (seconds % 60).toFixed(1).replace('.', ',');
+  return minutes ? `${minutes} min ${rest} s` : `${rest} s`;
+};
+
 /** Aloitus- ja taukovalikko pelin päällä. */
 export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQuit }) {
   const root = document.createElement('div');
@@ -26,11 +34,11 @@ export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQu
       <h1>Driftaus<span>Peli</span></h1>
       <fieldset>
         <legend>Valitse kenttä</legend>
-        ${levels.map(({ id, name, description, points }) => `
+        ${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
-            ${trackOutline(points)}
-            <span><strong>${name}</strong><small>${description}</small></span>
+            ${trackOutline(line)}
+            <span><strong>${name}</strong><small>${description}</small><small data-record="${id}"></small></span>
           </label>`).join('')}
       </fieldset>
       <button class="primary" type="submit">Aja</button>
@@ -40,6 +48,13 @@ export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQu
       <h2>Tauko</h2>
       <button class="primary" type="button" data-action="resume">Jatka</button>
       <button type="button" data-action="restart">Aloita alusta</button>
+      <button type="button" data-action="quit">Vaihda kenttää</button>
+    </div>
+    <div class="menu-panel" data-view="result" role="dialog" aria-label="Tulos">
+      <h2>Maalissa</h2>
+      <p class="result-score"></p>
+      <p class="result-details"></p>
+      <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
       <button type="button" data-action="quit">Vaihda kenttää</button>
     </div>`;
   document.body.append(root);
@@ -53,14 +68,28 @@ export function createMenu({ levels, onSelect, onPlay, onResume, onRestart, onQu
   const actions = { resume: onResume, restart: onRestart, quit: onQuit };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
 
+  function showRecords() {
+    for (const element of root.querySelectorAll('[data-record]')) {
+      const record = readRecord(element.dataset.record);
+      element.textContent = record ? `Ennätys ${points(record)}` : '';
+    }
+  }
+
   return {
-    /** view: 'main', 'pause' tai null, kun valikko on piilossa. */
+    setResult(race, isRecord) {
+      root.querySelector('.result-score').textContent = points(race.score);
+      root.querySelector('.result-details').textContent =
+        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${time(race.time)}.`;
+    },
+
+    /** view: 'main', 'pause', 'result' tai null, kun valikko on piilossa. */
     show(view, levelId) {
       root.hidden = !view;
       for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
       if (levelId) form.querySelector(`[value="${levelId}"]`).checked = true;
-      const focus = view === 'main' ? 'input:checked' : '[data-action="resume"]';
-      if (view) root.querySelector(focus).focus();
+      if (view === 'main') showRecords();
+      const focus = view === 'main' ? 'input:checked' : '.primary';
+      if (view) root.querySelector(`[data-view="${view}"] ${focus}`).focus();
       else document.activeElement?.blur();
     },
   };

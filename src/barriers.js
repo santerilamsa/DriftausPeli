@@ -5,29 +5,30 @@ const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
 const BOUNCE = 0.2;
 const FRICTION = 0.22;
 
+/** Pistettä (x, z) lähin radan näytepiste, haettuna kohdan from ympäriltä. */
+export function nearestSample(samples, x, z, from, reach) {
+  const count = samples.length;
+  let best = from;
+  let bestDistance = Infinity;
+  for (let i = from - reach; i <= from + reach; i++) {
+    const index = ((i % count) + count) % count;
+    const { position } = samples[index];
+    const distance = (position.x - x) ** 2 + (position.z - z) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = index;
+    }
+  }
+  return best;
+}
+
 /** Tien kaiteet: kaksi seinää, jotka kulkevat vakioetäisyydellä keskilinjasta. */
 export function createBarriers(samples, offset) {
-  const count = samples.length;
   let current = null; // auton viimeisin kohta radalla
-
-  function nearest(x, z, from, reach) {
-    let best = from;
-    let bestDistance = Infinity;
-    for (let i = from - reach; i <= from + reach; i++) {
-      const index = ((i % count) + count) % count;
-      const { position } = samples[index];
-      const distance = (position.x - x) ** 2 + (position.z - z) ** 2;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = index;
-      }
-    }
-    return best;
-  }
 
   /** Pisteen sivusiirtymä keskilinjasta; oikea puoli on positiivinen. */
   function lateralOffset(x, z, from) {
-    const { position, right } = samples[nearest(x, z, from, 5)];
+    const { position, right } = samples[nearestSample(samples, x, z, from, 5)];
     return { right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
   }
 
@@ -39,7 +40,7 @@ export function createBarriers(samples, offset) {
 
     /** Työntää auton kaiteen sisäpuolelle ja muuttaa sen nopeutta jäykän kappaleen törmäyksenä. */
     collide(car) {
-      current = current === null ? nearest(car.x, car.z, 0, count) : nearest(car.x, car.z, current, 8);
+      current = nearestSample(samples, car.x, car.z, current ?? 0, current === null ? samples.length : 8);
       const sin = Math.sin(car.heading);
       const cos = Math.cos(car.heading);
       const velocity = velocityOf(car);

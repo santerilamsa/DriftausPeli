@@ -199,7 +199,7 @@ export function createSoundscape(context) {
   };
 }
 
-/** Pelin äänet. Selain sallii äänen vasta pelaajan ensimmäisestä painalluksesta, joten start kutsutaan siitä. */
+/** Pelin äänet. */
 export function createSound() {
   let context = null;
   let soundscape = null;
