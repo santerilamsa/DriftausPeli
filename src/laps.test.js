@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createBarriers, nearestSample } from './barriers.js';
+import { CARS, handlingOf } from './cars.js';
+import { LEVELS } from './levels.js';
+import { createRace } from './race.js';
+import { createTrack } from './road.js';
+import { createVehicle, updateVehicle } from './vehicle.js';
+
+const DT = 1 / 60;
+const GRIP = 8; // m/s², sivukiihtyvyys, jolla kuljettaja uskaltaa mutkaan
+const BRAKING = 7;
+const FASTEST = 45;
+
+/** Suurin vauhti joka kohdassa niin, että seuraaviin mutkiin ehtii jarruttaa. */
+function speedLimits(samples, spacing) {
+  const count = samples.length;
+  const limits = samples.map((_, i) => {
+    const turn = samples[(i + count - 3) % count].tangent.angleTo(samples[(i + 3) % count].tangent);
+    return Math.min(Math.sqrt((GRIP * 6 * spacing) / Math.max(turn, 1e-6)), FASTEST);
+  });
+  for (let i = 2 * count - 1; i >= 0; i--) {
+    const next = limits[(i + 1) % count];
+    limits[i % count] = Math.min(limits[i % count], Math.sqrt(next ** 2 + 2 * BRAKING * spacing));
+  }
+  return limits;
+}
+
+/** Testikuljettaja ajaa yhden kierroksen kaasulla, jarrulla ja ohjauksella. */
+function driveLap(track, limits, handling) {
+  const { samples, length } = track;
+  const spacing = length / samples.length;
+  const { position, tangent } = samples[0];
+  const car = createVehicle({ x: position.x, z: position.z, heading: Math.atan2(-tangent.x, -tangent.z) }, handling);
+  const barriers = createBarriers(samples);
+  const race = createRace(track);
+  let index = 0;
+  while (!race.finished && race.time < 180) {
+    index = nearestSample(samples, car.x, car.z, index, 10);
+    const speed = Math.hypot(car.speed, car.sideSpeed);
+    const target = samples[(index + Math.round((4 + speed * 0.75) / spacing)) % samples.length].position;
+    const wanted = Math.atan2(car.x - target.x, car.z - target.z) - (car.heading + car.driftAngle);
+    const error = Math.atan2(Math.sin(wanted), Math.cos(wanted));
+    updateVehicle(car, {
+      throttle: speed < limits[index] ? 1 : 0,
+      brake: speed > limits[index] + 2 ? 1 : 0,
+      steer: Math.abs(error) > 0.03 ? Math.sign(error) : 0,
+      handbrake: 0,
+    }, DT, barriers);
+    race.update(car, DT);
+  }
+  return race;
+}
+
+for (const { name, points } of LEVELS) {
+  const track = createTrack(points);
+  const limits = speedLimits(track.samples, track.length / track.samples.length);
+  test(`${name}: kierros kestää 1–2 minuuttia kaikilla autoilla`, (context) => {
+    for (const { id, name: car } of CARS) {
+      const { finished, time } = driveLap(track, limits, handlingOf(id));
+      context.diagnostic(`${name}, ${car}: ${time.toFixed(0)} s`);
+      assert.ok(finished, `${car} ei pääse maaliin`);
+      assert.ok(time > 60 && time < 120, `${car}: ${time.toFixed(1)} s`);
+    }
+  });
+}

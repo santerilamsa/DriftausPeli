@@ -1,17 +1,22 @@
 import * as THREE from 'three';
+import { onlyNear } from './detail.js';
+import { distanceToRoad } from './proximity.js';
 import { MODELS, buildModel, createPropMaterial, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
 import { createPlantTextures } from './textures.js';
 
-const TREE_COUNT = 2100;
-const GRASS_COUNT = 2600;
-const CHUNKS = 20; // lohkoista piirretään vain ne, jotka kamera näkee
-const ROCK_COUNT = 1300;
+// Kasveja ja kiviä tien metriä kohti
+const TREES = 2.2;
+const GRASS = 2.75;
+const ROCKS = 1.4;
+const WINTER = 0.86; // talvella kasveja on harvemmassa
+const CHUNK_LENGTH = 48; // lohkoista piirretään vain ne, jotka kamera näkee
 const CLEARANCE = 12; // puun rungon pienin etäisyys tien keskilinjasta
 const DETAILED_REACH = 15; // näin lähellä tietä kasvavilla puilla on oikeat oksat
-const SHORE_TREES = 260;
+const DETAIL_VIEW = 90; // kauempaa katsottuna lähipuutkin ovat kuvapintoja, ja ruoho ja kivet jäävät pois (m)
+const SHORE_TREES = 260; // järveä kohti
 const BIRCH_SHARE = 0.2;
 const BANK = 3; // auratun lumivallin leveys (m)
 const MODEL_HEIGHT = 13; // korkeus, jolle oksien kulmat on suunniteltu
@@ -212,7 +217,7 @@ function createRock(random) {
 }
 
 /** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset. */
-export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [], moose, ground }, snowy = false) {
+export function createForest({ samples, length }, heightAt, surfaces, { lakes = [], cabins = [], moose, ground }, snowy = false) {
   const random = createRandom(7);
   const textures = createPlantTextures(snowy);
   const brightness = snowy ? 1.5 : 2.6;
@@ -223,14 +228,13 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
     return { ...spot, y: heightAt(spot.x + toRoad[0] * 4, spot.z + toRoad[1] * 4) - 0.1, toRoad };
   });
   /** Pihat, niiden näkymät tielle ja järvi pysyvät avoimina. */
-  const isOpen = (x, z, reach) => (lake && Math.hypot(x - lake.x, z - lake.z) < lake.radius + reach * 3)
+  const isOpen = (x, z, reach) => lakes.some((lake) => Math.hypot(x - lake.x, z - lake.z) < lake.radius + reach * 3)
     || homes.some((home) => {
       const [dx, dz] = [x - home.x, z - home.z];
       const along = Math.min(Math.max(dx * home.toRoad[0] + dz * home.toRoad[1], 0), 12);
       return Math.hypot(dx - home.toRoad[0] * along, dz - home.toRoad[1] * along) < reach + (along > 4 ? 1 : 4);
     });
-  const isClear = (x, z, clearance) =>
-    samples.every(({ position }) => Math.hypot(position.x - x, position.z - z) > clearance);
+  const isClear = (x, z, clearance) => distanceToRoad(samples, x, z, clearance) >= clearance;
 
   const kinds = {
     trunk: {
@@ -244,7 +248,9 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
     grass: { geometry: createCrossedCards(2, 0.8, 0.35), material: createFoliageMaterial(textures.grass, 1.5) },
     rock: { geometry: createRock(random), material: new THREE.MeshLambertMaterial({ color: 0x8a8d8c }) },
   };
-  const chunks = Array.from({ length: CHUNKS }, () => ({ trunk: [], detailed: [], birchTrunk: [], birch: [], distant: [], grass: [], rock: [] }));
+  const createChunk = () => ({ trunk: [], detailed: [], birchTrunk: [], birch: [], distant: [], grass: [], rock: [] });
+  const chunks = Array.from({ length: Math.round(length / CHUNK_LENGTH) }, createChunk);
+  const chunkAt = (index) => chunks[Math.floor((index / samples.length) * chunks.length)];
   const dummy = new THREE.Object3D();
 
   /** Istuttaa kasveja satunnaisiin paikkoihin tien molemmin puolin. */
@@ -261,12 +267,13 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
       if (isOpen(x, z, open)) continue;
       dummy.position.set(x, heightAt(x, z) - 0.08, z);
       dummy.rotation.y = random() * Math.PI * 2;
-      place(chunks[Math.floor((index / samples.length) * CHUNKS)], beyond);
+      place(chunkAt(index), beyond);
     }
   }
   const tint = (hue, saturation, lightness) => new THREE.Color().setHSL(hue, saturation, lightness);
 
-  plant(TREE_COUNT, CLEARANCE + (snowy ? 1.5 : 0), 60, 3, (chunk, beyond) => {
+  const density = snowy ? WINTER : 1;
+  plant(length * TREES * density, CLEARANCE + (snowy ? 1.5 : 0), 60, 3, (chunk, beyond) => {
     const width = 0.85 + random() * 0.45;
     dummy.scale.set(width, 9 + random() * 10, width);
     dummy.updateMatrix();
@@ -283,17 +290,22 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
     }
   });
   // Vastarannan metsä
-  for (let i = 0; lake && i < SHORE_TREES; i++) {
-    const angle = random() * Math.PI * 2;
-    const reach = lake.radius + 5 + random() ** 1.4 * 26;
-    const [x, z] = [lake.x + Math.cos(angle) * reach, lake.z + Math.sin(angle) * reach];
-    if (!isClear(x, z, 34)) continue;
-    dummy.position.set(x, heightAt(x, z) - 0.1, z);
-    dummy.scale.set(1, 8 + random() * 9, 1);
-    dummy.updateMatrix();
-    chunks[0].distant.push({ matrix: dummy.matrix.clone(), color: tint(0.3, 0.12, 0.8 + random() * 0.2) });
+  const shores = [];
+  for (const lake of lakes) {
+    const shore = createChunk();
+    for (let i = 0; i < SHORE_TREES; i++) {
+      const angle = random() * Math.PI * 2;
+      const reach = lake.radius + 5 + random() ** 1.4 * 26;
+      const [x, z] = [lake.x + Math.cos(angle) * reach, lake.z + Math.sin(angle) * reach];
+      if (!isClear(x, z, 34)) continue;
+      dummy.position.set(x, heightAt(x, z) - 0.1, z);
+      dummy.scale.set(1, 8 + random() * 9, 1);
+      dummy.updateMatrix();
+      shore.distant.push({ matrix: dummy.matrix.clone(), color: tint(0.3, 0.12, 0.8 + random() * 0.2) });
+    }
+    shores.push(shore);
   }
-  plant(snowy ? GRASS_COUNT / 4 : GRASS_COUNT, EDGE_OFFSET - 1.4, 9, -3, (chunk) => {
+  plant(length * density * (snowy ? GRASS / 4 : GRASS), EDGE_OFFSET - 1.4, 9, -3, (chunk) => {
     const size = 0.7 + random() * 0.8;
     dummy.scale.set(size, 0.35 + random() * 0.6, size);
     dummy.updateMatrix();
@@ -301,8 +313,9 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
   });
 
   // Kivirivi (talvella lumivalli) näyttää, mihin ajettava alue päättyy.
-  for (let i = 0; i < (snowy ? 0 : ROCK_COUNT); i++) {
-    const along = (i / ROCK_COUNT) * samples.length;
+  const rockCount = snowy ? 0 : Math.round(length * ROCKS);
+  for (let i = 0; i < rockCount; i++) {
+    const along = (i / rockCount) * samples.length;
     const { position, right } = samples[Math.floor(along)];
     const size = 0.45 + random() ** 2 * 0.6;
     const offset = (i % 2 ? 1 : -1) * (EDGE_OFFSET + size + random() * 0.4);
@@ -310,7 +323,7 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
     dummy.rotation.y = random() * Math.PI * 2;
     dummy.scale.set(size, size * (0.6 + random() * 0.35), size * (0.75 + random() * 0.5));
     dummy.updateMatrix();
-    chunks[Math.floor((along / samples.length) * CHUNKS)].rock.push({
+    chunkAt(along).rock.push({
       matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.12, 0.08, 0.35 + random() * 0.3),
     });
   }
@@ -322,17 +335,23 @@ export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [
     group.add(new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4 })));
   }
   group.add(createRoadsigns({ samples }, { snowy, moose }));
-  for (const chunk of chunks) {
-    for (const [kind, items] of Object.entries(chunk)) {
-      if (items.length === 0) continue;
+  for (const chunk of [...chunks, ...shores]) {
+    const build = (kind, items) => {
       const { geometry, material } = kinds[kind];
       const mesh = new THREE.InstancedMesh(geometry, material, items.length);
       items.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);
         if (!kind.endsWith('runk')) mesh.setColorAt(i, color);
       });
-      group.add(mesh);
+      return mesh;
+    };
+    const near = [];
+    for (const [kind, items] of Object.entries(chunk)) {
+      if (items.length === 0) continue;
+      if (kind === 'distant' || kind === 'birch') group.add(build(kind, items));
+      else near.push(build(kind, items));
     }
+    if (near.length) group.add(onlyNear(near, DETAIL_VIEW, chunk.detailed.length ? build('distant', chunk.detailed) : null));
   }
   return group;
 }

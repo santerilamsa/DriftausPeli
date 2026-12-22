@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { distanceToRoad } from './proximity.js';
 
 const up = new THREE.Vector3(0, 1, 0);
 
@@ -269,6 +270,6 @@ export function isOffRoad(samples, { x, z, turn }, width, length, clearance) {
   return [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => {
     const [u, v] = [(i * width) / 2, (j * length) / 2];
     const [px, pz] = [x + u * cos + v * sin, z - u * sin + v * cos];
-    return samples.every(({ position }) => (position.x - px) ** 2 + (position.z - pz) ** 2 > clearance ** 2);
+    return distanceToRoad(samples, px, pz, clearance) >= clearance;
   }));
 }
