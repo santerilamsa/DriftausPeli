@@ -126,10 +126,10 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
   return group;
 }
 
-/** Maa tien ympärillä. Ilman maastoa se on tasainen, ja eastEdge katkaisee sen itäreunasta, esimerkiksi laituriin. */
-export function createGround(surfaces, { color, look, eastEdge = 480 }, terrain) {
+/** Maa tien ympärillä. Ilman maastoa se on tasainen, ja eastEdge ja northEdge katkaisevat sen itä- ja pohjoisreunasta, esimerkiksi laituriin. */
+export function createGround(surfaces, { color, look, eastEdge = 480, northEdge = -800 }, terrain) {
   const material = surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: look === 'snow' ? 0.4 : 0.7, look });
-  const tiles = terrain ?? [new THREE.PlaneGeometry(1500, 1500).rotateX(-Math.PI / 2).translate(eastEdge - 750, 0, -50)];
+  const tiles = terrain ?? [new THREE.PlaneGeometry(1500, 1500).rotateX(-Math.PI / 2).translate(eastEdge - 750, 0, northEdge + 750)];
   const group = new THREE.Group();
   for (const tile of tiles) {
     const ground = new THREE.Mesh(tile, material);

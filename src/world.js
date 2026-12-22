@@ -23,11 +23,11 @@ export function createWorld({ points, theme }, surfaces) {
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
   const terrain = heightAt && createTerrainTiles(track.samples, heightAt);
-  const city = theme.scenery === 'city' ? createCity(track, surfaces.noise, theme) : null;
+  const city = theme.scenery === 'city' ? createCity(track, surfaces, theme) : null;
   const racingLine = theme.scenery === 'circuit' ? findRacingLine(track.samples) : null;
   const scenery = city?.object
     ?? (racingLine && createCircuit(track, surfaces, racingLine))
-    ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme.ground.eastEdge));
+    ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
   const snowfall = snowy ? createSnowfall() : null;
   const object = new THREE.Group();
   const sky = createSky(theme, surfaces.noise);

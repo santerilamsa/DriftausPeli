@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOG_AMOUNT } from './atmosphere.js';
 import { onlyNear } from './detail.js';
 import { distanceToRoad } from './proximity.js';
-import { MODELS, assemble, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, repeatModel, roadside } from './props.js';
+import { MODELS, assemble, box, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
@@ -14,8 +15,11 @@ const YARD_MARGIN = 62; // konttikenttä jatkuu näin kauas radan ulkopuolelle
 const TYRE_STACKS = 0.77; // tien metriä kohti
 const WATER_LEVEL = -1.8;
 const MAST_GAP = 82; // valonheitinmastojen väli (m)
-const CRANES = [-205, -110, -20, 72, 142]; // nosturien paikat laiturilla (z)
-const SHIPS = [{ z: -60, hull: 0x2c4a74 }, { z: 107, hull: 0x23553f }, { z: -229, hull: 0x6a2c26 }];
+const QUAY_ROOM = 13; // konttien etäisyys laiturin pohjoisreunasta
+const CRANES = [-118, -36, 46, 128]; // nosturien paikat laiturilla (z)
+// Laivat laiturissa: z on paikka itälaiturilla, x pohjoislaiturilla.
+const SHIPS = [{ z: -46, hull: 0x2c4a74 }, { z: 121, hull: 0x23553f }, { x: -196, hull: 0x6a2c26 }];
+const SHED = [15, 35];
 const FLOOD_REACH = 48;
 const FACES = 8; // kontin kuvarivit: kuusi kylkeä, ovipääty ja katto
 
@@ -172,13 +176,14 @@ function createContainerMaterial(noise) {
 }
 
 /** Valonheitinmastot vuorotellen tien kummallekin puolelle, tasaisesti koko satamaan. */
-export function planMasts(samples) {
-  const masts = [];
+export function planMasts(samples, northEdge = -Infinity) {
+  // Ensimmäinen masto valaisee laiturin pään.
+  const masts = northEdge > -Infinity ? [{ x: YARD_RIGHT, z: northEdge + 5 }] : [];
   for (let i = 20; i < samples.length; i += 12) {
     const side = masts.length % 2 ? 1 : -1;
     for (const way of [side, -side]) {
       const { x, z } = roadside(samples[i], way, 22);
-      if (x > YARD_RIGHT + 2 || distanceToRoad(samples, x, z, 21) < 21) continue;
+      if (x > YARD_RIGHT + 2 || z < northEdge + 4 || distanceToRoad(samples, x, z, 21) < 21) continue;
       if (masts.some((other) => Math.hypot(other.x - x, other.z - z) < MAST_GAP)) continue;
       masts.push({ x, z });
       break;
@@ -187,22 +192,39 @@ export function planMasts(samples) {
   return masts;
 }
 
-/** Varastot, rekat ja työkoneet varaavat paikkansa ennen kontteja. */
-export function planYard(samples, masts, random) {
+/** Kaksilaivainen halli, jonka rata kiertää: kaksi varastoa selät vastakkain, ovet kumpaankin suuntaan. */
+const planHall = ({ x, z, scale }) => [0, Math.PI].map((turn) => ({ x: x + Math.cos(turn) * 7 * scale, z, turn, scale }));
+
+/** Kierrettävän hallin päädyt: nosto-ovi, ikkunarivi, valaisimet ja peltisaumat samassa koordinaatistossa kuin varasto. */
+const hallEnds = () => [-1, 1].flatMap((end) => {
+  const at = (x, y, out = 0) => [x, y, end * (17.03 + out)];
+  return [
+    ...Array.from({ length: 14 }, (_, i) => box([0.12, 6.9, 0.08], at(i - 6.5, 3.9), 0x59626a)), box([14.1, 0.8, 0.14], at(0, 0.4), 0x44474b),
+    box([5.6, 5.0, 0.16], at(1, 2.5), 0xc0a030), box([5.1, 4.7, 0.22], at(1, 2.35), 0x000000, { glow: 0xffc27a, power: 0.5 }),
+    ...[1, 2, 3].map((i) => box([5.1, 0.06, 0.26], at(1, i * 1.15), 0x5b4a30)),
+    ...[[-0.4, 1.7], [2.0, 1.2]].map(([x, tall], i) => box([1.5, tall, 0.28], at(x, tall / 2), i ? 0x3c5a70 : 0x5a4630)),
+    ...[-5.2, -3.6, 5.2].map((x) => box([1.3, 0.8, 0.14], at(x, 6.2), 0x000000, { glow: 0xffd6a0, power: 0.5 })),
+    ...[-4.4, 1, 5.4].flatMap((x) => [box([0.5, 0.16, 0.9], at(x, 5.4, 0.45), 0x222428), box([0.4, 0.06, 0.7], at(x, 5.3, 0.45), 0xffffff, { glow: 0xffdca8, power: 5 })]),
+  ];
+});
+
+/** Varastot, rekat ja työkoneet varaavat paikkansa ennen kontteja. hall on radan kiertämä halli. */
+export function planYard(samples, masts, random, { hall, northEdge = -Infinity } = {}) {
   const count = samples.length;
-  const yard = { shed: [], truck: [], stacker: [], cargo: [] };
+  const yard = { shed: hall ? planHall(hall) : [], truck: [], stacker: [], cargo: [] };
   const taken = masts.map(({ x, z }) => ({ x, z, reach: 3.5 }));
+  for (const { x, z, scale } of yard.shed) for (const along of [-13, 0, 13]) taken.push({ x, z: z + along * scale, reach: 8.5 * scale });
   const put = (model, i, side, offset, [width, length], extra = 0) => {
     const spot = roadside(samples[((i % count) + count) % count], side, offset);
     const reach = Math.hypot(width, length) / 2;
-    if (spot.x > YARD_RIGHT + 4 || !isOffRoad(samples, spot, width, length, EDGE_OFFSET + 1.2)) return;
+    if (spot.x > YARD_RIGHT + 4 || spot.z < northEdge + reach + 5 || !isOffRoad(samples, spot, width, length, EDGE_OFFSET + 1.2)) return;
     if (taken.some((other) => Math.hypot(other.x - spot.x, other.z - spot.z) < other.reach + reach * 0.8)) return;
     yard[model].push({ ...spot, turn: spot.turn + extra });
     taken.push({ ...spot, reach });
   };
   for (let i = 25, side = -1; i < count; i += 110, side = -side) {
     for (let shift = 0, before = yard.shed.length; shift < 60 && yard.shed.length === before; shift += 6) {
-      for (const way of [side, -side]) if (yard.shed.length === before) put('shed', i + shift, way, EDGE_OFFSET + 13, [15, 35]);
+      for (const way of [side, -side]) if (yard.shed.length === before) put('shed', i + shift, way, EDGE_OFFSET + 13, SHED);
     }
   }
   for (let i = 10; i < count; i += 46) put('truck', i + Math.floor(random() * 12), random() < 0.5 ? -1 : 1, EDGE_OFFSET + 4.2, [2.8, 15.5]);
@@ -256,12 +278,13 @@ function createFloodlight(masts) {
 }
 
 /** Konttipinot suorina riveinä kaikkialla, missä tie ei kulje. */
-function createContainers(samples, masts, taken, trucks, random, noise) {
+function createContainers(samples, masts, taken, trucks, northEdge, random, noise) {
   const [length, height, width] = CONTAINER;
   const items = [];
   const isClear = (x, z) => [-1, 0, 1].every((end) => [-1, 1].every((side) =>
     distanceToRoad(samples, x + (end * length) / 2, z + (side * width) / 2, EDGE_OFFSET + 1.4) >= EDGE_OFFSET + 1.4));
   const yard = new THREE.Box3().setFromPoints(samples.map(({ position }) => position)).expandByScalar(YARD_MARGIN);
+  yard.min.z = Math.max(yard.min.z, northEdge + QUAY_ROOM);
 
   for (let row = 0, z = yard.min.z; z < yard.max.z; row++, z += width + (row % 4 === 3 ? 7 : 0.25)) {
     for (let x = yard.min.x; x < YARD_RIGHT; x += length + 0.35) {
@@ -334,7 +357,7 @@ function craneParts(z) {
   return parts;
 }
 
-function shipParts(random, quay, { z: middle, hull }) {
+function shipParts(random, quay, { z: middle = 0, hull }) {
   const x = quay + 17;
   const parts = [
     [[26, 11, 150], [x, 3, middle], hull],
@@ -360,44 +383,66 @@ function shipParts(random, quay, { z: middle, hull }) {
   return parts;
 }
 
-/** Valopisteet nostureissa ja laivan ikkunoissa. */
-function createLightPoints(quay) {
+/** Valopisteet nostureissa ja laivojen ikkunoissa. */
+function shipLights(quay, { z = 0 }) {
   const parts = [];
-  for (const z of CRANES) {
-    parts.push([[0.6, 0.6, 0.6], [66, 31.6, z], 0xff3020], [[0.6, 0.6, 0.6], [31, 45.4, z], 0xff3020]);
-    for (const x of [16, 27, 40, 52]) parts.push([[1.4, 0.25, 0.5], [x, 29.6, z + 2], 0xfff0d0]);
-  }
-  for (const { z } of SHIPS) {
-    for (let floor = 0; floor < 6; floor++) {
-      for (let i = 0; i < 8; i++) {
-        if ((floor * 5 + i * 3) % 7 > 1) {
-          parts.push([[0.1, 0.8, 0.9], [quay + 4.95, 12 + floor * 2.8, z + 59.2 + i * 1.3], 0xffd9a0]);
-          parts.push([[1.2, 0.8, 0.1], [quay + 7 + i * 2.8, 12 + floor * 2.8, z + 57.95], 0xffd9a0]);
-        }
+  for (let floor = 0; floor < 6; floor++) {
+    for (let i = 0; i < 8; i++) {
+      if ((floor * 5 + i * 3) % 7 > 1) {
+        parts.push([[0.1, 0.8, 0.9], [quay + 4.95, 12 + floor * 2.8, z + 59.2 + i * 1.3], 0xffd9a0]);
+        parts.push([[1.2, 0.8, 0.1], [quay + 7 + i * 2.8, 12 + floor * 2.8, z + 57.95], 0xffd9a0]);
       }
     }
-    // Laivan partaan valot ja pyöreät ikkunat
-    for (let i = 0; i < 12; i++) parts.push([[0.3, 0.3, 0.5], [quay + 3.8, 10.2, z - 70 + i * 11], 0xfff0d0]);
-    for (let i = 0; i < 26; i++) if (i % 5 !== 2) parts.push([[0.08, 0.45, 0.45], [quay + 3.94, 5.4, z - 68 + i * 5.2], 0xffcf90]);
   }
-  return assemble(parts, new THREE.MeshBasicMaterial({ fog: false }));
+  // Laivan partaan valot ja pyöreät ikkunat
+  for (let i = 0; i < 12; i++) parts.push([[0.3, 0.3, 0.5], [quay + 3.8, 10.2, z - 70 + i * 11], 0xfff0d0]);
+  for (let i = 0; i < 26; i++) if (i % 5 !== 2) parts.push([[0.08, 0.45, 0.45], [quay + 3.94, 5.4, z - 68 + i * 5.2], 0xffcf90]);
+  return parts;
+}
+
+const craneLights = () => CRANES.flatMap((z) => [
+  [[0.6, 0.6, 0.6], [66, 31.6, z], 0xff3020], [[0.6, 0.6, 0.6], [31, 45.4, z], 0xff3020],
+  ...[16, 27, 40, 52].map((x) => [[1.4, 0.25, 0.5], [x, 29.6, z + 2], 0xfff0d0]),
+]);
+
+/** Merimerkki laiturin kulmassa: punavalkoinen torni ja vihreä valo. */
+const beaconParts = (x, z) => [
+  [[3.4, 0.8, 3.4], [x, 0.4, z], 0x7c7a74],
+  ...Array.from({ length: 5 }, (_, i) => [[1.7 - i * 0.16, 1.7, 1.7 - i * 0.16], [x, 1.65 + i * 1.7, z], i % 2 ? 0xd8d6d0 : 0xb0281c]),
+  [[2.2, 0.2, 2.2], [x, 9.4, z], 0x33363b],
+];
+
+/** Laiturin reunan pollarit ja matala varoituspalkki, x- tai z-suuntaan. */
+function quayEdge(quay, northEdge) {
+  const parts = [];
+  for (let along = 0; along < 560; along += 7) {
+    const color = (along / 7) % 2 ? 0xc79a1e : 0x2b2c2e;
+    parts.push([[7, 0.24, 0.3], [quay - 3.5 - along, 0.12, northEdge + 0.25], color]);
+    if (along < 420) parts.push([[0.3, 0.24, 7], [quay - 0.25, 0.12, northEdge + 3.5 + along], color]);
+    if (along % 21 === 0) parts.push([[0.55, 0.7, 0.55], [quay - 5 - along, 0.35, northEdge + 1.3], 0x25272a]);
+  }
+  return parts;
 }
 
 /** Konttisatama: varastot, laituri, nosturit, laivat ja meri. */
-export function createHarbour(track, surfaces, quay) {
+export function createHarbour(track, surfaces, { ground: { eastEdge: quay, northEdge }, hall }) {
   const { samples } = track;
-  const masts = planMasts(samples);
+  const masts = planMasts(samples, northEdge);
   const random = createRandom(21);
   const group = new THREE.Group();
   const paint = createSteelMaterial(surfaces.noise);
 
+  // Meri jatkuu laiturin itä- ja pohjoispuolella, muttei maan alla.
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(600, 1200).rotateX(-Math.PI / 2),
+    mergeGeometries([
+      new THREE.PlaneGeometry(600, 1200).rotateX(-Math.PI / 2).translate(quay + 300, 0, -50),
+      new THREE.PlaneGeometry(1000, 490).rotateX(-Math.PI / 2).translate(quay - 500, 0, northEdge - 245),
+    ]),
     surfaces.apply(new THREE.MeshLambertMaterial({ color: 0x0a0f16 }), { wetness: 1, grain: 0.4 }),
   );
-  water.position.set(quay + 300, WATER_LEVEL, -50);
+  water.position.y = WATER_LEVEL;
 
-  const { yard, taken } = planYard(samples, masts, random);
+  const { yard, taken } = planYard(samples, masts, random, { hall, northEdge });
   const plain = createPropMaterial();
   const machines = { shed: () => 0xffffff, truck: (i) => [0x8a3a2c, 0x35536f, 0xb9b7af, 0x47624f][i % 4], stacker: () => 0xe0a020, cargo: () => 0xffffff };
   for (const [model, places] of Object.entries(yard)) {
@@ -408,18 +453,30 @@ export function createHarbour(track, surfaces, quay) {
       group.add(model === 'cargo' ? onlyNear([mesh], 130) : mesh);
     }
   }
+  if (hall) group.add(repeatModel(buildModel(hallEnds()), plain, planHall(hall)));
   group.add(
     repeatModel(buildModel(MODELS.mast()), plain, masts),
     createFloodlight(masts), createRoadsigns({ samples }, { posts: false }),
     water,
-    createContainers(samples, masts, taken, yard.truck, random, surfaces.noise),
+    createContainers(samples, masts, taken, yard.truck, northEdge, random, surfaces.noise),
     createTyreStacks(placeTyreStacks(track)),
     assemble([
-      [[1.2, 2.4, 1200], [quay - 0.6, -0.95, -50], 0x8a8a86], // laiturin reuna
-      ...CRANES.flatMap(craneParts),
+      [[1.2, 2.4, 1000], [quay - 0.6, -1.25, northEdge + 500], 0x8a8a86], // laiturin reunat
+      [[1000, 2.4, 1.2], [quay - 500, -1.25, northEdge + 0.6], 0x8a8a86],
+      ...quayEdge(quay, northEdge), ...beaconParts(quay - 6, northEdge + 6), ...CRANES.flatMap(craneParts),
     ], paint),
-    ...SHIPS.map((ship) => assemble(shipParts(random, quay, ship), paint)),
-    createLightPoints(quay),
   );
+  const glow = new THREE.MeshBasicMaterial({ fog: false });
+  group.add(assemble([...craneLights(), [[0.8, 0.8, 0.8], [quay - 6, 9.95, northEdge + 6], 0x30ff90]], glow));
+  for (const ship of SHIPS) {
+    const berth = new THREE.Group();
+    berth.add(assemble(shipParts(random, quay, ship), paint), assemble(shipLights(quay, ship), glow));
+    if (ship.x !== undefined) {
+      // Itälaiturin laiva käännettynä pohjoislaituriin
+      berth.rotation.y = Math.PI / 2;
+      berth.position.set(ship.x, 0, northEdge + quay);
+    }
+    group.add(berth);
+  }
   return group;
 }
