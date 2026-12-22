@@ -1,30 +1,37 @@
 import * as THREE from 'three';
+import { FOG_COLOR, createSky, installHeightFog } from './atmosphere.js';
 import { createBarriers } from './barriers.js';
-import { RAIL_OFFSET, createTrack, createRoad } from './road.js';
-import { createForest, createGround, createLamps } from './scenery.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
+import { createForest } from './forest.js';
+import { createLamps } from './lamps.js';
+import { createResolutionControl } from './resolution.js';
+import { RAIL_OFFSET, createGround, createRoad, createTrack } from './road.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
+import { createNoiseTexture } from './textures.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
+import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+const adjustResolution = createResolutionControl(
+  Math.min(window.devicePixelRatio, 1), (scale) => renderer.setPixelRatio(scale),
+);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070c14);
-scene.fog = new THREE.FogExp2(0x070c14, 0.009);
+installHeightFog(scene);
 scene.add(new THREE.HemisphereLight(0x6f8fc0, 0x1a2015, 1.6));
 
 const track = createTrack();
 const lamps = createLamps(track);
-scene.add(createGround(), createRoad(track), createForest(track), lamps.object);
+const surfaces = createWetSurfaces(createNoiseTexture(), FOG_COLOR);
+scene.add(createSky(), createGround(surfaces), createRoad(track, surfaces), createForest(track), lamps.object);
 
 // Auto lähtee oikealta kaistalta tien suuntaan
 const start = track.samples[0];
@@ -49,7 +56,7 @@ moon.shadow.normalBias = 0.03;
 scene.add(moon);
 
 const skidMarks = createSkidMarks();
-const smoke = createSmoke(scene.fog, lamps.brightnessAt);
+const smoke = createSmoke(FOG_COLOR, lamps.brightnessAt);
 scene.add(skidMarks.object, smoke.object);
 
 const chase = createChaseCamera();
@@ -82,8 +89,10 @@ resize();
 let previous = performance.now();
 renderer.setAnimationLoop((now) => {
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
-  const dt = Math.min(Math.max(now - previous, 0) / 1000, 0.1);
+  const elapsed = Math.max(now - previous, 0) / 1000;
+  const dt = Math.min(elapsed, 0.1);
   previous = now;
+  adjustResolution(elapsed);
 
   if (dt > 0) {
     const input = controls.read();
@@ -94,6 +103,8 @@ renderer.setAnimationLoop((now) => {
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
   lamps.update(vehicle);
+  const tailLights = car.tailLights();
+  surfaces.setLights([...tailLights, ...lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
   smoke.update(vehicle, dt);
   chase.update(vehicle, dt);

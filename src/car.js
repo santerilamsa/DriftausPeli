@@ -59,12 +59,6 @@ export async function createCar(renderer) {
   beam.target.position.set(0, 0, -18);
   car.add(beam, beam.target);
 
-  // Takavalojen punainen hehku asfalttiin
-  const tailGlow = new THREE.SpotLight(0xff1a0c, 5, 5, 1.1, 1, 2);
-  tailGlow.position.set(0, 0.9, 2.7);
-  tailGlow.target.position.set(0, 0, 3.4);
-  car.add(tailGlow, tailGlow.target);
-
   const frontSpin = new THREE.Quaternion();
   const rearSpin = new THREE.Quaternion();
   const turn = new THREE.Quaternion();
@@ -97,5 +91,12 @@ export async function createCar(renderer) {
     }
   }
 
-  return { object: car, applyVehicle };
+  /** Takavalot maailman koordinaateissa märän tien heijastuksia varten. */
+  const tailColor = new THREE.Color(0xff1a0c).multiplyScalar(9);
+  function tailLights() {
+    car.updateMatrixWorld();
+    return [-0.5, 0.5].map((x) => ({ position: car.localToWorld(new THREE.Vector3(x, 0.73, 2.35)), color: tailColor }));
+  }
+
+  return { object: car, applyVehicle, tailLights };
 }

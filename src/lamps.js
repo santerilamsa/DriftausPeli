@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import { ROAD_WIDTH } from './road.js';
+
+const LAMP_SPACING = 28; // näytepisteitä lamppujen välissä
+const LAMP_HEIGHT = 7.5;
+const LAMP_BRIGHTNESS = 420;
+const LAMP_COLOR = 0xdce9ff;
+const REAL_LIGHTS = 2; // oikeat valot seuraavat autoa, muut lamput ovat kevyitä valeita
+const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
+
+function createGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.08, 'rgba(255,255,255,0.6)');
+  gradient.addColorStop(0.3, 'rgba(255,255,255,0.17)');
+  gradient.addColorStop(0.65, 'rgba(255,255,255,0.035)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** Sumussa näkyvä valokeila lampun alla. */
+function createBeamMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(LAMP_COLOR) } },
+    vertexShader: /* glsl */ `
+      varying float vFade;
+      varying vec3 vNormalView;
+      varying vec3 vToEye;
+      void main() {
+        mat4 placed = modelViewMatrix * instanceMatrix;
+        vec4 view = placed * vec4(position, 1.0);
+        vFade = uv.y;
+        vNormalView = normalize(mat3(placed) * normal);
+        vToEye = -view.xyz;
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 color;
+      varying float vFade;
+      varying vec3 vNormalView;
+      varying vec3 vToEye;
+      void main() {
+        float dist = length(vToEye);
+        float edge = abs(dot(normalize(vNormalView), vToEye / dist));
+        float strength = 0.075 * edge * edge * vFade * vFade * exp(-dist * 0.012) * smoothstep(2.0, 9.0, dist);
+        gl_FragColor = vec4(color * strength, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+}
+
+export function createLamps({ samples }) {
+  const group = new THREE.Group();
+  const places = [];
+  for (let i = 8; i < samples.length; i += LAMP_SPACING) {
+    const { position, right } = samples[i];
+    const side = places.length % 2 === 0 ? 1 : -1;
+    // Lampun paikallinen +x osoittaa tielle päin.
+    const lamp = new THREE.Object3D();
+    lamp.position.copy(position).addScaledVector(right, side * (ROAD_WIDTH / 2 + 2.1));
+    lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);
+    lamp.updateMatrix();
+    places.push(lamp.matrix.clone());
+  }
+
+  /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. */
+  const repeat = (geometry, material, x, y) => {
+    const mesh = new THREE.InstancedMesh(geometry.translate(x, y, 0), material, places.length);
+    places.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    group.add(mesh);
+    return mesh;
+  };
+  const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
+  repeat(new THREE.CylinderGeometry(0.07, 0.11, LAMP_HEIGHT, 8), metal, 0, LAMP_HEIGHT / 2);
+  repeat(new THREE.BoxGeometry(2.4, 0.09, 0.09), metal, 1.2, LAMP_HEIGHT);
+  repeat(
+    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: LAMP_COLOR }), 2.6, LAMP_HEIGHT - 0.06,
+  );
+
+  const glowTexture = createGlowTexture();
+  repeat(new THREE.PlaneGeometry(22, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: glowTexture, color: LAMP_COLOR, transparent: true, opacity: 0.2, fog: false,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }), 4.5, 0.08);
+  const beam = repeat(
+    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(), 3.2, LAMP_HEIGHT / 2 - 0.05,
+  );
+  beam.renderOrder = 1;
+
+  const glow = new THREE.SpriteMaterial({
+    map: glowTexture, color: LAMP_COLOR, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const heads = places.map((matrix) => {
+    const halo = new THREE.Sprite(glow);
+    halo.position.set(2.6, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
+    halo.scale.setScalar(6.5);
+    group.add(halo);
+    return {
+      light: new THREE.Vector3(2.6, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
+      target: new THREE.Vector3(4.5, 0, 0).applyMatrix4(matrix),
+    };
+  });
+
+  const lights = Array.from({ length: REAL_LIGHTS }, () => {
+    const light = new THREE.SpotLight(LAMP_COLOR, 0, 32, 1.15, 0.8, 2);
+    group.add(light, light.target);
+    return light;
+  });
+  const byDistance = (x, z) => heads
+    .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))
+    .sort((a, b) => a.distance - b.distance);
+  const reflectionColor = new THREE.Color(LAMP_COLOR).multiplyScalar(LAMP_BRIGHTNESS);
+
+  return {
+    object: group,
+
+    /** Siirtää oikeat valot autoa lähimpiin lamppuihin. Valo himmenee ennen vaihtoa, joten vaihto ei välähdä. */
+    update({ x, z }) {
+      const nearest = byDistance(x, z);
+      const { distance: next } = nearest[REAL_LIGHTS];
+      lights.forEach((light, i) => {
+        const { head, distance } = nearest[i];
+        light.position.copy(head.light);
+        light.target.position.copy(head.target);
+        light.intensity = LAMP_BRIGHTNESS * THREE.MathUtils.clamp((next - distance) / 10, 0, 1);
+      });
+    },
+
+    /** Lamput, joiden heijastukset näkyvät auton edessä märässä tiessä. */
+    reflections({ x, z, heading }, count) {
+      const nearest = byDistance(x - Math.sin(heading) * VIEW_AHEAD, z - Math.cos(heading) * VIEW_AHEAD);
+      const { distance: next } = nearest[count];
+      return nearest.slice(0, count).map(({ head, distance }) => ({
+        position: head.light,
+        color: reflectionColor.clone().multiplyScalar(THREE.MathUtils.clamp((next - distance) / 15, 0, 1)),
+      }));
+    },
+
+    /** Katuvalojen kirkkaus kohdassa (x, z) välillä 0–1. */
+    brightnessAt: (x, z) => heads.reduce((brightest, { target }) =>
+      Math.max(brightest, Math.exp(-((target.x - x) ** 2 + (target.z - z) ** 2) / 90)), 0),
+  };
+}
