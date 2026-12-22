@@ -20,6 +20,7 @@ npm run dev
 | Välilyönti | Käsijarru |
 | R | Takaisin lähtöpaikalle |
 | M | Äänet pois ja päälle |
+| Esc | Tauko |
 
 Drifti: ota vauhtia ja pidä kaasu ja ohjaus pohjassa mutkaan. Käsijarru irrottaa takapään nopeammin.
 Oikaise auto nostamalla kaasu.
@@ -45,3 +46,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 9. Äänet
 - [x] 10. Aidompi maisema: kuuset, märkä tie, sumu ja yötaivas
 - [x] 11. Drifti lähtee myös kaasulla ilman käsijarrua
+- [x] 12. Pelivalikko: kentän valinta ja tauko

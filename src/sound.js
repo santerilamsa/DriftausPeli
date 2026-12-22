@@ -204,21 +204,26 @@ export function createSound() {
   let context = null;
   let soundscape = null;
   let muted = false;
+  let playing = false;
 
-  document.addEventListener('visibilitychange', () => {
+  /** Selain sallii äänen vasta, kun pelaaja on painanut jotakin. */
+  function refresh() {
+    if (playing && !context) {
+      context = new AudioContext();
+      soundscape = createSoundscape(context);
+      soundscape.setMuted(muted);
+    }
     if (!context) return;
-    if (document.hidden) context.suspend();
-    else context.resume();
-  });
+    if (playing && !document.hidden) context.resume();
+    else context.suspend();
+  }
+  document.addEventListener('visibilitychange', refresh);
 
   return {
-    start() {
-      if (!context) {
-        context = new AudioContext();
-        soundscape = createSoundscape(context);
-        soundscape.setMuted(muted);
-      }
-      if (context.state === 'suspended' && !document.hidden) context.resume();
+    /** Äänet kuuluvat vain ajaessa, eivät valikoissa. */
+    setPlaying(value) {
+      playing = value;
+      refresh();
     },
     toggleMute() {
       muted = !muted;

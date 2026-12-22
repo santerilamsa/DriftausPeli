@@ -4,17 +4,10 @@ export const ROAD_WIDTH = 12;
 export const RAIL_OFFSET = ROAD_WIDTH / 2 + 1.6; // kaiteen etäisyys keskilinjasta
 const SAMPLES = 800;
 
-// Tien keskilinja ylhäältä katsottuna (x, z). Suljettu lenkki.
-const CONTROL_POINTS = [
-  [0, 0], [0, -70], [-30, -130], [-100, -150], [-150, -205],
-  [-230, -200], [-255, -130], [-205, -80], [-215, -10], [-175, 60],
-  [-100, 50], [-60, 95], [-10, 75],
-];
-
 /** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. */
-export function createTrack() {
+export function createTrack(points) {
   const curve = new THREE.CatmullRomCurve3(
-    CONTROL_POINTS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     true,
   );
   curve.arcLengthDivisions = 2000;

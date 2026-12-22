@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBarriers } from './barriers.js';
+import { LEVELS } from './levels.js';
 import { RAIL_OFFSET, createTrack } from './road.js';
 import { YAW_INERTIA, createVehicle, updateVehicle } from './vehicle.js';
 
-const { samples } = createTrack();
+const { samples } = createTrack(LEVELS[0].points);
 const speedOf = (car) => Math.hypot(car.speed, car.sideSpeed);
 const energyOf = (car) => speedOf(car) ** 2 + YAW_INERTIA * car.yawRate ** 2;
 

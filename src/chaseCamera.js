@@ -27,6 +27,17 @@ export function createChaseCamera() {
       pull = 0;
       place(vehicle);
     },
+    /** Valikon taustakuva: auto etuviistosta, hitaasti keinuva kamera. */
+    showcase({ x, z, heading: facing }, seconds) {
+      const angle = facing + Math.PI + 0.7 + 0.3 * Math.sin(seconds * 0.2);
+      const [ax, az] = [Math.sin(angle), Math.cos(angle)];
+      // Leveällä ruudulla auto siirtyy oikealle valikon viereen.
+      const shift = THREE.MathUtils.clamp(camera.aspect - 1, 0, 0.8) * 3.4;
+      camera.fov = 50;
+      camera.updateProjectionMatrix();
+      camera.position.set(x + ax * 7.6, 1.6, z + az * 7.6);
+      camera.lookAt(x - az * shift, 0.8, z + ax * shift);
+    },
     update(vehicle, dt) {
       // Driftissä kamera katsoo enemmän kulkusuuntaan, joten auton kylki näkyy.
       const target = vehicle.heading + vehicle.driftAngle * DRIFT_VIEW;
