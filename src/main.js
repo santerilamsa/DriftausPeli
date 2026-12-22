@@ -6,6 +6,7 @@ import { CARS, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
+import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
@@ -112,6 +113,7 @@ function restart() {
 const vignette = document.createElement('div');
 vignette.className = 'vignette';
 document.body.append(vignette);
+const hud = createHud();
 // Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
 const isMoving = () => mode === 'driving' || mode === 'finished';
 
@@ -119,6 +121,7 @@ function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
+  hud.setVisible(mode === 'driving');
   menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], {
     level: level.id, car: carId, gamepad: controls.usingPad(),
   });
@@ -214,6 +217,7 @@ renderer.setAnimationLoop((now) => {
     sound.update(vehicle, engine, dt);
     if (mode === 'driving') controls.rumble(vehicle, dt);
     race.update(vehicle, dt);
+    if (mode === 'driving') hud.update(race, vehicle, dt);
     if (race.finished && mode === 'driving') finish();
   }
   car.applyVehicle(vehicle, braking);

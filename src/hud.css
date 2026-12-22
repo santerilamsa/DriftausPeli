@@ -1,0 +1,149 @@
+.hud {
+  --glow: #3fe6da;
+  --warm: #ff9a85;
+  --edge: rgb(2 9 14 / 0.85);
+  position: fixed;
+  top: 1.5em;
+  left: 50%;
+  width: 18em;
+  height: 7.1em;
+  margin-left: -9em;
+  /* Sama kallistus palkille ja teksteille: rivit asettuvat samalle vinolle reunalle. */
+  transform: skewX(-12deg);
+  contain: size layout style; /* ei paint: hehku ja tummennus jatkuvat reunojen yli */
+  color: #f3f8f8;
+  font: 600 clamp(11px, 2.4vmin, 34px) / 1 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 0.1em var(--edge), 0 0 0.2em var(--edge), 0 0 0.6em var(--edge);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.hud[hidden] {
+  visibility: hidden;
+}
+/* Reunaton tummennus erottaa laskurin kuusta ja neonkylteistä. */
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: -3em -5em;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(2 9 14 / 0.5) 30%, transparent);
+}
+.hud-bar {
+  position: relative;
+  height: 2.1em;
+}
+.hud-segments {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.17em;
+  height: 100%;
+}
+.hud-segments i {
+  flex: 1;
+  height: calc(20% + 80% * var(--i) * var(--i));
+  background: rgb(190 225 228 / 0.26);
+  box-shadow: 0 0 0.3em rgb(2 9 14 / 0.8);
+}
+.hud-clip {
+  position: absolute;
+  inset: 0;
+  /* Hehku saa levitä palkin ylä- ja alapuolelle, mutta ei täytön reunan yli. */
+  clip-path: inset(-1em 0 -1em 0);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.lit {
+  will-change: transform;
+}
+.lit i {
+  background: color-mix(in oklab, #14a9b4, #c9fff6 calc(100% * var(--i)));
+  box-shadow: 0 0 0.2em rgb(2 9 14 / 0.6), 0 0 0.9em rgb(63 230 218 / calc(0.45 + 0.45 * var(--i)));
+}
+.hud-drift,
+.hud-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.hud-drift {
+  height: 1.45em;
+  margin-top: 0.5em;
+  opacity: 0;
+  transition: opacity 0.25s;
+  will-change: transform, opacity;
+}
+.hud-label {
+  font-size: 1.05em;
+  font-weight: 400;
+}
+.hud-amount {
+  position: relative;
+  font-size: 1.45em;
+}
+.hud-total {
+  margin-top: 0.4em;
+  font-size: 1.15em;
+  line-height: 0.8;
+}
+.hud-total strong {
+  color: var(--glow);
+  font-size: 2.6em;
+  font-weight: 700;
+  text-shadow: 0 0 0.04em var(--edge), 0 0 0.12em var(--edge), 0 0 0.5em rgb(63 230 218 / 0.5);
+  transform-origin: 100% 60%;
+}
+.hud[data-phase='drift'] .hud-drift {
+  opacity: 1;
+}
+/* Pisteet putoavat kokonaispisteisiin, ja luku ottaa ne vastaan. */
+.hud[data-phase='banked'] .hud-drift {
+  color: var(--glow);
+  animation: hud-bank 0.4s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+.hud[data-phase='banked'] strong {
+  animation: hud-receive 0.4s 0.3s ease-out;
+}
+/* Törmäys: luku yliviivataan ja se hiipuu paikalleen. */
+.hud[data-phase='lost'] .hud-drift {
+  color: var(--warm);
+  animation: hud-lose 1.4s linear both;
+}
+.hud-amount::after {
+  content: '';
+  position: absolute;
+  inset: 46% -0.15em auto;
+  height: 0.07em;
+  background: currentColor;
+  box-shadow: 0 0 0.15em var(--edge);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.hud[data-phase='lost'] .hud-amount::after {
+  transform: scaleX(1);
+  transition: transform 0.18s ease-out;
+}
+@keyframes hud-bank {
+  0%, 35% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(1.6em); }
+}
+@keyframes hud-receive {
+  30% { transform: scale(1.09); }
+}
+@keyframes hud-lose {
+  0%, 65% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud[data-phase='banked'] .hud-drift {
+    animation: hud-lose 0.7s linear both;
+  }
+  .hud[data-phase='banked'] strong {
+    animation: none;
+  }
+  .hud[data-phase='lost'] .hud-amount::after {
+    transition: none;
+  }
+}

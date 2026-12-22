@@ -64,3 +64,15 @@ test('saman matkan ajaminen uudelleen ei tuo lisää pisteitä', () => {
   drive(race, 10, 50, { driftAngle: 0.7 });
   assert.equal(race.drift, once);
 });
+
+test('kertymä ja törmäyksessä menetetyt pisteet näkyvät ulos', () => {
+  const race = createRace(track);
+  drive(race, 0, 30, { driftAngle: 0.1 });
+  assert.equal(race.rate, 0);
+  drive(race, 30, 60, { driftAngle: -0.5 });
+  assert.equal(race.rate, 0.5);
+  const { drift } = race;
+  drive(race, 60, 61, { driftAngle: 2, impact: 5 });
+  assert.equal(race.rate, 1);
+  assert.ok(race.drift === 0 && race.lost >= drift && race.score === 0);
+});
