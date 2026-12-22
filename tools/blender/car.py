@@ -3,7 +3,7 @@
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --out public/models/car.glb
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --preview kansio [--views front,rear,side,top]
 
-Autot ovat viima, kulma, jyry ja varjo. Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
+Autot ovat viima, kulma, jyry, varjo ja karhu. Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
 
 Mitat metreinä. Blenderissä keula osoittaa +Y-suuntaan (pelissä -z).
 """
@@ -79,6 +79,20 @@ STYLES = {
         paint=(0.0075, 0.008, 0.0095), metal=0.35, accent=(0.012, 0.012, 0.013), rim=(0.022, 0.023, 0.025),
         spokes=(5, 0.028), lights='slim', tail='ovals', spoiler='swan', livery='plain', exhausts=(0.36,),
         plate='DRIFT-4', flare=0.052, crease=0.012, stickers=False, tyre='VARJO',
+    ),
+    # Kulmikas pohjoismainen farmari
+    'karhu': dict(
+        top=[(2.30, 0.68), (2.285, 0.715), (2.2, 0.745), (2.05, 0.765), (1.35, 0.825), (0.8, 0.875), (0, 0.905),
+             (-1.35, 0.92), (-2.2, 0.92), (-2.27, 0.91), (-2.29, 0.88)],
+        width=[(2.30, 0.76), (2.285, 0.805), (2.2, 0.83), (2.05, 0.845), (1.35, 0.872), (0.6, 0.86), (0, 0.858),
+               (-0.7, 0.862), (-1.35, 0.876), (-2.1, 0.862), (-2.25, 0.845), (-2.29, 0.80)],
+        profile=[(0, 0.955), (0.2, 0.978), (0.5, 0.998), (0.75, 1.0), (1, 0.968)],
+        corner=0.04, bulge=(0.008, 0.45),
+        cabin=dict(top=1.375, width=0.785, taper=0.115, front=0.86, front_rake=0.62, rear=-2.25, rear_rake=0.26),
+        belt=0.94, rear_glass=0.985, pillar=-0.22, more_pillars=(-1.08,), quarter=(0.17, 0.16), door_shift=0.36,
+        paint=(0.085, 0.088, 0.098), metal=0.55, accent=(0.012, 0.013, 0.015), rim=(0.66, 0.68, 0.70),
+        spokes=(12, 0.011), lights='sedan', tail='tall', spoiler='none', livery='plain', exhausts=(0.44,),
+        plate='DRIFT-5', flare=0.028, crease=0.006, stickers=False,
     ),
 }
 
@@ -699,8 +713,42 @@ def oval_tail(body, solid, m):
     return extras
 
 
-FRONTS = {'slim': slim_front, 'round': round_front, 'square': square_front, 'grille': grille_front}
-TAILS = {'ovals': oval_tail, 'round': round_tail, 'blocks': block_tail, 'bars': bar_tail}
+def sedan_front(body, solid, m):
+    """Isot suorakulmaiset ajovalot, kulmavilkut ja kromireunainen pystysäleikkö."""
+    extras = []
+    boolean(body, prism('open', round_poly([(-0.78, 0.545), (0.78, 0.545), (0.78, 0.685), (-0.78, 0.685)], 0.012),
+                        'y', 2.18, 2.5, m['gap']))
+    boolean(body, prism('open', round_poly([(-0.55, 0.26), (0.55, 0.26), (0.55, 0.35), (-0.55, 0.35)], 0.02),
+                        'y', 2.16, 2.5, m['gap']))
+    for side in (-1, 1):
+        extras.append(box('housing', (side * 0.505, 2.205, 0.615), (0.33, 0.03, 0.125), m['steel']))
+        extras.append(box('bulb', (side * 0.505, 2.225, 0.615), (0.30, 0.03, 0.10), m['head'], 0.008))
+        for x in (0.43, 0.505, 0.58):
+            extras.append(box('lensLine', (side * x, 2.242, 0.615), (0.004, 0.004, 0.10), m['steel']))
+        extras.append(box('indicator', (side * 0.725, 2.215, 0.615), (0.09, 0.05, 0.12), m['amber'], 0.006))
+    for z in (0.548, 0.688):
+        extras.append(box('chrome', (0, 2.285, z), (0.62, 0.025, 0.012), m['steel'], 0.003))
+    for x in (-0.31, 0.31):
+        extras.append(box('chrome', (x, 2.285, 0.618), (0.012, 0.025, 0.15), m['steel'], 0.003))
+    for i in range(17):
+        extras.append(box('slat', (-0.28 + i * 0.035, 2.255, 0.618), (0.007, 0.012, 0.13), m['steel']))
+    return extras
+
+
+def tall_tail(body, solid, m):
+    """Korkeat pystyvalot takaluukun kummallakin puolella."""
+    extras = []
+    for side in (-1, 1):
+        boolean(body, prism('tail', round_poly([(side * 0.60, 0.555), (side * 0.77, 0.555), (side * 0.77, 0.862), (side * 0.60, 0.862)], 0.01),
+                            'y', -2.6, -2.262, m['gap']))
+        for z, height, mat in ((0.820, 0.066, 'tail'), (0.746, 0.066, 'amber'), (0.678, 0.054, 'plate'), (0.602, 0.082, 'tail')):
+            extras.append(box('tail', (side * 0.685, -2.268, z), (0.155, 0.045, height), m[mat], 0.005))
+        extras.append(box('tailLine', (side * 0.685, -2.292, 0.602), (0.15, 0.003, 0.006), m['tailDark']))
+    return extras
+
+
+FRONTS = {'sedan': sedan_front, 'slim': slim_front, 'round': round_front, 'square': square_front, 'grille': grille_front}
+TAILS = {'tall': tall_tail, 'ovals': oval_tail, 'round': round_tail, 'blocks': block_tail, 'bars': bar_tail}
 
 
 def build_shell(m):
@@ -730,13 +778,17 @@ def build_shell(m):
                 (0.62 + front, 0.262), (-0.36 + rear, 0.262), (-0.50 + rear, 0.32), (-0.60 + rear, 0.52),
                 (-0.62 + rear, 0.70), (-0.55 + rear, 0.86)]
         boolean(body, side_groove(side, door, g))
+        if 'more_pillars' in STYLE:
+            boolean(body, side_groove(side, [(-0.30, 0.275), (-0.74, 0.275), (-0.87, 0.36), (-0.93, 0.58), (-0.99, 0.74),
+                                             (-1.02, 0.86)], g))
         boolean(body, side_groove(side, [(1.70, 0.50), (2.02, 0.56)], g))
         boolean(body, side_groove(side, [(-1.71, 0.50), (-1.95, 0.52), (-2.20, 0.52)], g))
         boolean(body, side_groove(side, [(-0.99, 0.275), (-0.7, 0.262), (-0.36 + rear, 0.262)], g))
     boolean(body, deck_groove([(-0.735, 0.80 + COWL), (-0.70, 1.4), (-0.64, 2.12), (-0.40, 2.17), (0, 2.18),
                                (0.40, 2.17), (0.64, 2.12), (0.70, 1.4), (0.735, 0.80 + COWL)], g))
-    boolean(body, deck_groove([(-0.70, CABIN['rear'] + 0.04), (-0.70, -2.24)], g))
-    boolean(body, deck_groove([(0.70, CABIN['rear'] + 0.04), (0.70, -2.24)], g))
+    if CABIN['rear'] > -2.15:  # farmarissa ei ole takakantta
+        boolean(body, deck_groove([(-0.70, CABIN['rear'] + 0.04), (-0.70, -2.24)], g))
+        boolean(body, deck_groove([(0.70, CABIN['rear'] + 0.04), (0.70, -2.24)], g))
     if top_z(-2.27) > 0.85:  # matalan perän takaluukku päättyy valopaneeliin
         boolean(body, box('trunk', (0, -2.30, 0.862), (1.44, 0.05, 0.007), g))
 
@@ -772,9 +824,11 @@ def build_cabin(m):
     pillar, (quarter_high, quarter_low) = STYLE['pillar'], STYLE['quarter']
     side_front = [(edge(low, 1, -0.20), low), (edge(1.1, 1, -0.19), 1.1), (edge(high, 1, -0.19), high),
                   (pillar + 0.035, high), (pillar + 0.035, low)]
-    side_rear = [(pillar - 0.035, low), (pillar - 0.035, high), (edge(high, 2, quarter_high), high),
+    posts = [pillar, *STYLE.get('more_pillars', ())]
+    side_rear = [(posts[-1] - 0.035, low), (posts[-1] - 0.035, high), (edge(high, 2, quarter_high), high),
                  (edge(low, 2, quarter_low), low)]
-    for shape in (side_front, side_rear):
+    middle = [[(a - 0.035, low), (a - 0.035, high), (b + 0.035, high), (b + 0.035, low)] for a, b in zip(posts, posts[1:])]
+    for shape in (side_front, *middle, side_rear):
         boolean(shell, prism('window', round_poly(shape, 0.03), 'x', -1, 1, m['gap']))
 
     def screen(bottom, margin):
@@ -788,8 +842,9 @@ def build_cabin(m):
         def beside(y, z, lift):
             return (side * (cabin_edges(z)[0] + lift), y, z)
         # Musta ovipilari ja ikkunoiden alalista
-        post = patch('post', 2, 8, lambda u, v: beside(pillar - 0.04 + 0.08 * u, low + (high - low) * v, 0.002), m['trim'])
-        parts.append(face_to(post, (side, 0, 0)))
+        for at in posts:
+            post = patch('post', 2, 8, lambda u, v: beside(at - 0.04 + 0.08 * u, low + (high - low) * v, 0.002), m['trim'])
+            parts.append(face_to(post, (side, 0, 0)))
         start, end = edge(low, 1, -0.17), edge(low, 2, quarter_low - 0.05)
         parts.append(loft('beltline', [[beside(start + (end - start) * i / 20, low + dz, lift) for lift, dz in
                                         ((-0.01, -0.012), (0.008, -0.012), (0.008, 0.004), (-0.01, 0.006))]
@@ -919,6 +974,31 @@ def build_canards(m, levels):
     return parts
 
 
+def build_wagon(m):
+    """Farmarin kattotelineet, takapyyhin, kylkilistat ja toinen kahva."""
+    parts = []
+    for side in (-1, 1):
+        x = side * 0.545
+        parts.append(add_bevel(prism('rail', [(0.02, CABIN_TOP + 0.075), (0.0, CABIN_TOP + 0.098), (-1.72, CABIN_TOP + 0.098),
+                                             (-1.74, CABIN_TOP + 0.075)], 'x', x - 0.013, x + 0.013, m['trim']), 0.005, 2))
+        for y in (-0.03, -0.85, -1.68):
+            parts.append(box('railFoot', (x, y, CABIN_TOP + 0.055), (0.03, 0.07, 0.05), m['trim'], 0.004))
+        rings = []
+        for i in range(31):
+            y = -0.93 + 1.86 * i / 30
+            rings.append([(side * (side_x(y, 0.50) + dx), y, z) for dx, z in
+                          ((-0.01, 0.478), (0.012, 0.482), (0.012, 0.522), (-0.01, 0.526))])
+        parts.append(loft('moulding', rings, m['trim']))
+        x = side_x(-0.83, 0.735)
+        parts.append(box('handle', (side * (x + 0.006), -0.80, 0.735), (0.022, 0.16, 0.026), m['trim'], 0.008))
+    # Takapyyhin lasin pinnassa
+    place = on_screen(False, STYLE['rear_glass'] + 0.045, 0.012)
+    wiper = [place(u, v) for u, v in ((0.02, 0.0), (-0.40, 0.055), (-0.40, 0.068), (0.02, 0.016))]
+    parts.append(face_to(mesh_object('rearWiper', wiper, [(0, 1, 2, 3)], m['trim']), (0, -1, 0)))
+    parts.append(box('gateHandle', (0, -2.292, 0.655), (0.30, 0.02, 0.03), m['trim'], 0.005))
+    return parts
+
+
 def build_lip(m, height, length):
     """Takaluukun reunasta nouseva matala spoileri."""
     base = top_z(-2.2) - 0.02
@@ -993,7 +1073,7 @@ def build_fittings(m):
         parts += build_canards(m, (0.34, 0.455))
     elif STYLE['spoiler'] == 'swan':
         parts += build_canards(m, (0.27, 0.37))
-    else:
+    elif STYLE['spoiler'] != 'none':
         # Lokasuojien pultit
         for side in (-1, 1):
             for axle in (-AXLE, AXLE):
@@ -1075,6 +1155,8 @@ def build_details(m):
         parts += build_swan_wing(m) + build_wide_kit(m)
     elif STYLE['spoiler'] == 'lip':
         parts += build_lip(m, 0.075, 0.16) + build_bumpers(m)
+    elif STYLE['spoiler'] == 'none':
+        parts += build_wagon(m) + build_bumpers(m)
     else:
         parts += build_lip(m, 0.115, 0.26) + build_scoop(m)
 

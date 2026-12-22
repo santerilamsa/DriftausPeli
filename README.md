@@ -31,7 +31,7 @@ Kierros päättyy maaliviivalle.
 
 ## Autojen mallit
 
-Autot (viima, kulma, jyry ja varjo) mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
+Autot (viima, kulma, jyry, varjo ja karhu) mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
 
 ```
 blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public/models/kulma.glb
@@ -60,3 +60,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 19. Paksu rengassavu ja ajonäkymä ilman tekstejä
 - [x] 20. Viiman muoto uusiksi ja tarrat pois
 - [x] 21. Neljäs auto: Varjo
+- [x] 22. Viides auto: farmari Karhu
