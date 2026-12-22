@@ -18,10 +18,11 @@ export function createLampLighting() {
     lampArea: { value: new THREE.Vector3() }, // kartan kulma (x, z) ja 1 / leveys
     lampColor: { value: new THREE.Color() },
     lampHeight: { value: 0 },
+    lampPair: { value: false }, // lasketaanko kaksi lamppua myös muille kuin maapinnoille
   };
 
-  /** count: montako lähintä lamppua lasketaan. */
-  function light(shader, count) {
+  /** both: lasketaanko aina kaksi lähintä lamppua vai vain kentän niin määrätessä. */
+  function light(shader, both) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -29,12 +30,14 @@ export function createLampLighting() {
         uniform vec3 lampArea;
         uniform vec3 lampColor;
         uniform float lampHeight;
+        uniform bool lampPair;
       `)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
           vec4 lamps = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z) - place.xzxz;
-          for (int i = 0; i < ${count}; i++) {
+          for (int i = 0; i < 2; i++) {
+            ${both ? '' : 'if (i == 1 && !lampPair) break;'}
             vec2 across = i == 0 ? lamps.rg : lamps.ba;
             vec3 toLamp = vec3(across.x, lampHeight - place.y, across.y);
             float d2 = dot(toLamp, toLamp);
@@ -59,8 +62,8 @@ export function createLampLighting() {
   return {
     uniforms,
 
-    /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle. */
-    setLamps(lamps, color, power = 1) {
+    /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle, ja pair valaisee kaikki pinnat kahdella lampulla. */
+    setLamps(lamps, color, power = 1, pair = false) {
       const xs = lamps.map(({ x }) => x);
       const zs = lamps.map(({ z }) => z);
       const [left, top] = [Math.min(...xs) - MARGIN, Math.min(...zs) - MARGIN];
@@ -100,6 +103,7 @@ export function createLampLighting() {
       uniforms.lampArea.value.set(left, top, 1 / width);
       uniforms.lampColor.value.set(color).multiplyScalar(power);
       uniforms.lampHeight.value = lamps[0].y;
+      uniforms.lampPair.value = pair;
     },
 
     /** Lisää katuvalot kaikkiin kappaleen materiaaleihin, jotka reagoivat valoon. */
@@ -109,12 +113,13 @@ export function createLampLighting() {
         if (!material.isMeshLambertMaterial && !material.isMeshStandardMaterial) return;
         material.userData.lampLit = true;
         const { onBeforeCompile } = material;
-        // Valon raja lamppujen välissä näkyy vain maassa, joten muualla riittää lähin lamppu.
-        const count = material.userData.ground ? 2 : 1;
-        const key = `${material.customProgramCacheKey()}-lamps-${count}`;
+        // Katuvalojen välissä valon raja näkyy vain maassa, joten muualla riittää lähin lamppu.
+        // Kirkkaiden valonheittimien raja näkyisi myös autossa, joten niille lasketaan kaksi.
+        const both = Boolean(material.userData.ground);
+        const key = `${material.customProgramCacheKey()}-lamps-${both}`;
         material.onBeforeCompile = (shader, renderer) => {
           onBeforeCompile.call(material, shader, renderer);
-          light(shader, count);
+          light(shader, both);
         };
         material.customProgramCacheKey = () => key;
       });
