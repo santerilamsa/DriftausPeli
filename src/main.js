@@ -195,7 +195,7 @@ renderer.setAnimationLoop((now) => {
   adjustResolution(elapsed);
 
   if (dt > 0) {
-    const input = mode === 'driving' ? controls.read() : stopping(vehicle);
+    const input = mode === 'driving' ? controls.read(vehicle, dt) : stopping(vehicle);
     braking = input.brake > 0 || input.handbrake > 0;
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);

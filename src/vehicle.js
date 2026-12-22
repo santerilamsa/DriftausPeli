@@ -19,7 +19,7 @@ export const HANDLING = {
   frontGrip: 5.3,
   rearGrip: 5.9,
   yawInertia: 1.9, // hitausmomentti massaa kohti (m²): pieni kääntyy herkästi, suuri rauhallisesti
-  steering: 1, // ohjauksen nopeus
+  steering: 1, // ohjauksen nopeus; vaikuttaa myös näppäimistön pehmennykseen (controls.js)
   weight: 1, // painonsiirron vaikutus pitoon: korkea ja raskas auto siirtää painoa enemmän
   suspension: 1.7, // korin heilahdustaajuus (Hz)
   damping: 0.6, // 1 = kori ei heilahda yli
@@ -50,8 +50,6 @@ const WHEELSPIN_FALL = 5;
 const THROTTLE_RELEASE = 9;
 
 const MAX_STEER = 0.6;
-const STEER_RATE = [14, 9]; // ohjausliikkeen nopeus hiljaa ja kovaa ajettaessa (1/s)
-const STEER_RETURN = 1.5; // palautus ja puolenvaihto ovat nopeampia kuin kääntäminen
 const WHEEL_RATE = 24; // etupyörien oma viive
 const STEER_MARGIN = 0.1; // sallittu eturenkaan sortokulma täydellä ohjauksella
 const COUNTER_STEER = 0.92; // etupyörät hakeutuvat itse kulkusuuntaan, kuten oikeassa driftiautossa
@@ -91,7 +89,6 @@ export function createVehicle({ x = 0, z = 0, heading = 0 } = {}, handling = {})
     sideSpeed: 0, // nopeus vasemmalle
     yawRate: 0,
     steer: 0, // etupyörien kulma
-    hand: 0, // pehmennetty ohjausliike -1…1
     throttle: 0, // moottorin vastaus kaasuun 0…1
     driftAngle: 0, // kulkusuunnan ja keulan välinen kulma
     rearSlip: 0, // takarenkaiden sortokulma
@@ -126,19 +123,14 @@ function longitudinalForce(car, { throttle, brake, handbrake }, dt) {
     else if (throttle === 0) force += (approach(speed, -REVERSE_SPEED, REVERSE_ACCELERATION * brake * dt) - speed) / dt;
   }
   if (handbrake > 0) locked += slow(HANDBRAKE * handbrake);
-  else if (throttle === 0 && brake === 0) force += slow(ROLLING_DRAG + Math.abs(speed) * 0.04);
+  else force += slow((ROLLING_DRAG + Math.abs(speed) * 0.04) * (1 - Math.max(throttle, brake)));
   return { force, locked };
 }
 
-/** Näppäin on joko ylhäällä tai pohjassa, joten ohjaus ja kaasu pehmennetään tässä. */
+/** Moottori ja etupyörät seuraavat syötteitä omalla viiveellään. */
 function updateInputs(car, { throttle, steer }, dt) {
   const { handling, speed, sideSpeed, yawRate } = car;
   car.throttle = approach(car.throttle, throttle, (throttle > car.throttle ? handling.response : THROTTLE_RELEASE) * dt);
-
-  const [slow, fast] = STEER_RATE;
-  const returning = steer * car.hand <= 0 ? STEER_RETURN : 1;
-  const rate = (slow + (fast - slow) * smoothstep(speed, 5, 30)) * handling.steering * returning;
-  car.hand += (steer - car.hand) * (1 - Math.exp(-rate * dt));
 
   const cornering = Math.atan((WHEELBASE * (handling.frontGrip + handling.rearGrip)) / Math.max(speed ** 2, 1));
   const limit = Math.min(MAX_STEER, cornering + STEER_MARGIN);
@@ -146,8 +138,8 @@ function updateInputs(car, { throttle, steer }, dt) {
   const travel = speed > 1 ? Math.atan2(sideSpeed + AXLE * yawRate, speed) : 0;
   const assist = COUNTER_STEER * smoothstep(speed, 4, 9) * smoothstep(Math.abs(car.rearSlip), 0.06, 0.2);
 
-  const target = clamp(travel * assist + car.hand * limit, -MAX_STEER, MAX_STEER);
-  car.steer += (target - car.steer) * (1 - Math.exp(-WHEEL_RATE * dt));
+  const target = clamp(travel * assist + steer * limit, -MAX_STEER, MAX_STEER);
+  car.steer += (target - car.steer) * (1 - Math.exp(-WHEEL_RATE * handling.steering * dt));
 }
 
 /** Kori heilahtaa jousien varassa kohti uutta kiihtyvyyttä, joten paino siirtyy pienellä viiveellä. */
@@ -163,9 +155,9 @@ function updateBody(car, ahead, across, dt) {
 }
 
 /** Luisukulma, johon auto pyrkii. Vastaohjaus ja kaasun nosto oikaisevat auton sitä enemmän, mitä pidempään ne kestävät. */
-function targetDrift({ driftAngle, handling, throttle, hand, speed }, { brake, handbrake }) {
+function targetDrift({ driftAngle, handling, throttle, speed }, { brake, handbrake, steer }) {
   const side = Math.sign(driftAngle);
-  const inward = -side * hand;
+  const inward = -side * steer;
   const power = Math.max(throttle, handbrake, DRIFT_BRAKE * brake);
   // Ilman ohjausta kulma hiipuu hitaasti eikä heilahda vastakkaiselle puolelle.
   const hold = Math.min(DRIFT_HOLD, Math.abs(driftAngle) * 0.85);
@@ -186,7 +178,7 @@ function step(car, controls, dt) {
   const rearSlip = Math.atan2(sideSpeed - AXLE * yawRate, reference);
 
   const sliding = smoothstep(Math.abs(rearSlip), 0.1, 0.35);
-  const spinning = throttle * smoothstep(Math.abs(car.hand), 0.5, 0.95) * smoothstep(speed, 6, 9);
+  const spinning = throttle * smoothstep(Math.abs(controls.steer), 0.5, 0.95) * smoothstep(speed, 6, 9);
   car.wheelspin = approach(car.wheelspin, spinning, (spinning > car.wheelspin ? WHEELSPIN_RISE : WHEELSPIN_FALL) * dt);
   const breakaway = handling.breakaway * smoothstep(car.wheelspin, 0.4, 1) * (1 - sliding);
   const bite = (1 - handling.powerSlide * throttle * sliding - breakaway) * (1 - (1 - HANDBRAKE_GRIP) * handbrake);
@@ -268,7 +260,10 @@ export function velocityOf({ heading, speed, sideSpeed }) {
   return { x: -sin * speed - cos * sideSpeed, z: -cos * speed + sin * sideSpeed };
 }
 
-/** Edistää ajomallia lyhyin askelin, jotta ajotuntuma ei riipu ruudunpäivityksestä. */
+/**
+ * Edistää ajomallia lyhyin askelin, jotta ajotuntuma ei riipu ruudunpäivityksestä.
+ * Syötteet ovat portaattomia: throttle, brake ja handbrake 0…1, steer -1…1 (vasen on positiivinen).
+ */
 export function updateVehicle(car, controls, dt, barriers = null) {
   const steps = Math.ceil(dt / MAX_STEP);
   for (let i = 0; i < steps; i++) {

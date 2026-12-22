@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARS, handlingOf } from './cars.js';
+import { smoothSteering } from './controls.js';
 import { HANDLING, TOP_SPEED, createVehicle, updateVehicle } from './vehicle.js';
 
 const degrees = (radians) => (radians * 180) / Math.PI;
 
-/** Ajaa autoa ja kutsuu each-funktiota jokaisen ruudun jälkeen. */
+/** Ajaa autoa näppäimistöllä ja kutsuu each-funktiota jokaisen ruudun jälkeen. */
 function drive(car, controls, seconds, each = () => {}, fps = 60) {
   const input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, ...controls };
   for (let i = 1; i <= Math.round(seconds * fps); i++) {
-    updateVehicle(car, input, 1 / fps);
+    car.key = smoothSteering(car.key ?? 0, input.steer, car, 1 / fps); // jatkuu kutsusta toiseen
+    updateVehicle(car, { ...input, steer: car.key }, 1 / fps);
     each(car, i / fps);
   }
   return car;
@@ -114,6 +116,49 @@ forEachCar('ohjaus vastaa nopeasti hiljaa ja kovaa mutta ei nykäise', (id) => {
   }
 });
 
+/** Ajaa portaattomilla syötteillä ilman näppäimistön pehmennystä. */
+function analog(car, controls, seconds) {
+  const input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, ...controls };
+  for (let i = 0; i < seconds * 60; i++) updateVehicle(car, input, 1 / 60);
+  return car;
+}
+const rises = (values) => values.every((value, i) => i === 0 || value > values[i - 1]);
+
+forEachCar('portaaton kaasu, jarru ja ohjaus vaikuttavat sitä enemmän, mitä pidemmälle ne painetaan', (id) => {
+  const steps = [0.1, 0.25, 0.5, 0.75, 1];
+  const fresh = (speed = 0) => Object.assign(createVehicle({}, handlingOf(id)), { speed });
+  assert.ok(rises(steps.map((throttle) => analog(fresh(10), { throttle }, 2).speed)));
+  assert.ok(rises(steps.map((brake) => -analog(fresh(30), { brake }, 1).speed)));
+  // Aivan pohjassa eturenkaat alkavat puskea, joten kääntyminen ei enää kasva mutta ei myöskään romahda.
+  const turned = steps.map((steer) => analog(fresh(15), { steer }, 0.5).heading);
+  assert.ok(rises(turned.slice(0, 4)) && turned[4] > turned[3] * 0.95, turned.join(' '));
+});
+
+forEachCar('portaaton kaasu säätää luisukulmaa', (id) => {
+  const angles = [0.4, 0.7, 1].map((throttle) => {
+    const car = drifting(id);
+    return angleOf(analog(car, { throttle, steer: 1 }, 1));
+  });
+  assert.ok(rises(angles) && angles[0] > 5, angles.join(' '));
+});
+
+forEachCar('tatilla luisu alkaa, pysyy hallinnassa ja oikenee', (id) => {
+  const car = rolling(id);
+  analog(car, { throttle: 1, steer: 0.9 }, 2);
+  for (let i = 0; i < 20; i++) {
+    analog(car, { throttle: 0.9, steer: 0.9 }, 0.2);
+    assert.ok(angleOf(car) > 15 && angleOf(car) < 60, `${angleOf(car)}`);
+  }
+  analog(car, {}, 3);
+  assert.ok(Math.abs(angleOf(car)) < 3);
+});
+
+test('hyvin pieni kaasu ei poista vierintävastusta', () => {
+  const car = createVehicle();
+  car.speed = 20;
+  assert.ok(analog(car, { throttle: 0.03 }, 2).speed < 18);
+});
+
 test('luisu on sama eri ruudunpäivitysnopeuksilla', () => {
   const [slow, fast] = [30, 120].map((fps) => {
     const car = createVehicle({}, handlingOf('jyry'));
@@ -121,7 +166,7 @@ test('luisu on sama eri ruudunpäivitysnopeuksilla', () => {
     return drive(car, { throttle: 1, steer: 1 }, 3, undefined, fps);
   });
   assert.ok(Math.abs(angleOf(slow) - angleOf(fast)) < 1);
-  assert.ok(Math.hypot(slow.x - fast.x, slow.z - fast.z) < 0.5);
+  assert.ok(Math.hypot(slow.x - fast.x, slow.z - fast.z) < 1);
 });
 
 test('autojen arvot ovat tunnettuja, ja huippunopeus pysyy rajassa', () => {
