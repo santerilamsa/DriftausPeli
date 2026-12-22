@@ -63,15 +63,15 @@
   padding: 0.5rem 0.9rem;
 }
 .menu .cars {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
 }
 .car {
-  padding: 0.6rem 0.7rem;
+  display: grid;
+  grid-template-columns: 0.4rem 1fr;
+  gap: 0.6rem;
+  padding: 0.6rem;
 }
 .car i {
-  display: block;
-  height: 0.4rem;
-  margin-bottom: 0.4rem;
   border-radius: 2px;
 }
 .level:hover,
@@ -116,6 +116,9 @@
 .car strong {
   display: block;
   font-size: 1.15rem;
+}
+.car strong {
+  font-size: 1.02rem; /* pisinkin nimi mahtuu yhdelle riville */
 }
 .level small,
 .car small {

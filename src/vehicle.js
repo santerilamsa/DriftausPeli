@@ -15,6 +15,7 @@ export const HANDLING = {
   engine: 8.5, // kiihtyvyys paikaltaan (m/s²)
   topSpeed: 48,
   response: 7, // kuinka nopeasti moottori vastaa kaasuun (1/s)
+  boost: 1, // 1 = teho kasvaa tasaisesti, suurempi = turbo herää myöhään ja äkisti
   brake: 12,
   frontGrip: 5.3,
   rearGrip: 5.9,
@@ -121,7 +122,7 @@ function longitudinalForce(car, { throttle, brake, handbrake }, dt) {
   let force = 0;
   let locked = 0; // renkaita jarruttava osa
   if (throttle > 0) {
-    force += speed < -0.1 ? slow(handling.brake * throttle) : handling.engine * car.throttle * (1 - (speed / handling.topSpeed) ** 2);
+    force += speed < -0.1 ? slow(handling.brake * throttle) : handling.engine * car.throttle ** handling.boost * (1 - (speed / handling.topSpeed) ** 2);
   }
   if (brake > 0) {
     if (speed > 0.1) locked += slow(handling.brake * brake);

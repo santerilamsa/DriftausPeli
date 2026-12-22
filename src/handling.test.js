@@ -225,6 +225,52 @@ test('autot tuntuvat erilaisilta', () => {
     return last;
   });
   assert.ok(slide.supra > slide.viima * 1.08 && slide.supra > slide.varjo * 1.08);
+
+  // BMW on ketterin ja kallistelee eniten, mutta isommat autot menevät suoralla ohi.
+  const others = CARS.map(({ id }) => id).filter((id) => id !== 'bmw');
+  const top = by((id) => rolling(id, 20).speed);
+  for (const id of others) {
+    assert.ok(top.bmw < top[id] - 2, `huippunopeus ${top.bmw} ja ${id} ${top[id]}`);
+    assert.ok(turned.bmw > turned[id], `kääntyminen ${turned.bmw} ja ${id} ${turned[id]}`);
+    assert.ok(lean.bmw > lean[id], `kallistelu ${lean.bmw} ja ${id} ${lean[id]}`);
+  }
+});
+
+/** Kiihtyvyys (m/s²) hetkinä 0,1 s välein, kun kaasu painetaan pohjaan vauhdissa. */
+function kick(id) {
+  const car = Object.assign(createVehicle({}, handlingOf(id)), { speed: 12 });
+  return Array.from({ length: 8 }, () => {
+    const before = car.speed;
+    return (drive(car, { throttle: 1 }, 0.1).speed - before) / 0.1;
+  });
+}
+
+test('BMW:n turbo herää myöhään ja äkisti', () => {
+  const [bmw, supra] = [kick('bmw'), kick('supra')];
+  assert.ok(bmw[1] < supra[1] * 0.6, `alussa ${bmw[1]} ja ${supra[1]}`);
+  const jump = (steps) => Math.max(...steps.slice(1).map((value, i) => value - steps[i]));
+  assert.ok(jump(bmw) > jump(supra) * 1.2, `potku ${jump(bmw)} ja ${jump(supra)}`);
+});
+
+test('BMW lähtee luisuun muita helpommin ja vaatii kaasua', () => {
+  const others = CARS.filter(({ id }) => id !== 'bmw').map(({ id }) => id);
+  /** Aika, jossa kaasu ja ohjaus vievät auton luisuun. */
+  const breaks = (id) => {
+    const car = Object.assign(createVehicle({}, handlingOf(id)), { speed: 18, throttle: 1 });
+    let time = Infinity;
+    drive(car, { throttle: 1, steer: 1 }, 2, (state, now) => {
+      if (time === Infinity && angleOf(state) > 20) time = now;
+    });
+    return time;
+  };
+  for (const id of others) assert.ok(breaks('bmw') < breaks(id), `${breaks('bmw')} ja ${id} ${breaks(id)}`);
+  // Puolikas kaasu ei herätä turboa, joten vauhti hiipuu luisussa.
+  const half = (id) => {
+    const car = drifting(id);
+    const before = car.speed;
+    return drive(car, { throttle: 0.5, steer: 1 }, 1.5).speed / before;
+  };
+  for (const id of others) assert.ok(half('bmw') < half(id) - 0.08, `${half('bmw')} ja ${id} ${half(id)}`);
 });
 
 test('pelistä poistetun tai tuntemattoman auton tilalla on oletusauto', () => {
@@ -232,5 +278,5 @@ test('pelistä poistetun tai tuntemattoman auton tilalla on oletusauto', () => {
     assert.equal(carOf(id), CARS[0]);
     assert.equal(handlingOf(id), CARS[0].handling);
   }
-  assert.deepEqual(CARS.map(({ id }) => id), ['viima', 'varjo', 'supra']);
+  assert.deepEqual(CARS.map(({ id }) => id), ['viima', 'varjo', 'supra', 'bmw']);
 });
