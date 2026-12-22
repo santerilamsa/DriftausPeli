@@ -14,9 +14,18 @@ for (const { name, points, theme } of LEVELS) {
         const along = Math.min(j - i, count - (j - i)) * spacing;
         if (along < 80) continue;
         const gap = samples[i].position.distanceTo(samples[j].position);
-        assert.ok(gap > EDGE_OFFSET * 2 + 2, `kohdat ${i} ja ${j}: ${gap.toFixed(1)} m`);
+        // Kauempana toisistaan olevien osuuksien väliin mahtuu maisemaa.
+        assert.ok(gap > (along < 130 ? EDGE_OFFSET * 2 + 2 : 50), `kohdat ${i} ja ${j}: ${gap.toFixed(1)} m`);
       }
     }
+  });
+
+  test(`${name}: rata on 1,8–2,3 km ja näytepisteet ovat tasavälein`, () => {
+    assert.ok(length > 1800 && length < 2300, `${length.toFixed(0)} m`);
+    samples.forEach(({ position }, i) => {
+      const step = position.distanceTo(samples[(i + 1) % count].position);
+      assert.ok(Math.abs(step - 1.2) < 0.03, `väli ${step.toFixed(3)} m kohdassa ${i}`);
+    });
   });
 
   test(`${name}: mutkista mahtuu ajamaan`, () => {

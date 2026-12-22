@@ -9,7 +9,7 @@ import { createLake } from './lake.js';
 import { createLamps } from './lamps.js';
 import { createGround, createRoad, createTrack } from './road.js';
 import { createSnowfall } from './snowfall.js';
-import { createHeightField, createTerrainGeometry } from './terrain.js';
+import { createHeightField, createTerrainTiles } from './terrain.js';
 
 const LANE = 2.6; // oikean kaistan keskikohta
 
@@ -19,21 +19,26 @@ export function createWorld({ points, theme }, surfaces) {
   const lamps = createLamps(track, theme.lamps, theme.tunnel);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
-  const heightAt = wooded ? createHeightField(track.samples, theme.lake) : null;
-  const terrain = heightAt && createTerrainGeometry(track.samples, heightAt);
+  const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
+  const terrain = heightAt && createTerrainTiles(track.samples, heightAt);
   const city = theme.scenery === 'city' ? createCity(track, surfaces.noise, theme) : null;
   const scenery = city?.object
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme.ground.eastEdge));
   const snowfall = snowy ? createSnowfall() : null;
   const object = new THREE.Group();
   const sky = createSky(theme, surfaces.noise);
-  const lake = theme.lake ? createLake(theme.lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0) : null;
-  if (lake) object.add(lake.object);
+  const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
+  for (const lake of lakes) object.add(lake.object);
   object.add(
     sky, createGround(surfaces, { ...theme.ground, snowy }, terrain), createRoad(track, surfaces, theme.road),
     scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
+  // Maisema pysyy paikallaan, joten kappaleiden paikat lasketaan vain kerran.
+  object.updateMatrixWorld(true);
+  object.traverse((part) => {
+    part.matrixAutoUpdate = false;
+  });
 
   const { position, right, tangent } = track.samples[0];
   return {
@@ -43,7 +48,7 @@ export function createWorld({ points, theme }, surfaces) {
     updateWeather(dt) {
       snowfall?.update(dt);
       city?.update(dt);
-      lake?.update(dt);
+      for (const lake of lakes) lake.update(dt);
     },
     barriers: createBarriers(track.samples),
     // Auto lähtee oikealta kaistalta tien suuntaan

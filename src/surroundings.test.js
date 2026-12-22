@@ -14,4 +14,5 @@ test('kierroksen lopussa heijastus jatkuu alkuun ilman hyppyä', () => {
   assert.deepEqual([first, second], [23, 0]);
   assert.ok(mix > 0.99);
   assert.equal(pickProbes(1, 24).first, 0);
+  assert.deepEqual(pickProbes(0.999, 50).second, 0);
 });

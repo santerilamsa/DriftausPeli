@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
 import { NEON, SHOP_WORDS, createNeon } from './neon.js';
+import { onlyNear } from './detail.js';
+import { distanceToRoad } from './proximity.js';
 import { MODELS, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
@@ -9,7 +11,7 @@ import { createTunnel, tunnelRange } from './tunnel.js';
 
 const FRONT = EDGE_OFFSET + 3.4; // talojen julkisivu keskilinjasta
 const CLEARANCE = EDGE_OFFSET + 2.6;
-const TOWERS = 90;
+const TOWERS = 0.105; // tien metriä kohti
 const TOWER_REACH = 95;
 const BOLLARD_SPACING = 3; // näytepisteinä
 const NEON_COLORS = [0xff2a6d, 0x25d5ff, 0x9b4dff, 0xff5a1f, 0x2bff9a, 0xff3b3b, 0x4d7cff, 0xffc53d];
@@ -44,7 +46,7 @@ export function planBuildings(samples, tunnel, random) {
         const [u, v] = [(i / 4) * width, (j / 4) * depth];
         const px = x + u * Math.cos(angle) + v * Math.sin(angle);
         const pz = z - u * Math.sin(angle) + v * Math.cos(angle);
-        if (samples.some(({ position }) => (position.x - px) ** 2 + (position.z - pz) ** 2 < CLEARANCE ** 2)) return false;
+        if (distanceToRoad(samples, px, pz, CLEARANCE) < CLEARANCE) return false;
       }
     }
     return placed.every((other) => Math.hypot(other.x - x, other.z - z) > 60 || !overlaps(building, other));
@@ -73,7 +75,8 @@ export function planBuildings(samples, tunnel, random) {
       i += Math.ceil((width + (random() < 0.15 ? 4 : 0.3)) / spacing);
     }
   }
-  for (let tries = 0, towers = 0; tries < 2500 && towers < TOWERS; tries++) {
+  const towerCount = Math.round(samples.length * spacing * TOWERS);
+  for (let tries = 0, towers = 0; tries < towerCount * 28 && towers < towerCount; tries++) {
     const { position, right, tangent } = samples[Math.floor(random() * samples.length)];
     const offset = (random() < 0.5 ? -1 : 1) * (FRONT + 24 + random() * TOWER_REACH);
     const building = {
@@ -172,23 +175,28 @@ function createFacadeMaterial() {
 }
 
 function createBuildings(plan, random) {
-  const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const data = new Float32Array(plan.length * 4);
-  const mesh = new THREE.InstancedMesh(geometry, createFacadeMaterial(), plan.length);
+  const material = createFacadeMaterial();
+  const group = new THREE.Group();
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  plan.forEach(({ x, z, width, height, depth, angle, seed }, i) => {
-    dummy.position.set(x, 0, z);
-    dummy.rotation.y = angle;
-    dummy.scale.set(width, height, depth);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-    mesh.setColorAt(i, color.set(WALLS[Math.floor(random() * WALLS.length)]).multiplyScalar(0.7 + random() * 0.6));
-    data.set([width, height, depth, seed], i * 4);
-  });
-  geometry.setAttribute('building', new THREE.InstancedBufferAttribute(data, 4));
-  mesh.frustumCulled = false;
-  return mesh;
+  // Lähimmät korttelit piirretään ensin, joten niiden taakse jääviä julkisivuja ei lasketa.
+  for (const area of byArea(plan, 60)) {
+    const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const data = new Float32Array(area.length * 4);
+    const mesh = new THREE.InstancedMesh(geometry, material, area.length);
+    area.forEach(({ x, z, width, height, depth, angle, seed }, i) => {
+      dummy.position.set(x, 0, z);
+      dummy.rotation.y = angle;
+      dummy.scale.set(width, height, depth);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, color.set(WALLS[Math.floor(random() * WALLS.length)]).multiplyScalar(0.7 + random() * 0.6));
+      data.set([width, height, depth, seed], i * 4);
+    });
+    geometry.setAttribute('building', new THREE.InstancedBufferAttribute(data, 4));
+    group.add(mesh);
+  }
+  return group;
 }
 
 /** Kyltit, näyteikkunat ja tornien valoraidat talojen seinille. */
@@ -275,6 +283,7 @@ function createPools(pools, washes) {
         vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vFog = fogAmount(distance(world.xyz, cameraPosition), world.y);
         gl_Position = projectionMatrix * viewMatrix * world;
+        if (distance(instanceMatrix[3].xz, cameraPosition.xz) > 150.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // sumu peittää
       }
     `,
     fragmentShader: /* glsl */ `
@@ -318,13 +327,16 @@ function createBollards(samples, [first, last]) {
   });
   const group = new THREE.Group();
   const matrix = new THREE.Matrix4();
-  for (const [geometry, material] of [
+  const parts = [
     [new THREE.CylinderGeometry(0.13, 0.16, 0.95, 8).translate(0, 0.475, 0), new THREE.MeshLambertMaterial({ color: 0x3b3e44 })],
     [new THREE.CylinderGeometry(0.135, 0.135, 0.07, 8, 1, true).translate(0, 0.8, 0), new THREE.MeshBasicMaterial({ color: 0xb8a27c })],
-  ]) {
-    const mesh = new THREE.InstancedMesh(geometry, material, places.length);
-    places.forEach(({ x, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, z)));
-    group.add(mesh);
+  ];
+  for (const area of byArea(places)) {
+    group.add(onlyNear(parts.map(([geometry, material]) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, area.length);
+      area.forEach(({ x, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, z)));
+      return mesh;
+    }), 110));
   }
   return group;
 }
@@ -392,7 +404,7 @@ function createDetails(plan, random) {
       mesh.setMatrixAt(i, dummy.matrix.premultiply(house));
       mesh.setColorAt(i, color.set(hex));
     });
-    group.add(mesh);
+    group.add(onlyNear([mesh], 150));
   }
   const lights = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xff2a1c, fog: false }), beacons.length);
   beacons.forEach(({ x, y, z }, i) => lights.setMatrixAt(i, dummy.matrix.makeTranslation(x, y, z)));
@@ -441,17 +453,17 @@ function createStreetLife({ cars, walkers, signals }) {
   const group = new THREE.Group();
   const paint = createPropMaterial(true);
   const plain = createPropMaterial();
-  const add = (name, material, places) => {
+  const add = (name, material, places, reach) => {
     const model = buildModel(MODELS[name]());
-    for (const area of byArea(places)) group.add(repeatModel(model, material, area));
+    for (const area of byArea(places)) group.add(onlyNear([repeatModel(model, material, area)], reach));
   };
   const of = (...models) => cars.filter(({ model }) => models.includes(model));
-  add('sedan', paint, of('sedan', 'taxi'));
-  add('hatch', paint, of('hatch'));
-  add('van', paint, of('van'));
-  add('taxiSign', plain, of('taxi'));
-  add('walker', plain, walkers);
-  add('signal', plain, signals);
+  add('sedan', paint, of('sedan', 'taxi'), 120);
+  add('hatch', paint, of('hatch'), 120);
+  add('van', paint, of('van'), 120);
+  add('taxiSign', plain, of('taxi'), 120);
+  add('walker', plain, walkers, 110);
+  add('signal', plain, signals, 200);
 
   // Autojen alla on pehmeä varjo.
   const shade = new THREE.InstancedMesh(

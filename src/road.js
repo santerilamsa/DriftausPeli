@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ROAD_WIDTH = 12;
 export const EDGE_OFFSET = ROAD_WIDTH / 2 + 4.4; // ajettavan alueen reunan etäisyys keskilinjasta
-const SAMPLES = 800;
+const SPACING = 1.2; // näytepisteiden väli (m), sama kaikilla kentillä
 // Tie ja maa piirretään muun maiseman jälkeen, jotta peittoon jääviä kohtia ei lasketa turhaan.
 const ROAD_ORDER = 0.3;
 const GROUND_ORDER = 0.6;
@@ -14,16 +14,18 @@ export function createTrack(points) {
     points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     true,
   );
-  curve.arcLengthDivisions = 2000;
+  curve.arcLengthDivisions = 4000;
+  const length = curve.getLength();
+  const count = Math.round(length / SPACING);
 
   const samples = [];
-  for (let i = 0; i < SAMPLES; i++) {
-    const position = curve.getPointAt(i / SAMPLES);
-    const tangent = curve.getTangentAt(i / SAMPLES);
+  for (let i = 0; i < count; i++) {
+    const position = curve.getPointAt(i / count);
+    const tangent = curve.getTangentAt(i / count);
     const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
     samples.push({ position, tangent, right });
   }
-  return { samples, length: curve.getLength() };
+  return { samples, length };
 }
 
 /** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. */
@@ -110,11 +112,14 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
 
 /** Maa tien ympärillä. Ilman maastoa se on tasainen, ja eastEdge katkaisee sen itäreunasta, esimerkiksi laituriin. */
 export function createGround(surfaces, { color, snowy, eastEdge = 480 }, terrain) {
-  const ground = new THREE.Mesh(
-    terrain ?? new THREE.PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2).translate(eastEdge - 600, 0, -50),
-    surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: snowy ? 0.4 : 1.6 }),
-  );
-  ground.receiveShadow = true;
-  ground.renderOrder = GROUND_ORDER;
-  return ground;
+  const material = surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: snowy ? 0.4 : 1.6 });
+  const tiles = terrain ?? [new THREE.PlaneGeometry(1500, 1500).rotateX(-Math.PI / 2).translate(eastEdge - 750, 0, -50)];
+  const group = new THREE.Group();
+  for (const tile of tiles) {
+    const ground = new THREE.Mesh(tile, material);
+    ground.receiveShadow = true;
+    ground.renderOrder = GROUND_ORDER;
+    group.add(ground);
+  }
+  return group;
 }

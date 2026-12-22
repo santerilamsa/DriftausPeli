@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
-const MAP_SIZE = 512;
+const TEXEL = 0.9; // kartan ruudun suurin leveys (m)
 const MARGIN = 45; // kartan reuna radan ulkopuolella (m)
 const REACH = 34; // valon kantama (m)
+const NOWHERE = THREE.DataUtils.toHalfFloat(1e4); // paikka, jonne yhdenkään lampun valo ei yllä
 const BRIGHTNESS = 560;
 const SPILL = 0.2; // kuvun ohi joka suuntaan karkaava valo
 
@@ -59,27 +60,28 @@ export function createLampLighting() {
       const zs = lamps.map(({ z }) => z);
       const [left, top] = [Math.min(...xs) - MARGIN, Math.min(...zs) - MARGIN];
       const width = Math.max(Math.max(...xs) - left, Math.max(...zs) - top) + MARGIN;
-      const data = new Uint16Array(MAP_SIZE * MAP_SIZE * 2);
-      for (let row = 0; row < MAP_SIZE; row++) {
-        const z = top + ((row + 0.5) / MAP_SIZE) * width;
-        for (let column = 0; column < MAP_SIZE; column++) {
-          const x = left + ((column + 0.5) / MAP_SIZE) * width;
-          let best = Infinity;
-          let nearest = null;
-          for (const lamp of lamps) {
-            const distance = (lamp.x - x) ** 2 + (lamp.z - z) ** 2;
-            if (distance < best) {
-              best = distance;
-              nearest = lamp;
-            }
+      const size = Math.ceil(width / TEXEL);
+      const texel = width / size;
+      const data = new Uint16Array(size * size * 2).fill(NOWHERE);
+      const best = new Float32Array(size * size).fill(Infinity);
+      const around = Math.ceil(REACH / texel) + 1;
+      // Jokainen lamppu merkitään vain niihin ruutuihin, joihin sen valo yltää.
+      for (const lamp of lamps) {
+        const [x, z] = [lamp.x, lamp.z].map(THREE.DataUtils.toHalfFloat);
+        const [middle, line] = [Math.floor((lamp.x - left) / texel), Math.floor((lamp.z - top) / texel)];
+        for (let row = Math.max(line - around, 0); row <= Math.min(line + around, size - 1); row++) {
+          for (let column = Math.max(middle - around, 0); column <= Math.min(middle + around, size - 1); column++) {
+            const i = row * size + column;
+            const distance = (left + (column + 0.5) * texel - lamp.x) ** 2 + (top + (row + 0.5) * texel - lamp.z) ** 2;
+            if (distance >= best[i]) continue;
+            best[i] = distance;
+            data[i * 2] = x;
+            data[i * 2 + 1] = z;
           }
-          const i = (row * MAP_SIZE + column) * 2;
-          data[i] = THREE.DataUtils.toHalfFloat(nearest.x);
-          data[i + 1] = THREE.DataUtils.toHalfFloat(nearest.z);
         }
       }
       uniforms.lampMap.value?.dispose();
-      const map = new THREE.DataTexture(data, MAP_SIZE, MAP_SIZE, THREE.RGFormat, THREE.HalfFloatType);
+      const map = new THREE.DataTexture(data, size, size, THREE.RGFormat, THREE.HalfFloatType);
       map.magFilter = map.minFilter = THREE.NearestFilter;
       map.needsUpdate = true;
       uniforms.lampMap.value = map;

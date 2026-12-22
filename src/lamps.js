@@ -61,6 +61,22 @@ function createBeamMaterial(color) {
   });
 }
 
+/** Aina kameraan päin kääntyvä hehku lampun ympärillä. Kaikki hehkut ovat yksi piirtokutsu. */
+function createHaloMaterial(map, color) {
+  const material = new THREE.MeshBasicMaterial({
+    map, color, transparent: true, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', /* glsl */ `
+      vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      mvPosition.xy += position.xy;
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+  };
+  material.customProgramCacheKey = () => 'halo';
+  return material;
+}
+
 /** Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
 export function createLamps({ samples }, lampColor, tunnel) {
   const group = new THREE.Group();
@@ -103,19 +119,18 @@ export function createLamps({ samples }, lampColor, tunnel) {
   );
   beam.renderOrder = 1;
 
-  const glow = new THREE.SpriteMaterial({
-    map: glowTexture, color: lampColor, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(6.5, 6.5), createHaloMaterial(glowTexture, lampColor), standing.length);
+  const head = new THREE.Vector3();
+  standing.forEach((matrix, i) => {
+    head.set(ARM, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
+    halos.setMatrixAt(i, new THREE.Matrix4().setPosition(head));
   });
-  const heads = places.map((matrix) => {
-    const halo = new THREE.Sprite(glow);
-    halo.position.set(ARM, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
-    halo.scale.setScalar(6.5);
-    if (standing.includes(matrix)) group.add(halo);
-    return {
-      light: new THREE.Vector3(ARM, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
-      target: new THREE.Vector3(ARM + 1.9, 0, 0).applyMatrix4(matrix),
-    };
-  });
+  halos.frustumCulled = false;
+  group.add(halos);
+  const heads = places.map((matrix) => ({
+    light: new THREE.Vector3(ARM, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
+    target: new THREE.Vector3(ARM + 1.9, 0, 0).applyMatrix4(matrix),
+  }));
 
   const byDistance = (x, z) => heads
     .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))

@@ -11,6 +11,7 @@ const COLUMNS = 2;
 const ROWS = 9;
 /** Kyltin kuvat: 0–11 sanoja, sitten nuoli, valoputki, kaksi näyteikkunaa heijastuksia varten ja pyöreä valo. */
 export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15], dot: 16 };
+const REFLECT_REACH = '150.0'; // heijastuksen suurin etäisyys kamerasta (m)
 const REFLECT_BELOW = 16; // tätä korkeammalla olevat valot eivät heijastu katuun
 const STREET = 0.075;
 
@@ -189,6 +190,8 @@ function createReflectionMaterial(uniforms) {
         vec3 street = cameraPosition + ray * (cameraPosition.y - ${STREET}) / max(-ray.y, 0.001);
         vec4 surface = projectionMatrix * viewMatrix * vec4(street, 1.0);
         gl_Position.z = surface.z / surface.w * gl_Position.w;
+        // Sumu peittää kaukaiset heijastukset, joten ne jätetään piirtämättä.
+        if (distance(instanceMatrix[3].xz, cameraPosition.xz) > ${REFLECT_REACH}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
