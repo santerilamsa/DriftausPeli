@@ -51,6 +51,8 @@ export function createLampLighting() {
   }
 
   return {
+    uniforms,
+
     /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle. */
     setLamps(lamps, color, power = 1) {
       const xs = lamps.map(({ x }) => x);

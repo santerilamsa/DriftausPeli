@@ -132,9 +132,5 @@ export function createLamps({ samples }, lampColor) {
         color: reflectionColor.clone().multiplyScalar(THREE.MathUtils.clamp((next - distance) / 15, 0, 1)),
       }));
     },
-
-    /** Katuvalojen kirkkaus kohdassa (x, z) välillä 0–1. */
-    brightnessAt: (x, z) => heads.reduce((brightest, { target }) =>
-      Math.max(brightest, Math.exp(-((target.x - x) ** 2 + (target.z - z) ** 2) / 90)), 0),
   };
 }

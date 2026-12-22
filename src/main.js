@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import './vignette.css';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
 import { CARS } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
-import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
@@ -58,7 +58,7 @@ moon.shadow.normalBias = 0.03;
 scene.add(moon);
 
 const skidMarks = createSkidMarks();
-const smoke = createSmoke((x, z) => world.lamps.brightnessAt(x, z));
+const smoke = createSmoke(lampLighting.uniforms);
 scene.add(skidMarks.object, smoke.object);
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
@@ -67,7 +67,7 @@ function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower }) {
   lampLighting.apply(world.object);
   scene.fog.color.set(fog);
   surfaces.setSky(fog);
-  smoke.setFog(fog);
+  smoke.setTheme(fog, light);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
@@ -98,14 +98,12 @@ function restart() {
 const vignette = document.createElement('div');
 vignette.className = 'vignette';
 document.body.append(vignette);
-const hud = createHud();
 // Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
 const isMoving = () => mode === 'driving' || mode === 'finished';
 
 function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
-  hud.setVisible(mode === 'driving');
   sound.setPlaying(isMoving());
   menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], { level: level.id, car: carId });
 }
@@ -189,7 +187,6 @@ renderer.setAnimationLoop((now) => {
     updateDrivetrain(engine, vehicle, input, dt);
     sound.update(vehicle, engine, dt);
     race.update(vehicle, dt);
-    hud.update(race);
     if (race.finished && mode === 'driving') finish();
   }
   car.applyVehicle(vehicle, braking);
@@ -198,7 +195,7 @@ renderer.setAnimationLoop((now) => {
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
-  smoke.update(vehicle, dt);
+  smoke.update(vehicle, dt, camera, tailLights);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
   else if (dt > 0) chase.update(vehicle, dt);
   renderer.render(scene, camera);

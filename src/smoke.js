@@ -1,50 +1,66 @@
 import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
+import { createSmokeTexture } from './smokeTexture.js';
 import { velocityOf, wheelPositions } from './vehicle.js';
 
-const MAX_PUFFS = 140;
-const PUFFS_PER_SECOND = 38; // yhtä luisuvaa rengasta kohti
-const OPACITY = 0.6;
-
-/** Pilvimäinen savukuvio monesta pehmeästä läiskästä. */
-function createPuffTexture() {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext('2d');
-  for (let i = 0; i < 46; i++) {
-    const angle = i * 2.4;
-    const reach = Math.sqrt(i / 46) * size * 0.3;
-    const x = size / 2 + Math.cos(angle) * reach;
-    const y = size / 2 + Math.sin(angle) * reach;
-    const radius = size * (0.09 + 0.1 * Math.abs(Math.sin(i * 12.9)));
-    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, 'rgba(255,255,255,0.26)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, size, size);
-  }
-  return new THREE.CanvasTexture(canvas);
-}
+const MAX_PUFFS = 95;
+const PUFFS_PER_SECOND = 20; // yhtä luisuvaa rengasta kohti
+const OPACITY = 0.72;
+const WIND = { x: 0.35, z: -0.2 };
 
 const vertexShader = /* glsl */ `
   attribute vec3 center;
-  attribute vec4 look; // koko, alfa, kierto, kirkkaus
+  attribute vec4 look; // koko, alfa, kierto, hajoaminen
+  attribute float cloud;
+  uniform sampler2D lampMap;
+  uniform vec3 lampArea;
+  uniform vec3 lampColor;
+  uniform float lampHeight;
+  uniform vec3 ambientColor;
+  uniform vec3 tailPosition[2];
+  uniform vec3 tailColor;
   varying vec2 vUv;
+  varying vec2 vTurn;
   varying float vAlpha;
-  varying float vLight;
-  varying float vDepth;
+  varying float vErosion;
+  varying float vFog;
   varying float vHeight;
+  varying vec3 vBase;
+  varying vec3 vLamp;
+  varying vec3 vLampDirection;
+  ${FOG_AMOUNT}
   void main() {
-    vHeight = center.y;
-    vec4 view = modelViewMatrix * vec4(center, 1.0);
+    vec4 view = viewMatrix * vec4(center, 1.0);
     float c = cos(look.z), s = sin(look.z);
-    view.xy += mat2(c, s, -s, c) * position.xy * look.x;
-    vUv = uv;
-    vLight = look.w;
-    vDepth = -view.z;
+    vec2 corner = mat2(c, s, -s, c) * position.xy * look.x;
     // Aivan kameran edessä oleva savu häivytetään, ettei se peitä näkymää.
-    vAlpha = look.y * smoothstep(1.0, 3.5, vDepth);
+    vAlpha = look.y * smoothstep(1.8, 4.2, -view.z);
+    if (vAlpha < 0.006) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // näkymätön pilvi ei maksa kuvapisteitä
+      return;
+    }
+    view.xy += corner;
+    vHeight = center.y + corner.y;
+    vFog = fogAmount(-view.z, vHeight);
+    vErosion = look.w;
+    vTurn = vec2(c, s);
+    vUv = (position.xy + 0.5 + vec2(mod(cloud, 2.0), floor(cloud * 0.5))) * 0.5;
+
+    // Lähin katuvalo. Savu loistaa kirkkaimmin, kun valo tulee sen läpi kohti kameraa.
+    vec2 across = texture2D(lampMap, (center.xz - lampArea.xy) * lampArea.z).rg - center.xz;
+    vec3 toLamp = vec3(across.x, lampHeight - center.y, across.y);
+    float d2 = dot(toLamp, toLamp);
+    vec3 direction = toLamp * inversesqrt(d2);
+    float through = max(dot(direction, normalize(center - cameraPosition)), 0.0);
+    vLamp = lampColor * (62.0 * smoothstep(0.15, 0.9, direction.y) * (0.7 + 1.3 * through * through) / (d2 + 12.0));
+    vLampDirection = (viewMatrix * vec4(direction, 0.0)).xyz;
+
+    vec3 tail = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+      vec3 away = tailPosition[i] - center;
+      tail += tailColor / (1.0 + 3.0 * dot(away, away));
+    }
+    vBase = ambientColor + tail;
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -53,17 +69,27 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 fogColor;
   varying vec2 vUv;
+  varying vec2 vTurn;
   varying float vAlpha;
-  varying float vLight;
-  varying float vDepth;
+  varying float vErosion;
+  varying float vFog;
   varying float vHeight;
-  ${FOG_AMOUNT}
+  varying vec3 vBase;
+  varying vec3 vLamp;
+  varying vec3 vLampDirection;
   void main() {
-    float alpha = texture2D(map, vUv).a * vAlpha;
+    vec4 puff = texture2D(map, vUv);
+    // Vanha savu repeilee pyörteiden kohdalta eikä vain haalistu.
+    float density = puff.a * smoothstep(vErosion - 0.35, vErosion + 0.3, puff.b * 0.75 + puff.a * 0.45);
+    // Maan rajassa savu ohenee pehmeästi, joten tie ei leikkaa pilveä suoralla viivalla.
+    float alpha = density * vAlpha * smoothstep(-0.05, 0.55, vHeight);
     if (alpha < 0.004) discard;
-    // Yläreuna saa enemmän valoa kuin alareuna.
-    vec3 color = vec3(0.80, 0.86, 0.96) * vLight * (0.75 + 0.5 * vUv.y);
-    gl_FragColor = vec4(mix(color, fogColor, fogAmount(vDepth, vHeight)), alpha);
+    vec2 tilt = puff.rg * 2.0 - 1.0;
+    vec3 normal = vec3(mat2(vTurn.x, vTurn.y, -vTurn.y, vTurn.x) * tilt, sqrt(max(1.0 - dot(tilt, tilt), 0.0)));
+    float lit = 0.5 + 0.5 * dot(normal, vLampDirection);
+    float depth = 0.55 + 0.6 * puff.b; // pyörteiden välit ovat varjossa
+    vec3 color = (vBase * (0.75 + 0.35 * normal.y) + vLamp * lit * lit) * depth;
+    gl_FragColor = vec4(mix(color, fogColor, vFog), alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -71,93 +97,123 @@ const fragmentShader = /* glsl */ `
 
 /**
  * Luisuvien takarenkaiden savu yhtenä piirtokutsuna.
- * brightnessAt(x, z) kertoo katuvalojen kirkkauden välillä 0–1.
+ * lampUniforms on katuvalojen valokartta, josta savu saa valonsa.
  */
-export function createSmoke(brightnessAt) {
-  const quad = new THREE.PlaneGeometry(1, 1);
+export function createSmoke(lampUniforms) {
+  // Kahdeksankulmio jättää pilven tyhjät kulmat piirtämättä.
+  const quad = new THREE.CircleGeometry(0.52, 8);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = quad.index;
   geometry.setAttribute('position', quad.attributes.position);
-  geometry.setAttribute('uv', quad.attributes.uv);
-  const center = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PUFFS * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const look = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PUFFS * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('center', center);
-  geometry.setAttribute('look', look);
+  const attribute = (name, size) => {
+    const buffer = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PUFFS * size), size);
+    geometry.setAttribute(name, buffer.setUsage(THREE.DynamicDrawUsage));
+    return buffer;
+  };
+  const center = attribute('center', 3);
+  const look = attribute('look', 4);
+  const cloud = attribute('cloud', 1);
   geometry.instanceCount = 0;
 
+  const uniforms = {
+    map: { value: createSmokeTexture() },
+    fogColor: { value: new THREE.Color() },
+    ambientColor: { value: new THREE.Color() },
+    tailPosition: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+    tailColor: { value: new THREE.Color() },
+    ...lampUniforms,
+  };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
-    uniforms: {
-      map: { value: createPuffTexture() },
-      fogColor: { value: new THREE.Color() },
-    },
-    transparent: true,
-    depthWrite: false,
+    vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
 
   let puffs = [];
   let pending = 0;
+  let previousRear = null;
   const spread = (amount) => (Math.random() - 0.5) * 2 * amount;
 
   function spawn(x, z, velocity, strength) {
-    if (puffs.length >= MAX_PUFFS) puffs.shift();
+    if (puffs.length >= MAX_PUFFS) puffs.splice(puffs.reduce((oldest, puff, i) => (puff.age > puffs[oldest].age ? i : oldest), 0), 1);
     puffs.push({
-      x: x + spread(0.15),
-      z: z + spread(0.15),
-      vx: velocity.x * 0.35 + spread(0.7),
-      vz: velocity.z * 0.35 + spread(0.7),
-      rise: 0.35 + Math.random() * 0.5,
+      x: x + spread(0.12),
+      z: z + spread(0.12),
+      vx: velocity.x * 0.3 + spread(0.9),
+      vz: velocity.z * 0.3 + spread(0.9),
+      rise: 0.25 + Math.random() * 0.45,
       lift: 0,
       age: 0,
-      life: 1.1 + Math.random() * 1.1,
-      size: 0.45 + Math.random() * 0.25,
-      growth: 1.9 + Math.random() * 1.1,
+      life: 1.8 + Math.random() * 1.2,
+      size: 1.0 + Math.random() * 0.4,
+      growth: 2.9 + Math.random() * 1.5,
       angle: Math.random() * Math.PI * 2,
-      spin: spread(0.7),
+      spin: spread(0.55),
+      cloud: Math.floor(Math.random() * 4),
       strength,
+      distance: 0,
     });
   }
 
   return {
     object: mesh,
-    setFog(color) {
-      mesh.material.uniforms.fogColor.value.set(color);
+    /** Kentän sumun väri ja yleisvalo. */
+    setTheme(fog, light) {
+      uniforms.fogColor.value.set(fog);
+      uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75);
     },
     clear() {
       puffs = [];
+      pending = 0;
+      previousRear = null;
       geometry.instanceCount = 0;
     },
-    update(vehicle, dt) {
+    /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. */
+    update(vehicle, dt, camera, tailLights) {
       const slide = vehicle.rearSlide;
-      if (slide > 0.15) {
+      const rear = wheelPositions(vehicle).filter((wheel) => !wheel.front);
+      if (dt > 0 && slide > 0.15) {
         pending += PUFFS_PER_SECOND * slide * dt;
         const velocity = velocityOf(vehicle);
-        const rear = wheelPositions(vehicle).filter((wheel) => !wheel.front);
-        for (; pending >= 1; pending--) rear.forEach(({ x, z }) => spawn(x, z, velocity, slide));
-      } else {
-        pending = 0;
+        const count = Math.floor(pending);
+        pending -= count;
+        for (let i = 0; i < count; i++) {
+          // Pilvet jaetaan kuljetulle matkalle, jotta vana pysyy yhtenäisenä kovassa vauhdissa.
+          const t = (i + Math.random()) / count;
+          rear.forEach(({ x, z }, wheel) => {
+            const from = previousRear?.[wheel] ?? { x, z };
+            spawn(from.x + (x - from.x) * t, from.z + (z - from.z) * t, velocity, slide);
+          });
+        }
       }
+      previousRear = rear;
+      tailLights.forEach(({ position, color }, i) => {
+        uniforms.tailPosition.value[i].copy(position);
+        uniforms.tailColor.value.copy(color).multiplyScalar(0.028);
+      });
 
-      const drag = Math.exp(-1.8 * dt);
+      const drag = Math.exp(-1.7 * dt);
       puffs = puffs.filter((puff) => (puff.age += dt) < puff.life);
-      puffs.forEach((puff, i) => {
-        puff.vx *= drag;
-        puff.vz *= drag;
+      for (const puff of puffs) {
+        puff.vx = WIND.x + (puff.vx - WIND.x) * drag;
+        puff.vz = WIND.z + (puff.vz - WIND.z) * drag;
         puff.x += puff.vx * dt;
         puff.z += puff.vz * dt;
         puff.lift += puff.rise * dt;
-        puff.angle += puff.spin * dt;
+        puff.angle += puff.spin * drag * dt;
+        puff.distance = (puff.x - camera.position.x) ** 2 + (puff.z - camera.position.z) ** 2;
+      }
+      puffs.sort((a, b) => b.distance - a.distance); // kaukaisin ensin
+      puffs.forEach((puff, i) => {
         const t = puff.age / puff.life;
         const size = puff.size + puff.growth * Math.sqrt(t);
-        const alpha = OPACITY * puff.strength * Math.min(t / 0.12, 1) * (1 - t) ** 1.4;
-        center.setXYZ(i, puff.x, 0.1 + size * 0.33 + puff.lift, puff.z);
-        look.setXYZW(i, size, alpha, puff.angle, 0.3 + 0.7 * brightnessAt(puff.x, puff.z));
+        const alpha = OPACITY * puff.strength * Math.min(t / 0.05, 1) * (1 - t) ** 1.1;
+        center.setXYZ(i, puff.x, size * 0.3 + puff.lift, puff.z);
+        look.setXYZW(i, size, alpha, puff.angle, 0.15 + 0.75 * t);
+        cloud.setX(i, puff.cloud);
       });
       geometry.instanceCount = puffs.length;
-      center.needsUpdate = look.needsUpdate = true;
+      center.needsUpdate = look.needsUpdate = cloud.needsUpdate = true;
     },
   };
 }

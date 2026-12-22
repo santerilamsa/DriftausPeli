@@ -26,6 +26,7 @@ Drifti: ota vauhtia ja pidä kaasu ja ohjaus pohjassa mutkaan. Käsijarru irrott
 Oikaise auto nostamalla kaasu.
 
 Pisteitä kertyy driftatusta matkasta: jyrkempi luisukulma antaa enemmän. Törmäys vie käynnissä olevan driftin pisteet.
+Ajon aikana ruudulla ei ole tekstejä: pisteet näkyvät maalissa.
 Kierros päättyy maaliviivalle.
 
 ## Autojen mallit
@@ -56,3 +57,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 16. Kaksi uutta autoa ja autovalinta
 - [x] 17. Aidompi kuva: katuvalot, karkea asfaltti, rinteet ja valojen hehku
 - [x] 18. Tarkemmat autot: levikkeet, yksityiskohdat, tarrat ja lika
+- [x] 19. Paksu rengassavu ja ajonäkymä ilman tekstejä
