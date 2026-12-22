@@ -72,6 +72,20 @@ forEachCar('kaasu ja ohjaus vievät luisuun, joka pysyy hallinnassa', (id) => {
   assert.ok(car.speed > 8);
 });
 
+forEachCar('luisussa auto kääntyy mutkaan eikä puske suoraan', (id) => {
+  const pathOf = (car) => degrees(car.heading + car.driftAngle);
+  const start = () => Object.assign(createVehicle({}, handlingOf(id)), { speed: 20 });
+  const flicked = drive(drive(start(), { handbrake: 1, steer: 1 }, 0.4), { throttle: 1, steer: 1 }, 1.6);
+  assert.ok(pathOf(flicked) > 60, `käsijarrulla kulkusuunta kääntyi ${pathOf(flicked)}`);
+  const powered = drive(start(), { throttle: 1, steer: 1 }, 2);
+  assert.ok(pathOf(powered) > 48, `kaasulla kulkusuunta kääntyi ${pathOf(powered)}`);
+
+  // Kuljettaja päättää linjan: kun ohjauksen suoristaa, mutka loivenee.
+  const before = pathOf(flicked);
+  const straightened = pathOf(drive(flicked, { throttle: 1 }, 1)) - before;
+  assert.ok(straightened < 35, `ilman ohjausta kulkusuunta kääntyi ${straightened}`);
+});
+
 forEachCar('käsijarru tai jarru pohjassa ei pyöräytä autoa ympäri', (id) => {
   for (const pedal of ['handbrake', 'brake']) {
     drive(rolling(id, 4), { [pedal]: 1, steer: 1 }, 4, (car) => {
