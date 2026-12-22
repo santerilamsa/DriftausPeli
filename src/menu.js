@@ -45,11 +45,13 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     <form class="menu-panel" data-view="main">
       <header>
         <h1>Driftaus<span>Peli</span></h1>
-        <button class="account-button" type="button" data-action="account" hidden></button>
+        <div class="header-buttons">
+          <button type="button" data-action="board" hidden>Parhaat pisteet</button>
+          <button class="account-button" type="button" data-action="account" hidden></button>
+        </div>
       </header>
-      <fieldset class="levels">
+      <fieldset>
         <legend>Kenttä</legend>
-        <button class="board-button" type="button" data-action="board" hidden>Parhaat pisteet</button>
         ${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
