@@ -89,7 +89,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
-  const accountView = createAccountView(account, (element) => moveCursor(element ?? initial()), closeAccount);
+  const accountView = createAccountView(account, levels, readRecord, (element) => moveCursor(element ?? initial()), closeAccount);
   const boardView = createBoardView(account, levels, readRecord);
   root.append(accountView.element, boardView.element);
 
@@ -181,7 +181,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     if (view === 'board') boardView.open();
     moveCursor(view === 'main' ? find('.account-button') : initial());
   }
-  /** Lomakkeesta ja poiston vahvistuksesta palataan ensin tilin näkymään. */
+  /** Lomakkeesta ja poiston vahvistuksesta palataan ensin profiiliin tai kirjautumisen alkuun. */
   function leaveAccount() {
     if (!accountView.cancel()) closeAccount();
   }
@@ -196,7 +196,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     setAccount(state) {
       const button = root.querySelector('.account-button');
       button.hidden = !state.available;
-      button.textContent = state.signedIn ? 'Tili' : 'Kirjaudu';
+      button.textContent = state.signedIn ? 'Profiili' : 'Kirjaudu';
       for (const opener of root.querySelectorAll('[data-action="board"]')) opener.hidden = !state.available;
       root.querySelector('.result-advice').textContent = state.available ? boardAdvice(state) : '';
       boardView.update(state);
