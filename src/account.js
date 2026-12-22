@@ -1,6 +1,10 @@
 import { MIN_PASSWORD } from './emailSignIn.js';
+import { RANK_LIMIT } from './lapTimes.js';
+import { MAX_NICKNAME, MIN_NICKNAME, nicknameProblem, tidyNickname } from './nickname.js';
 import { VERSION, cleanProgress, mergeProgress, sameProgress } from './progressData.js';
+import { trackKey } from './records.js';
 
+const BOARD_AGE = 60_000; // ms; samaa listaa ei haeta heti uudelleen
 const TIMEOUT = 15_000; // ms; hidas tallennus ei saa jäädä pyörimään
 const QUIET = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'];
 const WRONG_LOGIN = 'Sähköposti tai salasana on väärin.';
@@ -23,6 +27,10 @@ const ERRORS = {
   'auth/network-request-failed': 'Ei verkkoyhteyttä. Yritä myöhemmin uudelleen.',
   'auth/unauthorized-domain': 'Kirjautuminen ei ole käytössä tässä osoitteessa.',
   'tili/jai': 'Tulokset poistettiin pilvestä, mutta tiliä ei. Kirjaudu ja poista pilvitiedot uudelleen.',
+  'nimi/pituus': `Nimimerkissä pitää olla ${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä.`,
+  'nimi/merkit': 'Käytä vain kirjaimia ja numeroita. Sanojen välissä voi olla välilyönti, viiva tai alaviiva.',
+  'nimi/kielletty': 'Tämä nimimerkki ei käy. Valitse toinen.',
+  'nimi/odottaa': 'Pilveen ei saatu yhteyttä. Muutos näkyy listalla, kun yhteys palaa.',
   'auth/user-mismatch': 'Valitse sama Google-tili, jolla olet kirjautunut.',
 };
 const messageOf = ({ code }) =>
@@ -45,10 +53,12 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
   let notice = ''; // onnistuneen toiminnon ohje
   let queue = Promise.resolve();
   let pending = null; // jonossa odottava tallennus
+  const boards = new Map(); // haetut listat radan mukaan
 
   const state = () => ({
     available: Boolean(config), ready: Boolean(cloud), signedIn: Boolean(config && progress.uid()), name: user?.name ?? '',
     google: user?.google ?? true, busy, save, error, notice, total: progress.total(),
+    nickname: progress.nickname(),
   });
   const changed = () => onChange(state());
 
@@ -74,6 +84,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
 
   function setUser(next) {
     user = next;
+    boards.clear();
     if (user) {
       if (progress.uid() !== user.uid) progress.signIn(user.uid);
       sync();
@@ -99,6 +110,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       merged = mergeProgress(saved, progress.data(uid));
       return saved && sameProgress(saved, merged) ? undefined : merged;
     });
+    boards.clear();
     if (progress.uid() !== uid) return 'idle';
     if (merged) progress.receive(uid, merged);
     if (removed) {
@@ -202,6 +214,37 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
     clearMessage() {
       error = notice = '';
       changed();
+    },
+
+    /** Nimimerkki vie pelaajan parhaat ajat tulostaululle, tyhjä poistaa ne sieltä. */
+    setNickname: (text) => act(async () => {
+      const name = tidyNickname(text);
+      const problem = name && nicknameProblem(name);
+      if (problem) throw Object.assign(new Error('Nimimerkki ei kelpaa'), { code: problem });
+      progress.setNickname(name);
+      await sync();
+      if (save === 'failed') throw Object.assign(new Error('Odottaa yhteyttä'), { code: 'nimi/odottaa' });
+    }, () => (text.trim() ? 'Nimimerkki on tallennettu.' : 'Aikasi poistettiin listalta. Ne palaavat, jos valitset nimimerkin uudelleen.')),
+
+    /**
+     * Kentän tulostaulu: rows ja oma sija (rank), joka on null, jos omaa aikaa ei ole listalla, ja
+     * RANK_LIMIT + 1, jos se on kauempana. Haetaan vain pyydettäessä.
+     */
+    async board(level) {
+      const track = trackKey(level);
+      await inTime(connect());
+      await pending; // juuri ajettu aika ensin listalle
+      await queue;
+      const known = boards.get(track);
+      if (known && Date.now() - known.at < BOARD_AGE) return known.result;
+      const uid = progress.uid();
+      const rows = await inTime(cloud.board(track, uid));
+      let rank = rows.findIndex(({ mine }) => mine) + 1 || null;
+      const time = uid && progress.nickname() && save === 'saved' ? progress.readTime(level) : 0;
+      if (!rank && time) rank = Math.min(await inTime(cloud.countFaster(track, time)), RANK_LIMIT) + 1;
+      const result = { rows, rank };
+      if (progress.uid() === uid) boards.set(track, { at: Date.now(), result });
+      return result;
     },
 
     signOut: () => act(async () => {

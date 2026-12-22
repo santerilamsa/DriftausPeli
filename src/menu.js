@@ -1,5 +1,7 @@
 import './menu.css';
 import { createAccountView } from './accountView.js';
+import { boardAdvice, createBoardView } from './boardView.js';
+import { lapText } from './lapTimes.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
 import { isTyping } from './typing.js';
@@ -28,14 +30,9 @@ function trackOutline(points) {
 }
 
 const points = (value) => `${value.toLocaleString('fi-FI')} pistettä`;
-const time = (seconds) => {
-  const minutes = Math.floor(seconds / 60);
-  const rest = (seconds % 60).toFixed(1).replace('.', ',');
-  return minutes ? `${minutes} min ${rest} s` : `${rest} s`;
-};
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
+export function createMenu({ levels, cars, account, readRecord, readTime, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -44,8 +41,9 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
         <h1>Driftaus<span>Peli</span></h1>
         <button class="account-button" type="button" data-action="account" hidden></button>
       </header>
-      <fieldset>
+      <fieldset class="levels">
         <legend>Kenttä</legend>
+        <button class="board-button" type="button" data-action="board" hidden>Parhaat ajat</button>
         ${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
@@ -77,12 +75,15 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       <p class="result-score"></p>
       <p class="result-details"></p>
       <p class="result-bonuses"></p>
+      <p class="result-advice"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
+      <button type="button" data-action="board" hidden>Parhaat ajat</button>
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
-  const accountView = createAccountView(account, (element) => moveCursor(element ?? initial()));
-  root.append(accountView.element);
+  const accountView = createAccountView(account, (element) => moveCursor(element ?? initial()), closeAccount);
+  const boardView = createBoardView(account, levels, readTime);
+  root.append(accountView.element, boardView.element);
 
   const form = root.querySelector('form');
   form.addEventListener('change', ({ target }) => {
@@ -93,7 +94,10 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     event.preventDefault();
     onPlay();
   });
-  const actions = { resume: onResume, restart: onRestart, quit: onQuit, account: openAccount, closeAccount };
+  const actions = {
+    resume: onResume, restart: onRestart, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount,
+    board: openBoard, closeBoard, joinBoard: () => openAccount('nickname'),
+  };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
 
   // Ohjaimen valinta piirretään omalla luokalla: selaimen :focus-visible ei näy hiiren jälkeen.
@@ -123,6 +127,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   function back(element) {
     if (view === 'pause') onResume();
     else if (view === 'account') leaveAccount();
+    else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
     else if (element.name === 'car') moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit') moveCursor(find('[name="car"]:checked'));
@@ -130,8 +135,9 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
 
   function showRecords() {
     for (const level of levels) {
-      const record = readRecord(level);
-      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${points(record)}` : '';
+      const [record, time] = [readRecord(level), readTime(level)];
+      root.querySelector(`[data-record="${level.id}"]`).textContent =
+        [record && `Ennätys ${points(record)}`, time && lapText(time)].filter(Boolean).join(', ');
     }
   }
 
@@ -142,22 +148,40 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     if (view === 'main') showRecords();
   }
 
-  function openAccount() {
-    accountView.open();
+  // Näkymät palaavat sinne, mistä ne avattiin: tulostaululle pääsee valikosta ja maalista, tilille myös tulostaululta.
+  let beforeAccount = 'main';
+  let beforeBoard = 'main';
+  function openBoard() {
+    beforeBoard = view;
+    boardView.open(form.level.value);
+    display('board');
+    moveCursor(find('[aria-pressed="true"]'));
+  }
+  function closeBoard() {
+    display(beforeBoard);
+    moveCursor(find('[data-action="board"]'));
+  }
+
+  function openAccount(part) {
+    beforeAccount = view;
+    accountView.open(part);
     display('account');
     moveCursor(initial());
   }
   function closeAccount() {
     accountView.close();
-    display('main');
-    moveCursor(find('.account-button'));
+    display(beforeAccount);
+    if (view === 'board') boardView.open();
+    moveCursor(view === 'main' ? find('.account-button') : initial());
   }
   /** Lomakkeesta ja poiston vahvistuksesta palataan ensin tilin näkymään. */
   function leaveAccount() {
     if (!accountView.cancel()) closeAccount();
   }
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'Escape' && view === 'account' && !isTyping(event)) leaveAccount();
+    if (event.code !== 'Escape' || isTyping(event)) return;
+    if (view === 'account') leaveAccount();
+    else if (view === 'board') closeBoard();
   });
 
   return {
@@ -166,15 +190,17 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       const button = root.querySelector('.account-button');
       button.hidden = !state.available;
       button.textContent = state.signedIn ? 'Tili' : 'Kirjaudu';
+      for (const opener of root.querySelectorAll('[data-action="board"]')) opener.hidden = !state.available;
+      root.querySelector('.result-advice').textContent = state.available ? boardAdvice(state) : '';
+      boardView.update(state);
       const hadFocus = accountView.element.contains(document.activeElement);
       accountView.update(state);
       const justSignedIn = state.signedIn && !signedIn;
       signedIn = state.signedIn;
       if (view === 'main') showRecords();
       if (view === 'account' && justSignedIn) {
-        // Kirjautumisen jälkeen pääsee suoraan valitsemaan kentän.
-        accountView.close();
-        display('main');
+        // Kirjautumisen jälkeen pääsee suoraan valitsemaan kentän, tai tulostaululta tulleena takaisin sinne.
+        closeAccount();
         moveCursor(initial());
         return;
       }
@@ -182,10 +208,10 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
     },
 
-    setResult(race, isRecord) {
+    setResult(race, isRecord, isBestTime) {
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
-        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${time(race.time)}.`;
+        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${lapText(race.time * 1000)}${isBestTime ? ', uusi paras aikasi' : ''}.`;
       const { long, speed, wall } = race.earned;
       const bonuses = [['pitkä drifti', long], ['kova vauhti', speed], ['seinän vieressä', wall]]
         .filter(([, value]) => value >= 1)
