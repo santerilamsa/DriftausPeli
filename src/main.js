@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
+import { CARS } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
@@ -37,7 +38,9 @@ let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
 let race = createRace(world.track);
 scene.add(world.object);
-const car = await createCar(renderer);
+const car = createCar(renderer);
+let carId = CARS[0].id;
+await car.show(carId);
 scene.add(car.object);
 
 // Kuunvalo, joka piirtää auton varjon
@@ -94,7 +97,7 @@ function setMode(next) {
   controls.setEnabled(mode === 'driving');
   hud.setVisible(mode === 'driving');
   sound.setPlaying(isMoving());
-  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], level.id);
+  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], { level: level.id, car: carId });
 }
 
 function selectLevel(id) {
@@ -128,7 +131,12 @@ const controls = createControls({
 });
 const menu = createMenu({
   levels: LEVELS,
-  onSelect: selectLevel,
+  cars: CARS,
+  onSelectLevel: selectLevel,
+  onSelectCar(id) {
+    carId = id;
+    car.show(id);
+  },
   onPlay: play,
   onResume: () => setMode('driving'),
   onRestart: play,
