@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createTrack, createRoad } from './road.js';
+import { createBarriers } from './barriers.js';
+import { RAIL_OFFSET, createTrack, createRoad } from './road.js';
 import { createForest, createGround, createLamps } from './scenery.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
@@ -31,6 +32,7 @@ const createAtStart = () => createVehicle({
   heading: Math.atan2(-start.tangent.x, -start.tangent.z),
 });
 let vehicle = createAtStart();
+const barriers = createBarriers(track.samples, RAIL_OFFSET);
 const car = await createCar(renderer);
 scene.add(car.object);
 
@@ -54,6 +56,7 @@ chase.snap(vehicle);
 
 const controls = createControls(() => {
   vehicle = createAtStart();
+  barriers.reset();
   skidMarks.clear();
   smoke.clear();
   chase.snap(vehicle);
@@ -75,7 +78,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(Math.max(now - previous, 0) / 1000, 0.1);
   previous = now;
 
-  if (dt > 0) updateVehicle(vehicle, controls.read(), dt);
+  if (dt > 0) updateVehicle(vehicle, controls.read(), dt, barriers);
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
   lamps.update(vehicle);
