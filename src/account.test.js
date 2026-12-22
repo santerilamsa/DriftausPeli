@@ -43,7 +43,12 @@ function createDevice(server, { storage = fakeStorage(), user = null, ...options
         if (cloud.fail) throw failure(cloud.fail);
         setUser({ ...cloud.pick, google: false });
       },
-      async create() { if (cloud.fail) throw failure(cloud.fail); },
+      async create() {
+        if (cloud.fail) throw failure(cloud.fail);
+        if (cloud.taken) return false;
+        setUser({ ...cloud.pick, google: false });
+        return true;
+      },
       async reset() { if (cloud.fail) throw failure(cloud.fail); },
     },
     async deleteUser() {
@@ -331,7 +336,7 @@ test('jokaisella sähköpostin virheellä on oma suomenkielinen viesti', async (
   const general = one.account.state().error;
   for (const code of [
     'auth/invalid-email', 'auth/weak-password', 'auth/password-does-not-meet-requirements', 'auth/too-many-requests',
-    'auth/quota-exceeded', 'auth/operation-not-allowed', 'auth/network-request-failed', 'tili/vahvistamatta', 'tili/google',
+    'auth/quota-exceeded', 'auth/operation-not-allowed', 'auth/network-request-failed', 'tili/google',
   ]) {
     one.cloud.fail = code;
     assert.equal(await one.account.createWithEmail(...LOGIN), false);
@@ -340,10 +345,22 @@ test('jokaisella sähköpostin virheellä on oma suomenkielinen viesti', async (
   }
 });
 
-test('tilin luonti ja palautus antavat ohjeen, joka ei jää näkyviin', async () => {
-  const one = createDevice(createServer());
+test('uusi tili on heti käytössä ja saa selaimen tulokset', async () => {
+  const server = createServer();
+  const one = createDevice(server);
+  one.progress.finishLap(level, 100);
   assert.equal(await one.account.createWithEmail(...LOGIN), true);
-  assert.match(one.account.state().notice, /linkki/);
+  await one.account.sync();
+  assert.equal(one.account.state().signedIn, true);
+  assert.equal(one.account.state().notice, '');
+  assert.equal(cloudTotal(server), 100);
+});
+
+test('varattu osoite ja palautus antavat ohjeen, joka ei jää näkyviin', async () => {
+  const one = createDevice(createServer());
+  one.cloud.taken = true;
+  assert.equal(await one.account.createWithEmail(...LOGIN), true);
+  assert.match(one.account.state().notice, /^Tiliä ei luotu/);
   assert.equal(one.account.state().signedIn, false);
   assert.equal(await one.account.resetPassword(LOGIN[0]), true);
   assert.match(one.account.state().notice, /^Jos osoitteella on tili/);

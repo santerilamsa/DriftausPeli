@@ -1,42 +1,33 @@
 /** Salasanan vähimmäispituus. Sama raja asetetaan Firebasen salasanakäytäntöön. */
-export const MIN_PASSWORD = 10;
+export const MIN_PASSWORD = 8;
 
 const fail = (code) => Object.assign(new Error(code), { code });
 
 /**
- * Sähköpostilla kirjautumisen säännöt. Samat rajat valvoo pilvessä firestore.rules.
+ * Sähköpostilla kirjautumisen säännöt. Sama Google-raja on pilvessä tiedostossa firestore.rules.
  *
- * Kuka tahansa voi luoda tilin toisen osoitteella, joten vahvistamaton tili ei pääse peliin sisään. Kun tiliin on
- * liitetty Google, vain Google avaa sen: ennen omistajaa asetettu salasana ei kelpaa enää mihinkään.
+ * Sähköpostia ei vahvisteta, joten kuka tahansa voi luoda tilin toisen osoitteella. Omistaja saa sen haltuunsa
+ * vaihtamalla salasanan sähköpostin linkistä tai kirjautumalla Googlella. Kun tiliin on liitetty Google, vain
+ * Google avaa sen: ennen omistajaa asetettu salasana ei kelpaa enää mihinkään.
  */
-export function createEmailSignIn({ signIn, create, sendVerification, sendReset, signOut }) {
+export function createEmailSignIn({ signIn, create, sendReset, signOut }) {
   return {
     async signIn(email, password) {
       const user = await signIn(email, password);
-      if (user.google) {
-        await signOut();
-        throw fail('tili/google');
-      }
-      if (user.verified) return;
-      // Uusi linkki, jos edellinen on hukkunut. Firebase rajoittaa itse, kuinka usein viestejä lähtee.
-      await sendVerification().catch(() => {});
+      if (!user.google) return;
       await signOut();
-      throw fail('tili/vahvistamatta');
+      throw fail('tili/google');
     },
 
-    /** Onnistuu samalla tavalla, oli osoitteella jo tili tai ei: vain osoitteen omistaja näkee eron viestistä. */
+    /** Kertoo, syntyikö uusi tili. Varatun osoitteen omistaja saa linkin salasanan vaihtoon. */
     async create(email, password) {
       try {
         await create(email, password);
+        return true;
       } catch (reason) {
         if (reason.code !== 'auth/email-already-in-use') throw reason;
         await sendReset(email);
-        return;
-      }
-      try {
-        await sendVerification();
-      } finally {
-        await signOut();
+        return false;
       }
     },
 
@@ -72,8 +63,7 @@ export function createUserGate({ current, provider, signOut }) {
       if (mine !== turn || held) return;
       if (method === 'password') rejected = 'tili/google';
     }
-    const accepted = user && !rejected && (user.google || user.verified);
-    notify(accepted ? user : null, rejected);
+    notify(rejected ? null : user, rejected);
     if (rejected) await signOut();
   }
 

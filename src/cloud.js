@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator,
   createUserWithEmailAndPassword, deleteUser, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
-  reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification, sendPasswordResetEmail,
+  reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail,
   signInWithEmailAndPassword, signInWithPopup, signOut,
 } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getFirestore, runTransaction } from 'firebase/firestore/lite';
@@ -12,7 +12,6 @@ const describe = (user) => ({
   uid: user.uid,
   name: user.displayName || user.email,
   google: user.providerData.some(({ providerId }) => providerId === GoogleAuthProvider.PROVIDER_ID),
-  verified: user.emailVerified,
 });
 
 /** Firebase-yhteys. Tämä tiedosto ladataan vasta, kun pelaaja avaa kirjautumisen tai on jo kirjautunut. */
@@ -37,7 +36,6 @@ export async function connectCloud({ emulator, ...config }) {
   const email = createEmailSignIn({
     signIn: async (address, password) => describe((await signInWithEmailAndPassword(auth, address, password)).user),
     create: (address, password) => createUserWithEmailAndPassword(auth, address, password),
-    sendVerification: () => sendEmailVerification(auth.currentUser, backToGame()),
     sendReset: (address) => sendPasswordResetEmail(auth, address, backToGame()),
     signOut: () => signOut(auth),
   });

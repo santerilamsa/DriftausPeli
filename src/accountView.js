@@ -46,7 +46,7 @@ export function createAccountView(account, onPartChange) {
       <button type="button" data-part-button="out">Takaisin</button>
     </form>
     <form data-part="create" method="post">
-      <p>Luo tili sähköpostilla. Saat viestin, jonka linkistä osoite vahvistetaan ennen ensimmäistä kirjautumista.</p>
+      <p>Tarkista, että osoite on oikein: salasanan voi vaihtaa vain sen kautta.</p>
       ${emailField}
       ${passwordField('new-password', `minlength="${MIN_PASSWORD}" aria-describedby="password-hint"`)}
       <p class="quiet" id="password-hint">Vähintään ${MIN_PASSWORD} merkkiä. Käytä salasanaa, jota sinulla ei ole muualla.</p>
@@ -122,7 +122,7 @@ export function createAccountView(account, onPartChange) {
   const submits = {
     email: ({ email, password }) => account.signInWithEmail(email.value.trim(), password.value),
     async create({ email, password }) {
-      if (await account.createWithEmail(email.value.trim(), password.value)) show('email');
+      if (await account.createWithEmail(email.value.trim(), password.value) && !state.signedIn) show('email');
     },
     async reset({ email }) {
       if (await account.resetPassword(email.value.trim())) show('email');

@@ -56,13 +56,13 @@ test('muiden tietoihin, listaukseen ja muihin kokoelmiin ei pääse', { skip }, 
   await lib.assertFails(store.setDoc(store.doc(own, 'players/a/lisaa/x'), valid));
 });
 
-test('salasanatili tarvitsee vahvistetun sähköpostin, ja Google syrjäyttää salasanan', { skip }, async () => {
+test('salasanatili pääsee omiin tietoihinsa, ja Google syrjäyttää salasanan', { skip }, async () => {
   const as = (token) => store.doc(env.authenticatedContext('a', token).firestore(), 'players/a');
-  await lib.assertSucceeds(store.setDoc(as(signedInWith('password')), valid));
+  await lib.assertSucceeds(store.setDoc(as(signedInWith('password', false)), valid));
   await lib.assertSucceeds(store.getDoc(as(signedInWith('password', true, { email: ['a@example.com'] }))));
   await lib.assertSucceeds(store.getDoc(as(signedInWith('google.com', false))));
   for (const token of [
-    signedInWith('password', false), signedInWith('password', true, { 'google.com': ['1'], email: ['a@example.com'] }),
+    signedInWith('password', false, { 'google.com': ['1'] }), signedInWith('password', true, { 'google.com': ['1'], email: ['a@example.com'] }),
     signedInWith('anonymous'), signedInWith('custom'),
   ]) {
     const own = as(token);

@@ -5,7 +5,7 @@ import { createEmailSignIn, createUserGate } from './emailSignIn.js';
 const failure = (code) => Object.assign(new Error(code), { code });
 
 /** Kirjaa kutsut ja palauttaa sovitut vastaukset. */
-function setup({ user = { verified: true, google: false }, ...failures } = {}) {
+function setup({ user = { google: false }, ...failures } = {}) {
   const calls = [];
   const step = (name, result) => async () => {
     calls.push(name);
@@ -13,44 +13,32 @@ function setup({ user = { verified: true, google: false }, ...failures } = {}) {
     return result;
   };
   const service = createEmailSignIn({
-    signIn: step('signIn', user), create: step('create'), sendVerification: step('sendVerification'),
-    sendReset: step('sendReset'), signOut: step('signOut'),
+    signIn: step('signIn', user), create: step('create'), sendReset: step('sendReset'), signOut: step('signOut'),
   });
   return { service, calls };
 }
 
-test('vahvistettu tili kirjautuu sisään', async () => {
+test('salasanatili kirjautuu sisään', async () => {
   const { service, calls } = setup();
   await service.signIn('a@example.com', 'keksitty-1234');
   assert.deepEqual(calls, ['signIn']);
 });
 
-test('vahvistamaton tili ei pääse sisään, vaan saa uuden linkin', async () => {
-  for (const sendVerification of [undefined, 'auth/too-many-requests']) {
-    const { service, calls } = setup({ user: { verified: false, google: false }, sendVerification });
-    await assert.rejects(service.signIn('a@example.com', 'keksitty-1234'), { code: 'tili/vahvistamatta' });
-    assert.deepEqual(calls, ['signIn', 'sendVerification', 'signOut']);
-  }
-});
-
 test('Googleen liitettyyn tiliin ei pääse salasanalla', async () => {
-  const { service, calls } = setup({ user: { verified: true, google: true } });
+  const { service, calls } = setup({ user: { google: true } });
   await assert.rejects(service.signIn('a@example.com', 'keksitty-1234'), { code: 'tili/google' });
   assert.deepEqual(calls, ['signIn', 'signOut']);
 });
 
-test('uusi tili saa vahvistusviestin eikä jää kirjautuneeksi', async () => {
+test('uusi tili jää kirjautuneeksi ilman viestejä', async () => {
   const { service, calls } = setup();
-  await service.create('a@example.com', 'keksitty-1234');
-  assert.deepEqual(calls, ['create', 'sendVerification', 'signOut']);
-  const failing = setup({ sendVerification: 'auth/network-request-failed' });
-  await assert.rejects(failing.service.create('a@example.com', 'keksitty-1234'));
-  assert.equal(failing.calls.at(-1), 'signOut');
+  assert.equal(await service.create('a@example.com', 'keksitty-1234'), true);
+  assert.deepEqual(calls, ['create']);
 });
 
-test('varattu osoite ei paljastu: omistaja saa linkin salasanan vaihtoon', async () => {
+test('varatun osoitteen omistaja saa linkin salasanan vaihtoon, eikä tili aukea', async () => {
   const { service, calls } = setup({ create: 'auth/email-already-in-use' });
-  await service.create('a@example.com', 'keksitty-1234');
+  assert.equal(await service.create('a@example.com', 'keksitty-1234'), false);
   assert.deepEqual(calls, ['create', 'sendReset']);
 });
 
@@ -79,25 +67,18 @@ test('sähköpostikirjautumisen aikana peli ei näe hylättävää tiliä', asyn
   const { session, seen, gate, callback } = setupGate();
   await gate.check(callback);
   await assert.rejects(gate.hold(async () => {
-    session.user = { uid: 'a', google: true, verified: true };
+    session.user = { uid: 'a', google: true };
     await gate.check(callback);
     session.user = null;
     throw failure('tili/google');
   }), { code: 'tili/google' });
   assert.deepEqual(seen, [[null, undefined], [null, undefined]]);
-  await gate.hold(async () => { session.user = { uid: 'b', google: false, verified: true }; });
+  await gate.hold(async () => { session.user = { uid: 'b', google: false }; });
   assert.deepEqual(seen.at(-1), ['b', undefined]);
 });
 
-test('vahvistamaton istunto ei ole kirjautunut', async () => {
-  const { session, seen, gate, callback } = setupGate();
-  session.user = { uid: 'a', google: false, verified: false };
-  await gate.check(callback);
-  assert.deepEqual(seen, [[null, undefined]]);
-});
-
 test('vanha salasanaistunto päättyy, kun tiliin on liitetty Google', async () => {
-  const user = { uid: 'a', google: true, verified: true };
+  const user = { uid: 'a', google: true };
   const old = setupGate();
   old.session.user = user;
   await old.gate.check(old.callback);
