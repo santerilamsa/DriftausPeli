@@ -3,7 +3,7 @@ import './vignette.css';
 import { createAccount } from './account.js';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
-import { CARS, handlingOf } from './cars.js';
+import { CARS, carOf, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
@@ -186,8 +186,8 @@ const menu = createMenu({
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectCar(id) {
-    carId = id;
-    car.show(id);
+    carId = carOf(id).id;
+    car.show(carId);
   },
   onPlay: play,
   onResume: () => setMode('driving'),

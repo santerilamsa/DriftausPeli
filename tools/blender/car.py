@@ -3,8 +3,8 @@
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --out public/models/car.glb
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --preview kansio [--views front,rear,side,top]
 
-Autot ovat viima (Nissan Skyline GT-R R34), kulma (Toyota Corolla AE86), jyry (Ford Mustang),
-varjo (Mazda RX-7) ja karhu (Volvo 740). Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
+Autot ovat viima (Nissan Skyline GT-R R34), varjo (Mazda RX-7) ja supra (Toyota Supra A80).
+Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
 
 Mitat metreinä. Blenderissä keula osoittaa +Y-suuntaan (pelissä -z).
 """
@@ -42,40 +42,6 @@ STYLES = {
         tail_end=dict(plan=0.10, power=3.0, lean=[(0.2, 0.03), (0.30, 0.03), (0.42, 0.0), (0.59, 0.0), (0.63, 0.045), (0.88, 0.055), (0.95, 0.04)]),
         crown=0.030, right_hand=True, interior=(0.045, 0.047, 0.052), rim_r=0.252,
     ),
-    # Kulmikas 80-luvun viistoperä
-    'kulma': dict(
-        top=[(2.30, 0.60), (2.28, 0.655), (2.2, 0.695), (2.05, 0.715), (1.35, 0.79), (0.8, 0.87), (0, 0.90),
-             (-1.35, 0.915), (-1.9, 0.92), (-2.2, 0.915), (-2.27, 0.90), (-2.29, 0.87)],
-        width=[(2.30, 0.72), (2.28, 0.79), (2.2, 0.825), (2.05, 0.845), (1.35, 0.876), (0.6, 0.858), (0, 0.854),
-               (-0.7, 0.86), (-1.35, 0.88), (-2.1, 0.855), (-2.25, 0.83), (-2.29, 0.77)],
-        profile=[(0, 0.95), (0.2, 0.975), (0.5, 0.998), (0.75, 1.0), (1, 0.962)],
-        corner=0.045, bulge=(0.010, 0.5),
-        cabin=dict(top=1.31, width=0.765, taper=0.125, front=0.90, front_rake=0.68, rear=-2.04, rear_rake=0.86),
-        belt=0.935, rear_glass=0.97, pillar=-0.50, quarter=(0.14, 0.46), door_shift=-0.05,
-        paint=(0.46, 0.018, 0.014), metal=0.15, accent=(0.012, 0.013, 0.015), rim=(0.72, 0.74, 0.76),
-        spokes=(8, 0.0155), dish=0.030, spoke_shape=lambda t: 1.1 + 0.25 * abs(2 * t - 1) ** 2, lights='square', tail='blocks', spoiler='lip', livery='two-tone', exhausts=(0.42,),
-        plate='DRIFT-2', flare=0.05, crease=0.009, badge=('COROLLA', 0.036, -0.50, 0.845), skirt='trim',
-        nose=dict(plan=0.09, power=2.8, lean=[(0.2, 0.05), (0.36, 0.0), (0.52, 0.0), (0.56, 0.02), (0.72, 0.05)]),
-        tail_end=dict(plan=0.06, power=3.2, lean=[(0.2, 0.06), (0.36, 0.0), (0.60, 0.006), (0.80, 0.022), (0.92, 0.05)]),
-        crown=0.026, right_hand=True, interior=(0.05, 0.045, 0.042), rim_r=0.228,
-    ),
-    # Leveä ja pitkäkeulainen V8-coupé
-    'jyry': dict(
-        top=[(2.30, 0.69), (2.28, 0.735), (2.2, 0.77), (2.05, 0.79), (1.35, 0.85), (0.7, 0.895), (0, 0.915),
-             (-0.8, 0.935), (-1.35, 0.972), (-1.9, 0.968), (-2.2, 0.955), (-2.27, 0.94), (-2.29, 0.91)],
-        width=[(2.30, 0.76), (2.28, 0.815), (2.2, 0.845), (2.05, 0.862), (1.35, 0.888), (0.5, 0.855), (0, 0.840),
-               (-0.6, 0.860), (-1.35, 0.905), (-2.0, 0.885), (-2.2, 0.862), (-2.27, 0.83), (-2.29, 0.78)],
-        profile=[(0, 0.92), (0.25, 0.955), (0.55, 0.985), (0.8, 1.0), (1, 0.975)],
-        corner=0.06, bulge=(0.022, 0.32),
-        cabin=dict(top=1.265, width=0.78, taper=0.19, front=0.62, front_rake=0.72, rear=-1.98, rear_rake=0.98, rear_arc=0.02),
-        belt=0.975, rear_glass=1.0, pillar=-0.62, quarter=(0.06, 0.52), door_shift=-0.20,
-        paint=(0.72, 0.17, 0.012), metal=0.3, accent=(0.010, 0.010, 0.012), rim=(0.30, 0.31, 0.33),
-        spokes=(5, 0.030), spoke_shape=lambda t: 1.25 - 0.45 * t, cap='steel', lights='grille', tail='bars', spoiler='duck', livery='stripes', exhausts=(-0.50, 0.50),
-        plate='DRIFT-3', flare=0.03, crease=0.020, badge=('MUSTANG', 0.042, 0, 0.75), skirt='paint', plate_shift=-0.035,
-        nose=dict(plan=0.10, power=2.4, lean=[(0.2, 0.13), (0.42, 0.065), (0.56, 0.02), (0.72, 0.0), (0.79, 0.012)]),
-        tail_end=dict(plan=0.07, power=2.6, lean=[(0.2, 0.12), (0.45, 0.05), (0.62, 0.035), (0.75, 0.05), (0.88, 0.0), (0.96, 0.0)]),
-        crown=0.026, right_hand=False, interior=(0.04, 0.038, 0.036), rim_r=0.232,
-    ),
     # Matala ja pyöreälinjainen japanilaiscoupé leveällä korisarjalla
     'varjo': dict(
         top=[(2.30, 0.50), (2.28, 0.545), (2.2, 0.595), (2.05, 0.645), (1.7, 0.735), (1.35, 0.795), (0.8, 0.845), (0, 0.87),
@@ -93,22 +59,26 @@ STYLES = {
         tail_end=dict(plan=0.17, power=2.4, lean=[(0.2, 0.11), (0.45, 0.02), (0.58, 0.0), (0.72, 0.012), (0.88, 0.06)]),
         crown=0.024, right_hand=True, interior=(0.045, 0.045, 0.048), rim_r=0.254,
     ),
-    # Kulmikas pohjoismainen farmari
-    'karhu': dict(
-        top=[(2.30, 0.68), (2.285, 0.715), (2.2, 0.745), (2.05, 0.765), (1.35, 0.825), (0.8, 0.875), (0, 0.905),
-             (-1.35, 0.92), (-2.2, 0.92), (-2.27, 0.91), (-2.29, 0.88)],
-        width=[(2.30, 0.76), (2.285, 0.805), (2.2, 0.83), (2.05, 0.845), (1.35, 0.872), (0.6, 0.86), (0, 0.858),
-               (-0.7, 0.862), (-1.35, 0.876), (-2.1, 0.862), (-2.25, 0.845), (-2.29, 0.80)],
-        profile=[(0, 0.955), (0.2, 0.978), (0.5, 0.998), (0.75, 1.0), (1, 0.968)],
-        corner=0.04, bulge=(0.008, 0.45),
-        cabin=dict(top=1.375, width=0.785, taper=0.115, front=0.86, front_rake=0.62, rear=-2.25, rear_rake=0.20),
-        belt=0.94, rear_glass=0.985, pillar=-0.22, more_pillars=(-1.08,), quarter=(0.17, 0.16), door_shift=0.36,
-        paint=(0.40, 0.395, 0.405), metal=0.5, accent=(0.012, 0.013, 0.015), rim=(0.66, 0.68, 0.70),
-        spokes=(12, 0.011), lights='sedan', tail='tall', spoiler='none', livery='plain', exhausts=(0.44,),
-        plate='DRIFT-5', flare=0.018, crease=0.006, badge=('740 GLE', 0.042, 0.47, 0.515), plate_shift=0.155, plate_frame='paint', skirt='trim',
-        nose=dict(plan=0.055, power=3.2, lean=[(0.2, 0.04), (0.38, 0.0), (0.54, 0.0), (0.70, 0.022)]),
-        tail_end=dict(plan=0.045, power=3.4, lean=[(0.2, 0.05), (0.36, 0.0), (0.92, 0.012)]),
-        crown=0.018, right_hand=False, interior=(0.085, 0.075, 0.065), rim_r=0.226,
+    # Pyöreä 90-luvun coupé: iso kilpasiipi, musta konepelti ja leveät lokasuojat
+    'supra': dict(
+        top=[(2.30, 0.555), (2.28, 0.605), (2.2, 0.665), (2.05, 0.722), (1.7, 0.790), (1.35, 0.835), (0.8, 0.880), (0, 0.900),
+             (-0.8, 0.925), (-1.35, 0.955), (-1.75, 0.960), (-2.1, 0.945), (-2.24, 0.920), (-2.29, 0.875)],
+        width=[(2.30, 0.56), (2.28, 0.66), (2.2, 0.745), (2.05, 0.815), (1.7, 0.872), (1.35, 0.888), (0.8, 0.858),
+               (0, 0.838), (-0.8, 0.868), (-1.35, 0.908), (-1.9, 0.886), (-2.12, 0.850), (-2.24, 0.800), (-2.29, 0.73)],
+        profile=[(0, 0.925), (0.2, 0.958), (0.5, 0.994), (0.66, 1.0), (1, 0.945)],
+        corner=0.105, bulge=(0.014, 0.30),
+        cabin=dict(top=1.215, width=0.765, taper=0.195, front=0.78, front_rake=0.78, rear=-2.27, rear_rake=1.33, rear_arc=0.085),
+        belt=0.945, rear_glass=0.995, lid=-1.88, pillar=-0.50, quarter=(0.17, 0.80), door_shift=-0.03,
+        paint=(0.47, 0.012, 0.009), metal=0.12, accent=(0.010, 0.0105, 0.012), rim=(0.25, 0.120, 0.046),
+        spokes=(6, 0.0245), dish=0.036, spoke_shape=lambda t: 1.35 - 0.55 * t + 1.1 * max(0, t - 0.62) ** 1.5 / 0.234, rim_bolts=16, rim_lip='rim',
+        lens=(0.30, 0.33, 0.36),
+        lights='drops', tail='quads', spoiler='gt', livery='plain', exhausts=(-0.43,), exhaust_size=1.28,
+        plate='DRIFT-3', flare=0.050, flare_reach=0.21, crease=0.005, badge=('SUPRA', 0.036, 0.52, 0.842), skirt='trim',
+        plate_shift=0.090, bumper_seam=0.505, brake='lid',
+        hood=[(0.735, 0.59), (0.715, 1.30), (0.665, 1.80), (0.58, 2.02), (0.42, 2.13), (0.20, 2.17), (0, 2.18)],
+        nose=dict(plan=0.24, power=2.3, lean=[(0.2, 0.035), (0.30, 0.0), (0.46, 0.0), (0.56, 0.030), (0.72, 0.11)]),
+        tail_end=dict(plan=0.17, power=2.5, lean=[(0.2, 0.10), (0.40, 0.004), (0.50, 0.0), (0.56, 0.026), (0.80, 0.030), (0.92, 0.072)]),
+        crown=0.028, right_hand=True, interior=(0.045, 0.045, 0.048), rim_r=0.254,
     ),
 }
 
@@ -251,23 +221,6 @@ def lamp(cx, cz, r, y, depth, m, bulb=0.55, cover=True):
     return parts
 
 
-def rect_lamp(cx, cz, w, h, y, depth, m, ribs=4):
-    """Suorakulmainen ajovalo: kovera heijastin, kirkas pohja ja uritettu lasi."""
-    def ring(k, at):
-        shape = round_poly([(cx - w / 2 * k, cz - h / 2 * k), (cx + w / 2 * k, cz - h / 2 * k),
-                            (cx + w / 2 * k, cz + h / 2 * k), (cx - w / 2 * k, cz + h / 2 * k)], 0.012 * k, 2)
-        return [(x, at, z) for x, z in shape]
-    parts = [
-        loft('bowl', [ring(1.06, y - depth), ring(1.06, y + 0.003), ring(0.96, y), ring(0.74, y - depth)], m['steel'], caps=False),
-        loft('bulb', [ring(0.74, y - depth), ring(0.55, y - depth + 0.012)], m['head']),
-        loft('cover', [ring(0.97, y - 0.002), ring(0.97, y + 0.004)], m['lens']),
-    ]
-    for i in range(ribs):
-        x = cx + w * ((i + 0.5) / ribs - 0.5) * 0.9
-        parts.append(box('rib', (x, y + 0.004, cz), (0.0025, 0.003, h * 0.9), m['steel']))
-    return parts
-
-
 def across(outline, n=14):
     """Peilaa puolikkaan ääriviivan ja lisää väliin pisteitä, jotta leveä osa voi kaartua."""
     x, y = outline[-1]
@@ -395,7 +348,7 @@ def side_x(y, z):
     x = half_w(y) * side_profile((z - BOTTOM) / (shoulder - BOTTOM))
     distance = arch_distance(y, z)
     # Levennetty lokasuoja: tasainen kaista pyöräaukon ympärillä ja selvä taite koriin
-    x += STYLE['flare'] * (1 - ramp(distance, 0.055, 0.15))
+    x += STYLE['flare'] * (1 - ramp(distance, 0.055, STYLE.get('flare_reach', 0.15)))
     # Kylkilinja: terävä taite, jonka alla ovi kaartuu sisäänpäin
     below = CREASE - (z - BOTTOM) / (shoulder - BOTTOM)
     if below > 0:
@@ -539,6 +492,9 @@ CABIN = STYLE['cabin']
 CABIN_BASE, CABIN_TOP = 0.85, CABIN['top']
 COWL = CABIN['front'] - 0.95  # tuulilasin siirtymä perusautoon nähden
 DOOR = STYLE['door_shift']
+LID = STYLE.get('lid', CABIN['rear'] + 0.04)  # takaluukun etureuna
+# Konepellin sauman oikea puolikas (x, y) tuulilasilta keulaan
+HOOD = STYLE.get('hood', [(0.735, 0.80 + COWL), (0.70, 1.4), (0.64, 2.12), (0.40, 2.17), (0, 2.18)])
 
 
 def cabin_edges(z):
@@ -619,7 +575,7 @@ def build_materials():
         'paint': material('paint', STYLE['paint'], 0.22, STYLE['metal']),
         'stripe': material('stripe', STYLE['accent'], 0.28, 0.2),
         'glass': material('glass', (0.006, 0.009, 0.012), 0.05, 0.0, alpha=0.5),
-        'lens': material('lens', (0.8, 0.88, 0.95), 0.04, 0.0, alpha=0.18),
+        'lens': material('lens', STYLE.get('lens', (0.8, 0.88, 0.95)), 0.04, 0.0, alpha=0.18),
         'trim': material('trim', (0.012, 0.013, 0.015), 0.55),
         'gap': material('gap', (0.004, 0.004, 0.005), 0.9),
         'rubber': material('rubber', (0.012, 0.012, 0.013), 0.85),
@@ -686,48 +642,6 @@ def round_front(body, solid, m):
     return extras
 
 
-def square_front(body, solid, m):
-    """Suorakulmaiset ajovalot, joiden välissä on säleikkö."""
-    extras = []
-    boolean(body, prism('open', round_poly([(-0.76, 0.545), (0.76, 0.545), (0.76, 0.648), (-0.76, 0.648)], 0.012),
-                        'y', 2.20, 2.5, m['gap']))
-    boolean(body, prism('open', round_poly([(-0.50, 0.27), (0.50, 0.27), (0.50, 0.375), (-0.50, 0.375)], 0.02),
-                        'y', 2.16, 2.5, m['gap']))
-    for side in (-1, 1):
-        for x in (0.475, 0.645):
-            extras += rect_lamp(side * x, 0.597, 0.155, 0.086, 2.268, 0.028, m, 5)
-        extras.append(box('indicator', (side * 0.66, 2.285, 0.475), (0.17, 0.10, 0.05), m['amber'], 0.006))
-    for z in (0.565, 0.585, 0.605, 0.625):
-        extras.append(box('slat', (0, 2.245, z), (0.70, 0.012, 0.006), m['trim']))
-    extras.append(box('cooler', (0, 2.18, 0.32), (0.92, 0.03, 0.09), m['steel']))
-    for i in range(5):
-        extras.append(box('fin', (0, 2.20, 0.285 + i * 0.018), (0.98, 0.014, 0.007), m['gap']))
-    return extras
-
-
-def grille_front(body, solid, m):
-    """Koko keulan levyinen musta säleikkö, jossa on neljä pyöreää valoa."""
-    extras = []
-    boolean(body, prism('open', round_poly([(-0.75, 0.52), (0.75, 0.52), (0.75, 0.672), (-0.75, 0.672)], 0.03),
-                        'y', 2.17, 2.5, m['gap']))
-    boolean(body, prism('open', round_poly([(-0.48, 0.28), (0.48, 0.28), (0.54, 0.40), (-0.54, 0.40)], 0.03),
-                        'y', 2.14, 2.5, m['gap']))
-    for side in (-1, 1):
-        for x in (0.475, 0.645):
-            extras += lamp(side * x, 0.596, 0.064, 2.265, 0.028, m, 0.72)
-        extras.append(box('indicator', (side * 0.65, 2.28, 0.375), (0.11, 0.05, 0.04), m['amber'], 0.006))
-    for i in range(7):
-        extras.append(box('slat', (0, 2.215, 0.535 + i * 0.0205), (0.78, 0.014, 0.005), m['steel' if i in (0, 6) else 'trim']))
-    for i in range(15):
-        extras.append(box('mesh', (-0.36 + i * 0.0514, 2.205, 0.597), (0.004, 0.010, 0.135), m['trim']))
-    # Kromireunus säleikön ympäri
-    frame = round_poly([(-0.755, 0.515), (0.755, 0.515), (0.755, 0.677), (-0.755, 0.677)], 0.035, 4)
-    inner = round_poly([(-0.742, 0.528), (0.742, 0.528), (0.742, 0.664), (-0.742, 0.664)], 0.026, 4)
-    extras.append(loft('chrome', [[(x, 2.24, z) for x, z in inner], [(x, 2.306, z) for x, z in inner],
-                                  [(x, 2.306, z) for x, z in frame], [(x, 2.28, z) for x, z in frame]], m['steel'], caps=False))
-    return extras
-
-
 def round_tail(body, solid, m):
     """Neljä pyöreää takavaloa."""
     extras = []
@@ -740,36 +654,6 @@ def round_tail(body, solid, m):
             extras.append(lathe_y('tailDark', side * x, 0.735, [(r * 0.69, -2.252), (r * 0.40, -2.244)], m['tailDark'], 40))
             extras.append(lathe_y('tail', side * x, 0.735, [(r * 0.40, -2.242), (r * 0.38, -2.264), (r * 0.2, -2.272), (0.002, -2.274)],
                                   m['tail']))
-    return extras
-
-
-def block_tail(body, solid, m):
-    """Leveä musta paneeli ja kulmikkaat takavalot vilkkuineen."""
-    extras = []
-    boolean(body, prism('tail', round_poly([(-0.75, 0.655), (0.75, 0.655), (0.75, 0.81), (-0.75, 0.81)], 0.012),
-                        'y', -2.6, -2.255, m['gap']))
-    for side in (-1, 1):
-        for x, width, mat in ((0.405, 0.05, 'plate'), (0.515, 0.15, 'tail'), (0.665, 0.13, 'amber')):
-            extras.append(box('tail', (side * x, -2.255, 0.732), (width, 0.03, 0.125), m[mat], 0.005))
-        for z in (0.70, 0.732, 0.764):
-            extras.append(box('tailLine', (side * 0.590, -2.2715, z), (0.285, 0.004, 0.005), m['tailDark']))
-    extras.append(box('tailTrim', (0, -2.262, 0.732), (0.72, 0.02, 0.012), m['steel']))
-    return extras
-
-
-def bar_tail(body, solid, m):
-    """Kolme pystyä valopalkkia kummallakin puolella."""
-    extras = []
-    for side in (-1, 1):
-        for x in (0.385, 0.525, 0.665):
-            shape = [(side * x - 0.055, 0.675), (side * x + 0.055, 0.675), (side * x + 0.055, 0.825), (side * x - 0.055, 0.825)]
-            boolean(body, prism('tail', round_poly(shape, 0.018), 'y', -2.6, -2.245, m['gap']))
-            # Kromikehys, punainen lasi ja sen keskellä pystyharja
-            def ring(k, y):
-                return [(side * x + (px - side * x) * k, y, 0.75 + (pz - 0.75) * k) for px, pz in round_poly(shape, 0.018, 3)]
-            extras.append(loft('chrome', [ring(1.06, -2.285), ring(1.05, -2.300), ring(0.94, -2.298), ring(0.90, -2.270)], m['steel'], caps=False))
-            extras.append(loft('tail', [ring(0.92, -2.24), ring(0.91, -2.270), ring(0.55, -2.284)], m['tail']))
-            extras.append(box('tailCore', (side * x, -2.285, 0.75), (0.010, 0.006, 0.105), m['tailDark'], 0.002))
     return extras
 
 
@@ -809,45 +693,52 @@ def oval_tail(body, solid, m):
     return extras
 
 
-def sedan_front(body, solid, m):
-    """Isot suorakulmaiset ajovalot, kulmavilkut ja kromireunainen pystysäleikkö."""
+def drop_front(body, solid, m):
+    """Pyöreät ajovalot tummissa soikeissa umpioissa, joiden kirkas kupu nousee lokasuojan päälle. Alla iso ilma-aukko."""
     extras = []
-    boolean(body, prism('open', round_poly([(-0.78, 0.545), (0.78, 0.545), (0.78, 0.685), (-0.78, 0.685)], 0.012),
-                        'y', 2.18, 2.5, m['gap']))
-    boolean(body, prism('open', round_poly([(-0.55, 0.26), (0.55, 0.26), (0.55, 0.35), (-0.55, 0.35)], 0.02),
-                        'y', 2.16, 2.5, m['gap']))
     for side in (-1, 1):
-        extras += rect_lamp(side * 0.505, 0.615, 0.31, 0.118, 2.262, 0.032, m, 7)
-        extras.append(box('indicator', (side * 0.730, 2.235, 0.615), (0.10, 0.07, 0.122), m['amber'], 0.006))
-    for z in (0.548, 0.688):
-        extras.append(box('chrome', (0, 2.285, z), (0.62, 0.025, 0.012), m['steel'], 0.003))
-    for x in (-0.31, 0.31):
-        extras.append(box('chrome', (x, 2.285, 0.618), (0.012, 0.025, 0.15), m['steel'], 0.003))
-    for i in range(17):
-        extras.append(box('slat', (-0.28 + i * 0.035, 2.255, 0.618), (0.007, 0.012, 0.13), m['steel']))
+        shape = round_poly([(side * x, z) for x, z in ((0.385, 0.572), (0.60, 0.540), (0.785, 0.575), (0.800, 0.700), (0.70, 0.742), (0.43, 0.672))], 0.060, 8)
+        boolean(body, prism('light', shape, 'y', 1.90, 2.5, m['trim']))
+        lens = duplicate(solid, 'lens')
+        lens.data.materials.clear()
+        lens.data.materials.append(m['lens'])
+        extras.append(boolean(lens, prism('light', shape, 'y', 1.94, 2.5, m['lens']), 'INTERSECT'))
+        for x, y, z, r in ((0.487, 2.205, 0.609, 0.043), (0.612, 2.150, 0.628, 0.058)):
+            extras += lamp(side * x, z, r, y, 0.034, m, 0.70, cover=False)
+        extras += [lathe_y('indicator', side * 0.724, 0.646, [(0.036, 2.02), (0.036, 2.080), (0.026, 2.090), (0.002, 2.094)], m['amber'], 20)]
+    for shape, radius in (([(-0.43, 0.235), (0.43, 0.235), (0.47, 0.455), (-0.47, 0.455)], 0.05),
+                          ([(0.56, 0.255), (0.75, 0.265), (0.75, 0.40), (0.60, 0.435)], 0.03),
+                          ([(-0.56, 0.255), (-0.75, 0.265), (-0.75, 0.40), (-0.60, 0.435)], 0.03)):
+        boolean(body, prism('open', round_poly(shape, radius), 'y', 2.06, 2.5, m['gap']))
+    extras.append(box('cooler', (0, 2.10, 0.345), (0.86, 0.03, 0.17), m['steel']))
+    for i in range(8):
+        extras.append(box('fin', (0, 2.12, 0.265 + i * 0.022), (0.90, 0.012, 0.006), m['gap']))
+    extras.append(box('mouthBar', (0, 2.215, 0.345), (0.90, 0.02, 0.014), m['trim'], 0.004))
     return extras
 
 
-def tall_tail(body, solid, m):
-    """Takakulman ympäri taittuvat valot: punainen, valkoinen, keltainen ja punainen lasi."""
+def quad_tail(body, solid, m):
+    """Neljä pyöreää valoa rivissä tummassa umpiossa kiiltävän kuvun takana."""
     extras = []
     for side in (-1, 1):
-        def segment(low, high, out, mat):
-            corner = [(y, half_w(y) + out) for y in (-2.13, -2.19, -2.23, -2.255, -2.275)]
-            outline = [(side * x, y) for y, x in corner] + [(side * (0.80 + out), -2.292 - out), (side * 0.665, -2.292 - out)]
-            outline += [(side * 0.665, -2.25), (side * 0.80, -2.13)]
-            return add_bevel(prism('tail', outline, 'z', low, high, mat), 0.004, 2)
-        extras.append(segment(0.468, 0.838, 0.004, m['trim']))
-        for low, high, mat in ((0.752, 0.830, 'tail'), (0.690, 0.746, 'plate'), (0.590, 0.684, 'amber'), (0.476, 0.584, 'tail')):
-            extras.append(segment(low, high, 0.014, m[mat]))
-            for i in range(1, 4):
-                z = low + (high - low) * i / 4
-                extras.append(box('tailLine', (side * 0.733, -2.307, z), (0.125, 0.003, 0.003), m['tailDark']))
+        shape = round_poly([(side * x, z) for x, z in ((0.318, 0.668), (0.74, 0.655), (0.792, 0.690), (0.797, 0.790), (0.76, 0.812), (0.335, 0.808))], 0.045, 8)
+        boolean(body, prism('tail', shape, 'y', -2.6, -2.20, m['gap']))
+        cover = duplicate(solid, 'cover')
+        cover.data.materials.clear()
+        cover.data.materials.append(m['lens'])
+        extras.append(boolean(cover, prism('tail', shape, 'y', -2.6, -2.215, m['lens']), 'INTERSECT'))
+        for x, r, mat in ((0.718, 0.059, 'tail'), (0.592, 0.059, 'tail'), (0.472, 0.053, 'tail'), (0.373, 0.038, 'plate')):
+            z = 0.733
+            extras.append(lathe_y('tailRing', side * x, z, [(r + 0.006, -2.20), (r + 0.006, -2.252), (r, -2.256), (r - 0.002, -2.246)], m['trim'], 24))
+            extras.append(lathe_y('tail', side * x, z, [(r, -2.246), (r * 0.80, -2.255), (r * 0.60, -2.250)], m[mat], 24))
+            core = 'tailDark' if mat == 'tail' else 'steel'
+            extras.append(lathe_y('tailCore', side * x, z, [(r * 0.61, -2.250), (r * 0.42, -2.244)], m[core], 24))
+            extras.append(lathe_y('tail', side * x, z, [(r * 0.42, -2.244), (r * 0.25, -2.254), (0.002, -2.257)], m[mat], 16))
     return extras
 
 
-FRONTS = {'sedan': sedan_front, 'slim': slim_front, 'round': round_front, 'square': square_front, 'grille': grille_front}
-TAILS = {'tall': tall_tail, 'ovals': oval_tail, 'round': round_tail, 'blocks': block_tail, 'bars': bar_tail}
+FRONTS = {'slim': slim_front, 'round': round_front, 'drops': drop_front}
+TAILS = {'ovals': oval_tail, 'round': round_tail, 'quads': quad_tail}
 
 
 def build_shell(m):
@@ -862,18 +753,17 @@ def build_shell(m):
 
     extras += FRONTS[STYLE['lights']](body, solid, m)
     extras += TAILS[STYLE['tail']](body, solid, m)
-    # Ohjaamon tila korin sisällä: farmarissa myös tavaratila
+    # Ohjaamon tila korin sisällä
     wide, ahead = CABIN['width'] - 0.05, CABIN['front'] - 0.34
     boolean(body, prism('tub', [(-wide, -0.95), (wide, -0.95), (wide, ahead), (-wide, ahead)], 'z', 0.40, 1.2, m['interior']))
-    if 'more_pillars' in STYLE:
-        boolean(body, prism('tub', [(-wide, -2.12), (wide, -2.12), (wide, -0.90), (-wide, -0.90)], 'z', 0.74, 1.2, m['interior']))
     shift = STYLE.get('plate_shift', 0)
     boolean(body, prism('plate', round_poly([(-0.27, 0.44 + shift), (0.27, 0.44 + shift), (0.27, 0.585 + shift), (-0.27, 0.585 + shift)], 0.02),
-                        'y', -2.6, -2.268, m[STYLE.get('plate_frame', 'trim')]))
+                        'y', -2.6, -2.268, m['trim']))
     boolean(body, prism('diffuser', round_poly([(-0.52, 0.1), (0.52, 0.1), (0.46, 0.33), (-0.46, 0.33)], 0.03),
                         'y', -2.6, -2.14, m['trim']))
-    for x in (-0.36, -0.18, 0.0, 0.18) if STYLE['tail'] in ('round', 'ovals') else ():
-        extras.append(box('strake', (x, -2.2, 0.245), (0.012, 0.18, 0.13), m['trim']))
+    away = -math.copysign(1, STYLE['exhausts'][0])  # evät väistävät pakoputkea
+    for x in (0.36, 0.18, 0.0, -0.18):
+        extras.append(box('strake', (away * x, -2.2, 0.245), (0.012, 0.18, 0.13), m['trim']))
 
     # Saumat: ovet, konepelti, takaluukku ja puskurit
     g = m['gap']
@@ -883,21 +773,16 @@ def build_shell(m):
                 (0.62 + front, 0.262), (-0.36 + rear, 0.262), (-0.50 + rear, 0.32), (-0.60 + rear, 0.52),
                 (-0.62 + rear, 0.70), (-0.55 + rear, 0.86)]
         boolean(body, side_groove(side, door, g))
-        if 'more_pillars' in STYLE:
-            boolean(body, side_groove(side, [(-0.30, 0.275), (-0.74, 0.275), (-0.87, 0.36), (-0.93, 0.58), (-0.99, 0.74),
-                                             (-1.02, 0.86)], g))
         boolean(body, side_groove(side, [(1.70, 0.50), (2.02, 0.56)], g))
         boolean(body, side_groove(side, [(-1.71, 0.50), (-1.95, 0.52), (-2.20, 0.52)], g))
         boolean(body, side_groove(side, [(-0.99, 0.275), (-0.7, 0.262), (-0.36 + rear, 0.262)], g))
-    boolean(body, deck_groove([(-0.735, 0.80 + COWL), (-0.70, 1.4), (-0.64, 2.12), (-0.40, 2.17), (0, 2.18),
-                               (0.40, 2.17), (0.64, 2.12), (0.70, 1.4), (0.735, 0.80 + COWL)], g))
-    if CABIN['rear'] > -2.15:  # farmarissa ei ole takakantta
-        boolean(body, deck_groove([(-0.70, CABIN['rear'] + 0.04), (-0.70, -2.24)], g))
-        boolean(body, deck_groove([(0.70, CABIN['rear'] + 0.04), (0.70, -2.24)], g))
+    boolean(body, deck_groove([(-x, y) for x, y in HOOD] + HOOD[-2::-1], g))
+    boolean(body, deck_groove([(-0.70, LID), (-0.70, -2.24)], g))
+    boolean(body, deck_groove([(0.70, LID), (0.70, -2.24)], g))
     if top_z(-2.27) > 0.85:  # matalan perän takaluukku päättyy valopaneeliin
         boolean(body, box('trunk', (0, -2.30, 0.862), (1.44, 0.05, 0.007), g))
 
-    boolean(body, box('bumper', (0, -2.30, 0.612), (1.60, 0.05, 0.007), g))
+    boolean(body, box('bumper', (0, -2.30, STYLE.get('bumper_seam', 0.612)), (1.60, 0.05, 0.007), g))
 
     # Pohja tummaksi
     body.data.materials.append(m['trim']) if m['trim'].name not in body.data.materials else None
@@ -905,15 +790,6 @@ def build_shell(m):
     for poly in body.data.polygons:
         if poly.normal.z < -0.9 and poly.center.z < BOTTOM + 0.01:
             poly.material_index = dark
-    if STYLE['livery'] == 'two-tone':
-        paint = body.data.materials.find(m['paint'].name)
-        for poly in body.data.polygons:
-            _, y, z = poly.center
-            low = (z - BOTTOM) / (top_z(y) - CORNER - BOTTOM) < 0.5 and -2.285 < y < 2.295
-            under_bumper = (z < 0.42 and y <= -2.285) or (z < 0.45 and y >= 2.295)
-            if poly.material_index == paint and (low or under_bumper):
-                poly.material_index = dark
-
     bpy.data.objects.remove(solid)
     return [smooth(body)] + [smooth(e) for e in extras]
 
@@ -951,15 +827,14 @@ def build_interior(m):
         seat(side * 0.35, back, 0.47, roof - 0.27, True)
     seat(0, min(-0.80, back - 0.62), 1.20, min(roof - 0.32, 0.98), False)
 
-    # Hattuhylly tai tavaratilan pohja ja kojelaudan yläpinta seuraavat korin pintaa.
+    # Hattuhylly ja kojelaudan yläpinta seuraavat korin pintaa.
     def top(y0, y1, lift):
         def point(u, v):
             y = y0 + (y1 - y0) * v
             x = (2 * u - 1) * (CABIN['width'] - 0.035)
             return (x, y, deck_z(x, y) + lift)
         return face_to(patch('shelf', 10, 5, point, dark), (0, 0, 1))
-    if 'more_pillars' not in STYLE:
-        parts.append(top(-0.93, CABIN['rear'] + 0.05, 0.006))
+    parts.append(top(-0.93, LID + 0.01, 0.006))
     dash = CABIN['front'] - 0.36
     parts.append(top(dash - 0.02, CABIN['front'] - 0.03, 0.010))
     z = deck_z(0, dash)
@@ -997,17 +872,15 @@ def build_cabin(m):
     pillar, (quarter_high, quarter_low) = STYLE['pillar'], STYLE['quarter']
     side_front = [(edge(low, 1, -0.16), low), (edge(1.1, 1, -0.155), 1.1), (edge(high, 1, -0.155), high),
                   (pillar + 0.035, high), (pillar + 0.035, low)]
-    posts = [pillar, *STYLE.get('more_pillars', ())]
-    side_rear = [(posts[-1] - 0.035, low), (posts[-1] - 0.035, high), (edge(high, 2, quarter_high), high),
+    side_rear = [(pillar - 0.035, low), (pillar - 0.035, high), (edge(high, 2, quarter_high), high),
                  (edge(low, 2, quarter_low), low)]
-    middle = [[(a - 0.035, low), (a - 0.035, high), (b + 0.035, high), (b + 0.035, low)] for a, b in zip(posts, posts[1:])]
-    for shape in (side_front, *middle, side_rear):
+    for shape in (side_front, side_rear):
         boolean(shell, prism('window', round_poly(shape, 0.03), 'x', -1, 1, m['gap']))
 
     def screen(bottom, margin):
         right = [(edge(z, 0, -margin), z) for z in (bottom, 1.1, high + 0.004)]
         return round_poly(right + [(-x, z) for x, z in reversed(right)], 0.035)
-    boolean(shell, prism('screen', screen(0.88 if BULGE < 0.02 else 0.94, 0.055), 'y', edge(high, 1, -0.13), 1.3, m['gap']))
+    boolean(shell, prism('screen', screen(0.88, 0.055), 'y', edge(high, 1, -0.13), 1.3, m['gap']))
     boolean(shell, prism('screen', screen(STYLE['rear_glass'], 0.08), 'y', -2.4, edge(high, 2, 0.13), m['gap']))
 
     parts = []
@@ -1029,23 +902,22 @@ def build_cabin(m):
             rings.append(ring)
         strip = loft('gasket', rings, m['gap'], caps=False)
         return face_to(strip, (0, 1 if front else -1, 0))
-    wide = STYLE['lights'] == 'sedan'
-    parts.append(gasket(True, 0.88 if BULGE < 0.02 else 0.94, 0.045, 0.024))
-    parts.append(gasket(False, STYLE['rear_glass'] - (0.012 if wide else 0.005), 0.070, 0.055 if wide else 0.022))
+    parts.append(gasket(True, 0.88, 0.045, 0.024))
+    parts.append(gasket(False, STYLE['rear_glass'] - 0.005, 0.070, 0.022))
     for side in (-1, 1):
         def beside(y, z, lift):
             return (side * (cabin_edges(z)[0] + lift), y, z)
         # Musta ovipilari ja ikkunoiden alalista
-        for at in posts:
-            post = patch('post', 2, 8, lambda u, v: beside(at - 0.04 + 0.08 * u, low + (high - low) * v, 0.002), m['trim'])
-            parts.append(face_to(post, (side, 0, 0)))
+        post = patch('post', 2, 8, lambda u, v: beside(pillar - 0.04 + 0.08 * u, low + (high - low) * v, 0.002), m['trim'])
+        parts.append(face_to(post, (side, 0, 0)))
         start, end = edge(low, 1, -0.17), edge(low, 2, quarter_low - 0.05)
         parts.append(loft('beltline', [[beside(start + (end - start) * i / 20, low + dz, lift) for lift, dz in
                                         ((-0.01, -0.012), (0.008, -0.012), (0.008, 0.004), (-0.01, 0.006))]
-                                       for i in range(21)], m['steel' if STYLE['lights'] == 'grille' else 'trim']))
+                                       for i in range(21)], m['trim']))
     # Lisäjarruvalo takalasin alareunassa
-    brake = on_screen(False, STYLE['rear_glass'] + 0.03, 0.006)
-    parts.append(face_to(patch('brake', 6, 1, lambda u, v: brake(-0.13 + 0.26 * u, 0.018 * v), m['tail']), (0, -1, 0)))
+    if STYLE.get('brake') != 'lid':
+        brake = on_screen(False, STYLE['rear_glass'] + 0.03, 0.006)
+        parts.append(face_to(patch('brake', 6, 1, lambda u, v: brake(-0.13 + 0.26 * u, 0.018 * v), m['tail']), (0, -1, 0)))
     parts += build_interior(m)
     return [smooth(shell), smooth(glass)] + [smooth(p) for p in parts]
 
@@ -1120,6 +992,89 @@ def build_swan_wing(m):
     return parts
 
 
+def build_gt_wing(m):
+    """Iso musta kilpasiipi katon korkeudella: pystyt levyjalat ja korkeat päätylevyt."""
+    black, half, z = m['trim'], 0.84, 1.285
+    upper = [(-1.99 - 0.31 * t, z + 0.030 * t + 0.030 * math.sin(math.pi * t ** 0.7)) for t in (i / 14 for i in range(15))]
+    lower = [(-1.99 - 0.31 * t, z - 0.010 + 0.030 * t + 0.004 * math.sin(math.pi * t)) for t in (i / 14 for i in range(14, -1, -1))]
+    parts = [prism('blade', upper + lower, 'x', -half, half, black),
+             prism('gurney', [(-2.296, z + 0.030), (-2.304, z + 0.030), (-2.307, z + 0.058), (-2.301, z + 0.058)], 'x', -half, half, black)]
+    for side in (-1, 1):
+        plate = round_poly([(-1.95, z - 0.075), (-2.27, z - 0.095), (-2.35, z - 0.03), (-2.35, z + 0.105), (-2.24, z + 0.105), (-1.96, z + 0.035)], 0.03)
+        parts.append(add_bevel(prism('endplate', plate, 'x', side * half, side * (half + 0.013), black), 0.004))
+        x = side * 0.44
+        base = deck_z(x, -2.02)
+        leg = [(-1.90, base - 0.03), (-2.13, base - 0.03), (-2.115, base + 0.05), (-2.165, z - 0.09), (-2.225, z + 0.018),
+               (-2.045, z + 0.010), (-2.055, z - 0.09), (-1.985, base + 0.07)]
+        parts.append(add_bevel(prism('leg', round_poly(leg, 0.03, 4), 'x', x - 0.006, x + 0.006, black), 0.003, 2))
+        parts.append(box('mount', (x, -2.015, base + 0.004), (0.07, 0.22, 0.014), black, 0.004))
+        for y in (-1.94, -2.09):
+            parts.append(prism('mountBolt', circle(x + side * 0.022, y, 0.007, 8), 'z', base, base + 0.016, m['steel']))
+    return parts
+
+
+def build_track_kit(m):
+    """Musta hiilikuitukonepelti aukkoineen, etuhuuli, sivuhelmojen siivekkeet, takapyyhin ja luukun jarruvalo."""
+    parts = []
+    # Konepelti: korin pintaa seuraava levy sauman sisällä. Reunat taittuvat sauman pohjalle.
+    edge = curve([(y, x) for x, y in HOOD])
+    rear, front = HOOD[0][1] + 0.012, HOOD[-1][1] - 0.008
+    rows, columns = 36, 24
+
+    def hood(u, v):
+        y = rear + (front - rear) * (1 - (1 - v) ** 1.6)  # tiheämpi kaarevassa etureunassa
+        k = round(u * columns)
+        x = (edge(y) - 0.007) * (2 * min(max((k - 1) / (columns - 2), 0), 1) - 1)
+        return (x, y, deck_z(x, y) + (0.006 if 0 < k < columns and 0 < v < 1 else -0.010))
+    parts.append(face_to(patch('hood', columns, rows, hood, m['stripe']), (0, 0, 1)))
+
+    def on_hood(x, y, lift):
+        return (x, y, deck_z(x, y) + 0.006 + lift)
+    for side in (-1, 1):
+        # Taaksepäin avautuvat aukot ja niiden säleet
+        def vent(u, v):
+            y = 1.17 + 0.40 * v
+            return on_hood(side * (0.155 + 0.065 * v + (0.27 - 0.05 * v) * u), y, 0.002)
+        parts.append(face_to(patch('vent', 6, 8, vent, m['gap']), (0, 0, 1)))
+        for i in range(4):
+            v = 0.16 + i * 0.25
+            low, high = [], []
+            for k in range(7):
+                x, y, z = vent(k / 6, v)
+                low.append((x, y + 0.050, z + 0.002))
+                high.append((x, y - 0.034, z + 0.022))
+            slat = [[a, b, (b[0], b[1], b[2] - 0.006), (a[0], a[1], a[2] - 0.006)] for a, b in zip(low, high)]
+            parts.append(loft('slat', slat, m['stripe']))
+        for u in (0, 1):
+            frame = [[(x + dx, y, z + dz) for dx, dz in ((-0.009, -0.006), (-0.007, 0.016), (0.007, 0.016), (0.009, -0.006))]
+                     for x, y, z in (vent(u, k / 10) for k in range(11))]
+            parts.append(loft('ventFrame', frame, m['stripe']))
+        # Konepellin lukot
+        pin = (side * 0.40, 2.03)
+        z = deck_z(*pin) + 0.006
+        parts.append(prism('pin', circle(*pin, 0.020, 20), 'z', z - 0.01, z + 0.004, m['steel']))
+        parts.append(prism('pinTop', circle(*pin, 0.007, 10), 'z', z, z + 0.014, m['trim']))
+        # Sivuhelman nouseva siiveke
+        fin = [(-0.92, 0.155), (-0.92, 0.315), (-0.74, 0.200), (0.88, 0.170), (0.88, 0.155)]
+        x = side_x(-0.7, 0.22) + 0.040
+        parts.append(prism('skirtFin', fin, 'x', side * x, side * (x + 0.010), m['trim']))
+
+    # Etuhuuli työntyy puskurin alta eteen ja sivuille
+    ys = [1.78 + 0.02 * i for i in range(25)] + [2.275, 2.29, 2.30]
+    outline = [(max(half_w(y) * 0.955, side_x(y, BOTTOM)) + 0.030 + 0.030 * ramp(y, 1.78, 2.0), y + 0.085 * (y - 1.78) / 0.52) for y in ys]
+    parts.append(add_bevel(prism('splitter', across(outline), 'z', 0.142, 0.160, m['trim']), 0.004, 2))
+
+    # Takapyyhin
+    place = on_screen(False, STYLE['rear_glass'] + 0.012, 0.010)
+    wiper = [place(u, v) for u, v in ((0.02, 0.0), (-0.36, 0.060), (-0.36, 0.070), (0.02, 0.014))]
+    parts.append(face_to(mesh_object('rearWiper', wiper, [(0, 1, 2, 3)], m['trim']), (0, -1, 0.5)))
+    # Kolmas jarruvalo takaluukun matalassa kotelossa
+    z = deck_z(0, -2.16)
+    parts.append(add_bevel(prism('brakeCase', [(-2.08, z - 0.02), (-2.19, z - 0.03), (-2.19, z + 0.020), (-2.16, z + 0.022)], 'x', -0.17, 0.17, m['paint']), 0.006, 2))
+    parts.append(box('brake', (0, -2.190, z + 0.004), (0.29, 0.006, 0.016), m['tail']))
+    return parts
+
+
 def build_wide_kit(m):
     """Leveän korisarjan erilliset lokasuojat, konepellin iso ritilä ja kylkien ilma-aukot."""
     parts = []
@@ -1188,75 +1143,6 @@ def build_canards(m, levels):
     return parts
 
 
-def build_wagon(m):
-    """Farmarin kattotelineet, takapyyhin, kylkilistat ja toinen kahva."""
-    parts = []
-    for side in (-1, 1):
-        x = side * 0.545
-        parts.append(add_bevel(prism('rail', [(0.02, CABIN_TOP + 0.075), (0.0, CABIN_TOP + 0.098), (-1.72, CABIN_TOP + 0.098),
-                                             (-1.74, CABIN_TOP + 0.075)], 'x', x - 0.013, x + 0.013, m['trim']), 0.005, 2))
-        for y in (-0.03, -0.85, -1.68):
-            parts.append(box('railFoot', (x, y, CABIN_TOP + 0.055), (0.03, 0.07, 0.05), m['trim'], 0.004))
-        rings = []
-        for i in range(31):
-            y = -0.93 + 1.86 * i / 30
-            rings.append([(side * (side_x(y, 0.50) + dx), y, z) for dx, z in
-                          ((-0.01, 0.478), (0.012, 0.482), (0.012, 0.522), (-0.01, 0.526))])
-        parts.append(loft('moulding', rings, m['trim']))
-        x = side_x(-0.83, 0.735)
-        parts.append(box('handle', (side * (x + 0.006), -0.80, 0.735), (0.022, 0.16, 0.026), m['trim'], 0.008))
-    # Takapyyhin lasin pinnassa
-    place = on_screen(False, STYLE['rear_glass'] + 0.045, 0.012)
-    wiper = [place(u, v) for u, v in ((0.02, 0.0), (-0.40, 0.055), (-0.40, 0.068), (0.02, 0.016))]
-    parts.append(face_to(mesh_object('rearWiper', wiper, [(0, 1, 2, 3)], m['trim']), (0, -1, 0)))
-    parts.append(box('gateHandle', (0, -2.300, 0.772), (0.34, 0.035, 0.032), m['trim'], 0.007))
-    for side in (-1, 1):
-        parts.append(box('gateHandleEnd', (side * 0.20, -2.300, 0.772), (0.06, 0.034, 0.034), m['steel'], 0.007))
-    return parts
-
-
-def build_lip(m, height, length):
-    """Takaluukun reunasta nouseva matala spoileri."""
-    base = top_z(-2.2) - 0.02
-    parts = []
-    rings = []
-    for i in range(25):
-        x = -1 + 2 * i / 24
-        rise = height * (1 - 0.35 * abs(x) ** 6)
-        rings.append([(x * 0.74, y, z) for y, z in (
-            (-2.27 + length, base), (-2.27, base + rise * 0.8), (-2.30, base + rise), (-2.315, base + rise * 0.92), (-2.28, base))])
-    parts.append(loft('spoiler', rings, m['paint']))
-    return parts
-
-
-def bumper(front, low, high, out, mat, start=1.80, bevel=0.012):
-    """Puskuri, joka kiertää kulmien ympäri. front on 1 keulassa ja -1 perässä."""
-    ys = [start + 0.02 * i for i in range(math.ceil((2.27 - start) / 0.02))] + [2.275, 2.29, 2.30]
-    outline = [(max(half_w(front * y), side_x(front * y, low + 0.06)) + out - 0.02 * max(0, (y - 2.2) / 0.1),
-                front * (y + (out + 0.032) * (y - start) / (2.30 - start))) for y in ys]
-    return add_bevel(prism('bumper', across(outline), 'z', low, high, mat), bevel)
-
-
-def build_bumpers(m):
-    if STYLE['lights'] == 'grille':  # ohuet kromipuskurit
-        return [bumper(1, 0.440, 0.505, 0.022, m['steel'], 2.04, 0.016), bumper(-1, 0.575, 0.640, 0.022, m['steel'], 1.98, 0.016)]
-    parts = []
-    for front, low in ((1, 0.40), (-1, 0.325)):
-        height = 0.145 if STYLE['lights'] == 'sedan' and front < 0 else 0.125
-        parts.append(bumper(front, low, low + height, 0.018, m['trim']))
-        if STYLE['lights'] == 'sedan':
-            parts.append(bumper(front, low + 0.088, low + 0.102, 0.0215, m['steel'], bevel=0.003))
-    return parts
-
-
-def build_scoop(m):
-    """Konepellin ilmanottoaukko."""
-    z = deck_z(0, 1.25)
-    shape = [(0.95, z - 0.03), (1.55, z - 0.05), (1.53, z + 0.05), (1.40, z + 0.068), (0.98, z + 0.035)]
-    return [add_bevel(prism('scoop', shape, 'x', -0.21, 0.21, m['paint']), 0.014),
-            box('scoopMouth', (0, 1.538, z + 0.012), (0.36, 0.022, 0.052), m['gap'])]
-
-
 def build_fittings(m):
     """Pienet osat, jotka rikkovat sileät pinnat: tankin luukku, lukot, hinaussilmukat, pultit ja ritilät."""
     parts = []
@@ -1292,38 +1178,8 @@ def build_fittings(m):
         parts += build_canards(m, (0.34, 0.455))
     elif STYLE['spoiler'] == 'swan':
         parts += build_canards(m, (0.27, 0.37))
-    elif STYLE['spoiler'] == 'lip':
-        # Lokasuojien pultit
-        for side in (-1, 1):
-            for axle in (-AXLE, AXLE):
-                for i in range(7):
-                    a = math.radians(12 + 26 * i)
-                    y, z = axle + (ARCH_R + 0.036) * math.cos(a), WHEEL_R + (ARCH_R + 0.036) * math.sin(a)
-                    if z > top_z(y) - CORNER:
-                        continue
-                    x = side_x(y, z)
-                    parts.append(prism('bolt', circle(y, z, 0.010, 8), 'x', side * (x - 0.01), side * (x + 0.012), m['steel']))
-    if STYLE['spoiler'] == 'lip':
-        # Mustat lokasuojan levikkeet
-        for side in (-1, 1):
-            for axle in (-AXLE, AXLE):
-                def cover(u, v):
-                    a = math.radians(-14 + 208 * u)
-                    radius = ARCH_R - 0.004 + 0.066 * v
-                    y = axle + radius * math.cos(a)
-                    z = min(max(WHEEL_R + radius * math.sin(a), BOTTOM), top_z(y) - CORNER)
-                    rise = (-0.02, 0.012, 0.016, 0.012, -0.004)[round(v * 4)]
-                    return (side * (side_x(y, z) + rise), y, z)
-                parts.append(face_to(patch('flare', 56, 4, cover, m['trim']), (side, 0, 0)))
-        for side in (-1, 1):
-            parts += lamp(side * 0.36, 0.462, 0.054, 2.395, 0.03, m, 0.7)
-    if STYLE['spoiler'] == 'duck':
-        # Ilma-aukot etulokasuojien takana
-        for side in (-1, 1):
-            for i in range(3):
-                y = 0.80 - i * 0.055
-                gill = patch('gill', 2, 6, lambda u, v: on_side(side, y, 0.50, 0.003)(side * (0.028 * u - 0.05 * v), 0.13 * v), m['gap'])
-                parts.append(face_to(gill, (side, 0, 0)))
+    elif STYLE['spoiler'] == 'gt':
+        parts += build_canards(m, (0.33,))
     return parts
 
 
@@ -1338,7 +1194,7 @@ def build_arch_lips(m):
                 radius, out = ARCH_R + steps[round(v * 3)][0], steps[round(v * 3)][1]
                 y, z = axle + radius * math.cos(a), max(WHEEL_R + radius * math.sin(a), BOTTOM)
                 return (side * (side_x(y, z) + out), y, z)
-            parts.append(face_to(patch('archLip', 44, 3, point, m['paint' if STYLE['livery'] != 'two-tone' else 'trim']), (side, 0, 0)))
+            parts.append(face_to(patch('archLip', 44, 3, point, m['paint']), (side, 0, 0)))
     return parts
 
 
@@ -1359,13 +1215,13 @@ def build_details(m):
 
         # Peili
         mirror = prism('mirror', round_poly([(0.80, 0.935), (0.985, 0.955), (0.985, 1.05), (0.80, 1.045)], 0.03),
-                       'y', 0.50, 0.60, m[{'two-tone': 'trim', 'stripes': 'steel'}.get(STYLE['livery'], 'paint')])
+                       'y', 0.50, 0.60, m['paint'])
         mirror.data.transform(Matrix.Diagonal((side, 1, 1, 1)))
-        mirror.data.transform(Matrix.Translation((0, COWL, 0.02 if COWL < -0.2 else 0)))
+        mirror.data.transform(Matrix.Translation((0, COWL, 0)))
         fix_normals(mirror)
         parts.append(add_bevel(mirror, 0.022, 4))
         parts.append(box('mirrorGlass', (side * 0.893, 0.499 + COWL, 1.0), (0.145, 0.004, 0.07), m['glass']))
-        parts.append(box('mirrorArm', (side * 0.77, 0.565 + COWL, 0.945), (0.12, 0.05, 0.05 if COWL < -0.2 else 0.028), m['trim'], 0.006))
+        parts.append(box('mirrorArm', (side * 0.77, 0.565 + COWL, 0.945), (0.12, 0.05, 0.028), m['trim'], 0.006))
 
         # Ovenkahva ja sivuvilkku
         at = -0.42 + DOOR
@@ -1377,26 +1233,23 @@ def build_details(m):
         # Pyyhin
         wiper = box('wiper', (0, 0, 0), (0.50, 0.012, 0.01), m['trim'])
         wiper.data.transform(Matrix.Rotation(-0.06, 4, 'Z'))
-        wiper.data.transform(Matrix.Translation((side * 0.27 - 0.03, 0.83 + COWL, 0.935 + (0.03 if COWL < -0.2 else 0))))
+        wiper.data.transform(Matrix.Translation((side * 0.27 - 0.03, 0.83 + COWL, 0.935)))
         parts.append(wiper)
 
     if STYLE['spoiler'] == 'wing':
         parts += straight(build_wing(m))
     elif STYLE['spoiler'] == 'swan':
         parts += straight(build_swan_wing(m)) + build_wide_kit(m)
-    elif STYLE['spoiler'] == 'lip':
-        parts += build_lip(m, 0.075, 0.16) + build_bumpers(m)
-    elif STYLE['spoiler'] == 'none':
-        parts += build_wagon(m) + build_bumpers(m)
-    else:
-        parts += build_lip(m, 0.115, 0.26) + build_scoop(m) + build_bumpers(m)
+    elif STYLE['spoiler'] == 'gt':
+        parts += straight(build_gt_wing(m)) + build_track_kit(m)
 
     # Pakoputket
     for x in STYLE['exhausts']:
-        pipe = lathe_x('exhaust', [(0.045, 0.0), (0.048, 0.20), (0.056, 0.205), (0.058, 0.195), (0.058, 0.0)], m['steel'], 40)
+        size = STYLE.get('exhaust_size', 1)
+        pipe = lathe_x('exhaust', [(r * size, y) for r, y in ((0.045, 0.0), (0.048, 0.20), (0.056, 0.205), (0.058, 0.195), (0.058, 0.0))], m['steel'], 40)
         pipe.data.transform(Matrix.Translation((x, -2.14, 0.262)) @ Matrix.Rotation(-math.pi / 2, 4, 'Z'))
         parts.append(pipe)
-        parts.append(prism('pipeDark', circle(x, 0.262, 0.045, 32), 'y', -2.2, -2.26, m['gap']))
+        parts.append(prism('pipeDark', circle(x, 0.262, 0.045 * size, 32), 'y', -2.2, -2.26, m['gap']))
 
     # Rekisterikilpi
     z = 0.512 + STYLE.get('plate_shift', 0)
@@ -1410,6 +1263,9 @@ def build_details(m):
 
 
 def build_livery(m):
+    """Viiman siniset raidat."""
+    if STYLE['livery'] != 'slashes':
+        return []
     lift = 0.006  # lokasuojan kovera kohta on mallissa hieman laskettua pintaa korkeammalla
     parts = []
 
@@ -1430,47 +1286,33 @@ def build_livery(m):
             return (side * (side_x(py, pz) + lift), py, pz)
         parts.append(face_to(patch('slash', 7, 5, point, m['stripe']), (side, 0, 0)))
 
-    look = STYLE['livery']
-
-    if look in ('two-tone', 'plain'):
-        return [smooth(p) for p in parts]
-    if look == 'stripes':
-        for side in (-1, 1):
-            for low, high in ((0.300, 0.345), (0.357, 0.369)):
-                place = on_side(side, 0, 0, 0.003)
-                band = patch('band', 40, 2, lambda u, v: place(side * (-0.93 + 1.86 * u), low + (high - low) * v), m['stripe'])
-                parts.append(face_to(band, (side, 0, 0)))
     for side in (-1, 1):
-        if STYLE['livery'] == 'slashes':
-            # Kylki: kolme porrastettua riviä isoja vinoja lohkoja, jotka tihenevät perää kohti
-            for z, height, start in ((0.265, 0.130, 0.86), (0.425, 0.130, 0.42), (0.585, 0.115, 0.02)):
-                y = start
-                while y > -0.80:
-                    length = 0.15 + 0.11 * (0.86 - y) / 1.6
-                    slash(side, y, length, z, height, 0.13)
-                    y -= length + 0.05
-            # Takakulma: yläreunan rivi pyörän yli ja kaksi lohkoa pyörän takana
-            for y, length in ((-0.86, 0.30), (-1.215, 0.33), (-1.60, 0.33), (-1.985, 0.40)):
-                slash(side, y, length, 0.735, 0.110, 0.13)
-            for low in (True, False):
-                def wedge(u, v):
-                    def at(t, z):
-                        front = -AXLE - arch_edge(z)
-                        return front + (-2.235 - front) * t
-                    # Vino rako kulkee pyörän alareunasta perän yläkulmaan.
-                    line = 0.315 + 0.24 * u
-                    pz = 0.235 + (line - 0.018 - 0.235) * v if low else line + 0.018 + (0.612 - line - 0.018) * v
-                    py = at(u, pz)
-                    return (side * (side_x(py, pz) + lift), py, pz)
-                parts.append(face_to(patch('slash', 16, 9, wedge, m['stripe']), (side, 0, 0)))
+        # Kylki: kolme porrastettua riviä isoja vinoja lohkoja, jotka tihenevät perää kohti
+        for z, height, start in ((0.265, 0.130, 0.86), (0.425, 0.130, 0.42), (0.585, 0.115, 0.02)):
+            y = start
+            while y > -0.80:
+                length = 0.15 + 0.11 * (0.86 - y) / 1.6
+                slash(side, y, length, z, height, 0.13)
+                y -= length + 0.05
+        # Takakulma: yläreunan rivi pyörän yli ja kaksi lohkoa pyörän takana
+        for y, length in ((-0.86, 0.30), (-1.215, 0.33), (-1.60, 0.33), (-1.985, 0.40)):
+            slash(side, y, length, 0.735, 0.110, 0.13)
+        for low in (True, False):
+            def wedge(u, v):
+                def at(t, z):
+                    front = -AXLE - arch_edge(z)
+                    return front + (-2.235 - front) * t
+                # Vino rako kulkee pyörän alareunasta perän yläkulmaan.
+                line = 0.315 + 0.24 * u
+                pz = 0.235 + (line - 0.018 - 0.235) * v if low else line + 0.018 + (0.612 - line - 0.018) * v
+                py = at(u, pz)
+                return (side * (side_x(py, pz) + lift), py, pz)
+            parts.append(face_to(patch('slash', 16, 9, wedge, m['stripe']), (side, 0, 0)))
 
-        lo, hi = (0.10, 0.33) if STYLE['livery'] == 'slashes' else (0.05, 0.27)
-        spans = [(2.165, 0.86 + COWL)]
-        if STYLE['livery'] == 'slashes':
-            spans.append((CABIN['rear'] - 0.04, -2.22))
-        for y0, y1 in spans:
+        # Konepellin ja takaluukun raidat
+        for y0, y1 in ((2.165, 0.86 + COWL), (CABIN['rear'] - 0.04, -2.22)):
             def deck(u, v, y0=y0, y1=y1):
-                x = side * (lo + (hi - lo) * u)
+                x = side * (0.10 + 0.23 * u)
                 y = y0 + (y1 - y0) * v
                 return (x, y, deck_z(x, y) + lift)
             obj = patch('deck', 5, 40, deck, m['stripe'])
@@ -1508,7 +1350,7 @@ def build_wheel(m):
         (rim - 0.028, -0.10), (rim - 0.034, 0.02), (rim - 0.026, 0.070), (rim - 0.018, 0.104), (rim - 0.008, 0.115),
         (rim + 0.001, 0.1185), (rim + 0.003, 0.112), (rim - 0.010, 0.104)], m['rim']))
     parts.append(lathe_x('lip', [(rim - 0.030, 0.062), (rim - 0.0205, 0.103), (rim - 0.0115, 0.1165), (rim + 0.001, 0.1200),
-                                 (rim + 0.0045, 0.114)], m['steel']))
+                                 (rim + 0.0045, 0.114)], m[STYLE.get('rim_lip', 'steel')]))
     # Jarrulevy: reiät, tuuletusrako ja keskiö
     disc = min(rim - 0.045, 0.180)
     parts.append(prism('back', circle(0, 0, rim - 0.032, 40), 'x', -0.06, -0.05, m['gap']))
@@ -1541,12 +1383,16 @@ def build_wheel(m):
         spoke.data.transform(Matrix.Rotation(turn, 4, 'X'))
         parts.append(spoke)
     parts.append(add_bevel(prism('hub', circle(0, 0, 0.066, 40), 'x', 0.02, 0.058, m['rim']), 0.006, 2))
-    parts.append(add_bevel(prism('cap', circle(0, 0, 0.027, 28), 'x', 0.054, 0.068, m[STYLE.get('cap', 'trim')]), 0.004, 2))
+    parts.append(add_bevel(prism('cap', circle(0, 0, 0.027, 28), 'x', 0.054, 0.068, m['trim']), 0.004, 2))
     for i in range(5):
         a = 2 * math.pi * (i + 0.5) / 5
         spot = (0.048 * math.cos(a), 0.048 * math.sin(a))
         parts.append(prism('nut', [(spot[0] + 0.0085 * math.cos(b), spot[1] + 0.0085 * math.sin(b))
                                    for b in (math.pi / 3 * j for j in range(6))], 'x', 0.054, 0.069, m['steel']))
+    # Moniosaisen vanteen kehäpultit
+    for i in range(STYLE.get('rim_bolts', 0)):
+        a = 2 * math.pi * (i + 0.5) / STYLE['rim_bolts']
+        parts.append(prism('rimBolt', circle((rim - 0.029) * math.cos(a), (rim - 0.029) * math.sin(a), 0.0048, 6), 'x', 0.07, 0.092, m['steel']))
     return join([smooth(p) for p in parts], 'WheelMesh')
 
 

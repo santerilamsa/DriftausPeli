@@ -43,9 +43,8 @@ service cloud.firestore {
     }
 
     function isLooks(map) {
-      return map is map && map.keys().hasOnly(['viima', 'kulma', 'jyry', 'varjo', 'karhu'])
-        && isLook(map, 'viima') && isLook(map, 'kulma') && isLook(map, 'jyry')
-        && isLook(map, 'varjo') && isLook(map, 'karhu');
+      return map is map && map.keys().hasOnly(['viima', 'varjo', 'supra'])
+        && isLook(map, 'viima') && isLook(map, 'varjo') && isLook(map, 'supra');
     }
 
     function isLook(map, car) {

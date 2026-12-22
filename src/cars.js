@@ -12,28 +12,6 @@ export const CARS = [
     handling: { engine: 8.8, topSpeed: 52, frontGrip: 5.5, rearGrip: 6.2, recovery: 3.6, angle: 0.7 },
   },
   {
-    id: 'kulma',
-    name: 'Toyota Corolla AE86',
-    description: '80-luvun viistoperä',
-    color: '#c42a22',
-    // Kevyt ja ketterä: vähän tehoa, mutta kääntyy ja vaihtaa puolta herkästi.
-    handling: {
-      engine: 6.9, topSpeed: 43, response: 8, frontGrip: 5.2, rearGrip: 5.4, yawInertia: 1.5, steering: 1.25,
-      weight: 1.1, suspension: 1.9, damping: 0.5, lean: 1.25, breakaway: 0.7, powerSlide: 0.38, recovery: 3.4, angle: 0.72,
-    },
-  },
-  {
-    id: 'jyry',
-    name: 'Ford Mustang',
-    description: 'Leveä V8',
-    color: '#e07b16',
-    // Raaka V8: kaasu irrottaa perän heti, ja luisu on syvä.
-    handling: {
-      engine: 9.7, topSpeed: 50, response: 12, brake: 11, frontGrip: 5.4, rearGrip: 6, yawInertia: 1.95,
-      weight: 1.1, suspension: 1.5, damping: 0.5, lean: 1.15, breakaway: 0.76, powerSlide: 0.48, recovery: 2.8, angle: 0.8,
-    },
-  },
-  {
     id: 'varjo',
     name: 'Mazda RX-7',
     description: 'Matala leveäkorinen',
@@ -45,16 +23,19 @@ export const CARS = [
     },
   },
   {
-    id: 'karhu',
-    name: 'Volvo 740',
-    description: 'Kulmikas farmari',
-    color: '#a5a5a9',
-    // Raskas ja pehmeä: paino heilahtaa hitaasti, ja pitkä luisu pysyy rauhallisena.
+    id: 'supra',
+    name: 'Toyota Supra',
+    description: '90-luvun turbocoupé',
+    color: '#b3171a',
+    // Iso turbo: teho tulee viiveellä mutta vie pisimmälle, ja syvä luisu on pitkä ja rauhallinen.
     handling: {
-      engine: 7.6, topSpeed: 46, response: 5, brake: 10.5, frontGrip: 5.2, rearGrip: 5.9, yawInertia: 2.35, steering: 0.92,
-      weight: 1.45, suspension: 1.2, damping: 0.45, lean: 1.5, breakaway: 0.7, powerSlide: 0.42, recovery: 2.1, angle: 0.68,
+      engine: 9.8, topSpeed: 52, response: 2.4, brake: 11.5, frontGrip: 5.8, rearGrip: 6.2, yawInertia: 2.2, steering: 0.95,
+      weight: 0.9, suspension: 1.5, damping: 0.6, lean: 1.1, breakaway: 0.72, powerSlide: 0.47, recovery: 1.8, angle: 0.84,
     },
   },
 ];
 
-export const handlingOf = (id) => CARS.find((car) => car.id === id).handling;
+/** Auto id:n mukaan. Vanhassa valinnassa voi olla auto, jota pelissä ei enää ole: silloin käytetään oletusautoa. */
+export const carOf = (id) => CARS.find((car) => car.id === id) ?? CARS[0];
+
+export const handlingOf = (id) => carOf(id).handling;

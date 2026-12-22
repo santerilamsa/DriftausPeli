@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CARS, handlingOf } from './cars.js';
+import { CARS, carOf, handlingOf } from './cars.js';
 import { smoothSteering } from './controls.js';
 import { HANDLING, TOP_SPEED, createVehicle, updateVehicle } from './vehicle.js';
 
@@ -35,7 +35,7 @@ test('paino siirtyy kiihdytyksessä taakse, jarrutuksessa eteen ja mutkassa ulos
 });
 
 test('kori asettuu suoraksi, kun auto pysähtyy', () => {
-  const car = drive(rolling('karhu'), { brake: 1, handbrake: 1 }, 8);
+  const car = drive(rolling('supra'), { brake: 1, handbrake: 1 }, 8);
   assert.ok(Math.abs(car.pitch) < 0.05 && Math.abs(car.roll) < 0.05);
 });
 
@@ -175,7 +175,7 @@ test('hyvin pieni kaasu ei poista vierintävastusta', () => {
 
 test('luisu on sama eri ruudunpäivitysnopeuksilla', () => {
   const [slow, fast] = [30, 120].map((fps) => {
-    const car = createVehicle({}, handlingOf('jyry'));
+    const car = createVehicle({}, handlingOf('supra'));
     drive(car, { throttle: 1 }, 3, undefined, fps);
     return drive(car, { throttle: 1, steer: 1 }, 3, undefined, fps);
   });
@@ -193,23 +193,44 @@ test('autojen arvot ovat tunnettuja, ja huippunopeus pysyy rajassa', () => {
 test('autot tuntuvat erilaisilta', () => {
   const by = (measure) => Object.fromEntries(CARS.map(({ id }) => [id, measure(id)]));
 
+  // Skyline lähtee ripeimmin, mutta Supran iso turbo vie sen ohi.
   const speed = by((id) => rolling(id).speed);
-  assert.ok(speed.jyry > speed.viima && speed.viima > speed.karhu && speed.karhu > speed.kulma);
+  assert.ok(speed.supra > speed.varjo + 0.7 && speed.varjo > speed.viima);
+  const launch = by((id) => rolling(id, 0.5).speed);
+  assert.ok(launch.viima > launch.varjo && launch.varjo > launch.supra);
 
   const angle = by((id) => angleOf(drifting(id)));
-  assert.ok(angle.jyry > angle.viima + 3 && angle.jyry > angle.karhu + 5);
+  assert.ok(angle.supra > angle.viima + 5 && angle.supra > angle.varjo + 5);
 
   const turned = by((id) => {
     const car = createVehicle({}, handlingOf(id));
     car.speed = 15;
     return drive(car, { steer: 1 }, 0.4).heading;
   });
-  assert.ok(turned.kulma > turned.karhu * 1.1 && turned.varjo > turned.karhu * 1.1);
+  assert.ok(turned.varjo > turned.supra * 1.1 && turned.varjo > turned.viima * 1.1);
 
   const lean = by((id) => drive(rolling(id), { steer: 1 }, 1).roll * (handlingOf(id).lean ?? HANDLING.lean));
-  assert.ok(lean.karhu > lean.varjo * 1.5);
+  assert.ok(lean.supra > lean.varjo * 1.5 && lean.viima > lean.varjo * 1.3);
 
-  // Turbo herää viiveellä, V8 heti.
+  // Turbot heräävät viiveellä, Skyline heti.
   const throttle = by((id) => rolling(id, 0.15).throttle);
-  assert.ok(throttle.jyry > throttle.varjo * 2);
+  assert.ok(throttle.viima > throttle.varjo * 2 && throttle.varjo > throttle.supra * 1.2);
+
+  // Supran luisu jatkuu pisimpään, kun kaasun nostaa.
+  const slide = by((id) => {
+    let last = 0;
+    drive(drifting(id), {}, 3, (car, time) => {
+      if (angleOf(car) > 10) last = time;
+    });
+    return last;
+  });
+  assert.ok(slide.supra > slide.viima * 1.08 && slide.supra > slide.varjo * 1.08);
+});
+
+test('pelistä poistetun tai tuntemattoman auton tilalla on oletusauto', () => {
+  for (const id of ['karhu', 'kulma', 'jyry', '', null, undefined]) {
+    assert.equal(carOf(id), CARS[0]);
+    assert.equal(handlingOf(id), CARS[0].handling);
+  }
+  assert.deepEqual(CARS.map(({ id }) => id), ['viima', 'varjo', 'supra']);
 });

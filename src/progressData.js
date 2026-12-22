@@ -1,3 +1,5 @@
+import { CARS } from './cars.js';
+
 /**
  * Pelaajan edistyminen: ennätykset, pisteet ja paikka auton osille.
  *
@@ -12,6 +14,7 @@ const NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_RECORD = 9_999_999;
 const MAX_POINTS = 999_999_999_999;
 const MAX_TIME = 9_999_999_999_999;
+const CAR_ID = new RegExp(`^(${CARS.map(({ id }) => id).join('|')})$`);
 const LOOK_PARTS = ['paint', 'rims', 'rimColor', 'spoiler'];
 
 const wholeUpTo = (max) => (value) => Number.isSafeInteger(value) && value > 0 && value <= max;
@@ -34,7 +37,8 @@ export function cleanProgress(data) {
     counters: pick(data?.counters, COUNTER_ID, isPoints),
     // Askel 40: pisteillä avatut osat ja autojen valinnat (src/looks.js). Avaamisen säännöt ovat vielä sopimatta.
     unlocked: [...new Set(Array.isArray(data?.unlocked) ? data.unlocked.filter(isName) : [])].sort(),
-    looks: Object.fromEntries(Object.entries(pick(data?.looks, NAME, isLook)).map(([car, look]) =>
+    // Pelistä poistetun auton valinnat jäävät pois: säännöt hylkäisivät niiden takia koko tallennuksen.
+    looks: Object.fromEntries(Object.entries(pick(data?.looks, CAR_ID, isLook)).map(([car, look]) =>
       [car, Object.fromEntries([...LOOK_PARTS, 'changed'].map((part) => [part, look[part]]))])),
   };
 }
