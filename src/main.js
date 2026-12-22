@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './vignette.css';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
-import { CARS } from './cars.js';
+import { CARS, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
@@ -41,12 +41,12 @@ const surfaces = createWetSurfaces(noise, createAsphaltTexture());
 const lampLighting = createLampLighting();
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
-let vehicle = createVehicle(world.start);
+let carId = CARS[0].id;
+let vehicle = createVehicle(world.start, handlingOf(carId));
 let race = createRace(world.track);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
 const car = createCar(renderer, noise, surroundings, lampLighting.apply);
-let carId = CARS[0].id;
 await car.show(carId);
 scene.add(car.object);
 
@@ -98,7 +98,7 @@ function captureSurroundings(count) {
 let mode;
 
 function restart() {
-  vehicle = createVehicle(world.start);
+  vehicle = createVehicle(world.start, handlingOf(carId));
   race = createRace(world.track);
   engine = createDrivetrain();
   world.barriers.reset();
@@ -195,7 +195,7 @@ renderer.setAnimationLoop((now) => {
   adjustResolution(elapsed);
 
   if (dt > 0) {
-    const input = mode === 'driving' ? controls.read() : stopping(vehicle);
+    const input = mode === 'driving' ? controls.read(vehicle, dt) : stopping(vehicle);
     braking = input.brake > 0 || input.handbrake > 0;
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);

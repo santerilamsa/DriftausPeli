@@ -10,6 +10,10 @@ const MIRRORS = {
   glass: { facing: 0.2, gloss: 1 },
   tailDark: { facing: 0.08, gloss: 0.8 },
 };
+// Korin kallistus radiaaneina jokaista kiihtyvyyden m/s² kohti
+const PITCH = 0.003;
+const ROLL = 0.0065;
+const MAX_LEAN = 0.055;
 const FRONT = -2.3;
 const ROAD_LEVEL = 0.05;
 const BEAM = 900; // ajovalojen kirkkaus
@@ -245,8 +249,10 @@ export function createCar(renderer, noise, surroundings, prepare) {
     brakeLight += ((braking ? 1 : 0) - brakeLight) * 0.35;
     tail.emissiveIntensity = tailIntensity * (1 + 1.6 * brakeLight);
     tailGlow.set(1 + 0.8 * brakeLight);
-    body.rotation.x = THREE.MathUtils.clamp(vehicle.acceleration * 0.0022, -0.03, 0.03);
-    body.rotation.z = THREE.MathUtils.clamp(-vehicle.lateral * 0.0035, -0.04, 0.04);
+    const { lean } = vehicle.handling;
+    body.rotation.x = THREE.MathUtils.clamp(vehicle.pitch * PITCH * lean, -MAX_LEAN, MAX_LEAN);
+    body.rotation.z = THREE.MathUtils.clamp(-vehicle.roll * ROLL * lean, -MAX_LEAN, MAX_LEAN);
+    tailGlow.object.rotation.copy(body.rotation);
 
     frontSpin.setFromAxisAngle(AXIS_X, vehicle.frontSpin);
     rearSpin.setFromAxisAngle(AXIS_X, vehicle.rearSpin);

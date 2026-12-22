@@ -1,5 +1,5 @@
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
-import { YAW_INERTIA, velocityOf } from './vehicle.js';
+import { velocityOf } from './vehicle.js';
 
 // Auton kulmat keskipisteestä: [eteenpäin, oikealle]
 const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
@@ -76,6 +76,7 @@ export function createBarriers(samples) {
       const sin = Math.sin(car.heading);
       const cos = Math.cos(car.heading);
       const velocity = velocityOf(car);
+      const { yawInertia } = car.handling;
       let touched = false;
 
       for (const [ahead, side] of CORNERS) {
@@ -102,13 +103,13 @@ export function createBarriers(samples) {
         const tz = nx;
         const normalArm = rz * nx - rx * nz;
         const tangentArm = rz * tx - rx * tz;
-        const push = (-(1 + BOUNCE) * closing) / (1 + normalArm ** 2 / YAW_INERTIA);
-        const stop = -(vx * tx + vz * tz) / (1 + tangentArm ** 2 / YAW_INERTIA);
+        const push = (-(1 + BOUNCE) * closing) / (1 + normalArm ** 2 / yawInertia);
+        const stop = -(vx * tx + vz * tz) / (1 + tangentArm ** 2 / yawInertia);
         const drag = Math.min(Math.max(stop, -FRICTION * push), FRICTION * push);
 
         velocity.x += nx * push + tx * drag;
         velocity.z += nz * push + tz * drag;
-        car.yawRate += (normalArm * push + tangentArm * drag) / YAW_INERTIA;
+        car.yawRate += (normalArm * push + tangentArm * drag) / yawInertia;
         car.impact = Math.max(car.impact, -closing);
       }
 

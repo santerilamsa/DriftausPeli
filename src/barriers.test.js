@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { createBarriers } from './barriers.js';
 import { LEVELS } from './levels.js';
 import { EDGE_OFFSET, createTrack } from './road.js';
-import { YAW_INERTIA, createVehicle, updateVehicle } from './vehicle.js';
+import { createVehicle, updateVehicle } from './vehicle.js';
 
 const { samples } = createTrack(LEVELS[0].points);
 const speedOf = (car) => Math.hypot(car.speed, car.sideSpeed);
-const energyOf = (car) => speedOf(car) ** 2 + YAW_INERTIA * car.yawRate ** 2;
+const energyOf = (car) => speedOf(car) ** 2 + car.handling.yawInertia * car.yawRate ** 2;
 
 /** Suora tie -z-suuntaan, reunat x = ±10,4. */
 const straight = Array.from({ length: 1000 }, (_, i) => ({
