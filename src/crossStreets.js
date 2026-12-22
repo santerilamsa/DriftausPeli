@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { onlyNear } from './detail.js';
 import { NEON } from './neon.js';
 import { distanceToRoad } from './proximity.js';
-import { box, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel } from './props.js';
+import { box, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, unlit } from './props.js';
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 
 export const LANE_HALF = 4.5; // poikkikadun ajoradan puolikas
@@ -137,7 +137,7 @@ const BOARD_MODEL = () => [
 ];
 
 /** Katujen pinnat, aidat ja taulut. Palauttaa myös taulujen neonnuolet. */
-export function createCrossStreets(samples, streets, { fences, boards }, surfaces, { asphalt, pavement, wetness }) {
+export function createCrossStreets(samples, streets, { fences, boards }, surfaces, { asphalt, pavement, wetness }, day = false) {
   const object = new THREE.Group();
   const add = (geometries, material) => {
     const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
@@ -154,7 +154,7 @@ export function createCrossStreets(samples, streets, { fences, boards }, surface
   }
   const plain = createPropMaterial();
   for (const [model, places, reach] of [[FENCE_MODEL, fences, 130], [BOARD_MODEL, boards, 170]]) {
-    const geometry = buildModel(model());
+    const geometry = day ? unlit(buildModel(model())) : buildModel(model());
     for (const area of byArea(places)) object.add(onlyNear([repeatModel(geometry, plain, area)], reach));
   }
   const dummy = new THREE.Object3D();

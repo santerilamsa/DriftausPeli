@@ -60,12 +60,38 @@ function createTiles() {
   return material;
 }
 
-/** Tunneli tien osuudella [first, last]. Palauttaa rakenteen ja sen valot neonkyltteinä. */
-export function createTunnel(samples, [first, last]) {
+/**
+ * Päivänvalo ei yllä tunneliin kuin suuaukoista: valo hiipuu pinnassa, jonka uv.x on matka tunnelin alusta. length on
+ * tunnelin pituus samassa mitassa ja unit sen mitan pituus metreinä.
+ */
+export function dimInside(material, length, unit = 1) {
+  const { onBeforeCompile } = material;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    onBeforeCompile.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vInside;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvInside = min(uv.x, ${length.toFixed(1)} - uv.x) * ${unit.toFixed(2)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vInside;')
+      .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
+        irradiance *= 0.05 + 0.75 * exp(-max(vInside, 0.0) * 0.1);
+        reflectedLight.directDiffuse *= 0.35 * exp(-max(vInside, 0.0) * 0.5);
+      `);
+  };
+  material.customProgramCacheKey = () => `${key}-inside-${length.toFixed(1)}`;
+  return material;
+}
+
+/** Tunneli tien osuudella [first, last]. Palauttaa rakenteen, sen sisäpinnan (interior) ja valot neonkyltteinä. */
+export function createTunnel(samples, [first, last], day = false) {
   const part = samples.slice(first, last + 1);
   const object = new THREE.Group();
-  const concrete = new THREE.MeshLambertMaterial({ color: 0x4b4d52, side: THREE.DoubleSide });
-  object.add(sweep(part, INSIDE, createTiles()), sweep(part, OUTSIDE, concrete));
+  const concrete = new THREE.MeshLambertMaterial({ color: day ? 0x85857f : 0x4b4d52, side: THREE.DoubleSide });
+  const spacing = part[0].position.distanceTo(part[1].position);
+  const tiles = createTiles();
+  const interior = sweep(part, INSIDE, day ? dimInside(tiles, part.length - 1, spacing) : tiles);
+  object.add(interior, sweep(part, OUTSIDE, concrete));
 
   // Suuaukkojen otsat
   const shape = new THREE.Shape(OUTSIDE.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -79,7 +105,7 @@ export function createTunnel(samples, [first, last]) {
     dummy.position.y = height;
     dummy.scale.set(width, tall, 1);
     dummy.updateMatrix();
-    signs.push({ matrix: dummy.matrix.clone(), image, color, brightness });
+    signs.push({ matrix: dummy.matrix.clone(), image, color, brightness, indoors: tilt !== 0 });
   };
 
   for (const [sample, out] of [[part[0], -1], [part.at(-1), 1]]) {
@@ -94,5 +120,5 @@ export function createTunnel(samples, [first, last]) {
   for (let i = 3; i < part.length - 2; i += LIGHT_STEP) {
     for (const across of [-4, 4]) add(part[i], Math.PI / 2, [across, CEILING - 0.06, 0], [5, 1.5], NEON.tube, 0xffb45e, 2.2, Math.PI / 2);
   }
-  return { object, signs };
+  return { object, interior, signs };
 }

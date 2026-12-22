@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { onlyNear } from './detail.js';
+import { createBirchCrown, createFoliageMaterial } from './forest.js';
 import { NEON } from './neon.js';
-import { ball, box, buildModel, createPropMaterial, repeatModel, tube } from './props.js';
+import { ball, box, buildModel, createPropMaterial, repeatModel, tube, unlit } from './props.js';
+import { createPlantTextures } from './textures.js';
 
 const WARM = 0xffd9a0;
 const LAMP_RING = 0.5; // osuus aukion säteestä
@@ -27,6 +29,25 @@ export function planSquare(square, random) {
   return { trees, lamps, benches, kiosks, walkers };
 }
 
+const trunkParts = (height) => [
+  tube([0.13, 0.2, height], [0, height / 2, 0], 0x3a2e26, { sides: 7 }), box([1.7, 0.4, 1.7], [0, 0.2, 0], 0x77746d),
+];
+
+/** Päivällä latvojen lehdet erottuvat. */
+function createCrowns(trees, random) {
+  const crowns = new THREE.InstancedMesh(createBirchCrown(random, 64), createFoliageMaterial(createPlantTextures(false).leaves, 1.7), trees.length);
+  const dummy = new THREE.Object3D();
+  trees.forEach(({ x, z, turn, scale }, i) => {
+    dummy.position.set(x, 0, z);
+    dummy.rotation.y = turn;
+    dummy.scale.set(1.15 * scale, 7.6 * scale, 1.15 * scale);
+    dummy.updateMatrix();
+    crowns.setMatrixAt(i, dummy.matrix);
+    crowns.setColorAt(i, new THREE.Color().setHSL(0.28 + random() * 0.05, 0.35, 0.62 + random() * 0.14));
+  });
+  return crowns;
+}
+
 /** Puu, jonka latvassa on valonauhoja. */
 function treeParts(random) {
   // Latva pienistä oksaryppäistä: [x, y, z, säde]
@@ -36,7 +57,7 @@ function treeParts(random) {
     return [Math.sin(turn) * flat, 5.3 + rise * 1.7, Math.cos(turn) * flat, 0.62 + random() * 0.34];
   });
   return [
-    tube([0.13, 0.2, 3.6], [0, 1.8, 0], 0x3a2e26, { sides: 7 }), box([1.7, 0.4, 1.7], [0, 0.2, 0], 0x77746d),
+    ...trunkParts(3.6),
     ball(1.7, [0, 5.3, 0], 0x0b0f09),
     ...crown.map(([x, y, z, size]) => ball(size, [x, y, z], [0x2c3c22, 0x223019, 0x384826][Math.floor(random() * 3)], { glow: 0xffb060, power: 0.012 })),
     ...Array.from({ length: 60 }, () => {
@@ -94,7 +115,7 @@ function monumentParts() {
 }
 
 /** Kivetty aukio kadun kiertäessä sen ympäri. Palauttaa myös kioskien neonkyltit ja lamppujen kajon. */
-export function createSquare(square, plan, surfaces, pavement, random) {
+export function createSquare(square, plan, surfaces, pavement, random, day = false) {
   const object = new THREE.Group();
   const paving = new THREE.CircleGeometry(square.radius, 48).rotateX(-Math.PI / 2);
   const [position, uv] = [paving.getAttribute('position'), paving.getAttribute('uv')];
@@ -108,9 +129,10 @@ export function createSquare(square, plan, surfaces, pavement, random) {
   const plain = createPropMaterial();
   // Kauempaa aukio jää talojen taakse.
   const furniture = [];
-  const add = (parts, places) => furniture.push(repeatModel(buildModel(parts), plain, places));
+  const add = (parts, places) => furniture.push(repeatModel(day ? unlit(buildModel(parts)) : buildModel(parts), plain, places));
   add(monumentParts(), [{ ...square }]);
-  add(treeParts(random), plan.trees);
+  add(day ? trunkParts(5.6) : treeParts(random), plan.trees);
+  if (day) furniture.push(createCrowns(plan.trees, random));
   add(lampParts(), plan.lamps);
   add(benchParts(), plan.benches);
   add(kioskParts(), plan.kiosks);

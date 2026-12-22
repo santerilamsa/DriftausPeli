@@ -7,6 +7,7 @@ const MARGIN = 60; // kartan reuna radan ulkopuolella (m)
 const LONGEST = 62; // pidempi varjo olisi jo hajonnut taivaan valoon (m)
 const STEP = 0.4; // varjo piirretään näin tiheinä pisteinä (m)
 const EDGE = 16; // varjot häivytetään näin leveältä kartan reunassa (m), sillä kartan ulkopuoli toistaa reunaa
+const TOP = 64; // korkein varjo, joka seinille lasketaan (m)
 const INDOORS = 24; // näin syvällä tunnelissa päivänvalo on hiipunut (m)
 
 const smooth = (value, low, high) => {
@@ -26,8 +27,12 @@ const SHAPES = {
  * Suoran auringon varjot ylhäältä katsottuna: R = varjo, G = katon alla. Puun varjo venyy auringosta poispäin ja
  * seuraa maaston muotoa, ja rinteet, seinämät ja talot varjostavat takanaan olevaa maata.
  * casters: [{ x, z, height, width, kind }] (SHAPES). roofed on tunnelin väli näytepisteinä.
+ *
+ * boxes ovat tasaisella maalla seisovia rakenteita: [{ x, z, turn, width, length, height, bottom, thin }], turn kuten
+ * esineillä (props.js). bottom on alareunan korkeus, jos rakenteen ali paistaa. Niistä lasketaan myös tops eli korkeus,
+ * jonka alapuolella ollaan varjossa: sen avulla varjo nousee oikein seinille. thin varjostaa vain maata.
  */
-export function paintSunShade(samples, casters, sun, heightAt, roofed = null) {
+export function paintSunShade(samples, casters, sun, heightAt, roofed = null, boxes = []) {
   const xs = samples.map(({ position }) => position.x);
   const zs = samples.map(({ position }) => position.z);
   const [left, top] = [Math.min(...xs) - MARGIN, Math.min(...zs) - MARGIN];
@@ -99,6 +104,46 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null) {
     }
   }
 
+  const tops = boxes.length ? new Uint8Array(size * size) : null;
+  for (const { x, z, turn = 0, width: wide, length, height, bottom = 0, thin = false } of boxes) {
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    // Suunta aurinkoon ja siihen nähden poikittain rakenteen omissa koordinaateissa
+    const [du, dv] = [ux * cos - uz * sin, ux * sin + uz * cos];
+    const across = (wide * Math.abs(dv) + length * Math.abs(du)) / 2;
+    const deep = (wide * Math.abs(du) + length * Math.abs(dv)) / 2;
+    const far = height / fall;
+    const ends = [deep + 1, -deep - far - 2].flatMap((along) => [-across - 2, across + 2].map((side) => [x + ux * along - uz * side, z + uz * along + ux * side]));
+    const [low, high] = [Math.min, Math.max].map((most) => [0, 1].map((axis) => Math.floor((most(...ends.map((end) => end[axis])) - [left, top][axis]) / TEXEL)));
+    for (let j = Math.max(low[1], 0); j <= Math.min(high[1], filled - 1); j++) {
+      for (let i = Math.max(low[0], 0); i <= Math.min(high[0], size - 1); i++) {
+        const [px, pz] = [left + (i + 0.5) * TEXEL - x, top + (j + 0.5) * TEXEL - z];
+        const side = pz * ux - px * uz;
+        const blur = 0.22 + Math.max(-(px * ux + pz * uz) - deep, 0) * 0.018; // kauempana varjon reuna pehmenee
+        const rim = across - Math.abs(side);
+        if (rim <= -blur) continue;
+        // Säde aurinkoon: matkat, joilla se tulee rakenteen kohdalle ja poistuu siitä. Reunan ohi menevä siirretään reunaan.
+        const shift = side - Math.sign(side) * Math.min(Math.abs(side), Math.max(across - 0.02, 0));
+        const [qx, qz] = [px + uz * shift, pz - ux * shift];
+        const [u, v] = [qx * cos - qz * sin, qx * sin + qz * cos];
+        let [enter, leave] = [-Infinity, Infinity];
+        for (const [at, way, half] of [[u, du, wide / 2], [v, dv, length / 2]]) {
+          if (Math.abs(way) < 1e-6) continue;
+          const [a, b] = [(-half - at) / way, (half - at) / way];
+          enter = Math.max(enter, Math.min(a, b));
+          leave = Math.min(leave, Math.max(a, b));
+        }
+        if (leave <= 0) continue;
+        const at = j * size + i;
+        const blocked = Math.min(leave, far) - Math.max(enter, bottom / fall, 0);
+        const amount = 255 * smooth(blocked, -blur, blur) * smooth(rim, -blur, blur);
+        if (amount > data[at * 2]) data[at * 2] = amount;
+        if (bottom || thin || rim < 0) continue;
+        const reach = (255 * (height - Math.max(enter, 0) * fall)) / TOP;
+        if (reach > tops[at]) tops[at] = Math.min(reach, 255);
+      }
+    }
+  }
+
   const border = EDGE / TEXEL;
   for (let j = 0; j < filled; j++) {
     for (let i = 0; i < size; i++) {
@@ -121,12 +166,18 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null) {
       }
     }
   }
-  return { data, size, area: new THREE.Vector3(left, top, 1 / width) };
+  return { data, tops, size, area: new THREE.Vector3(left, top, 1 / width) };
 }
 
 /** Varjokartta näytönohjaimelle. at kertoo varjon (0…1) ja katon (0…1) auton kohdalla. */
 export function createSunShade(...plan) {
-  const { data, size, area } = paintSunShade(...plan);
+  const { data, tops, size, area } = paintSunShade(...plan);
+  const walls = tops && new THREE.DataTexture(tops, size, size, THREE.RedFormat);
+  if (walls) {
+    walls.magFilter = walls.minFilter = THREE.LinearFilter;
+    walls.unpackAlignment = 1;
+    walls.needsUpdate = true;
+  }
   const map = new THREE.DataTexture(data, size, size, THREE.RGFormat);
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter; // loivassa kulmassa varjot eivät saa väristä
@@ -143,6 +194,35 @@ export function createSunShade(...plan) {
       const at = (j * size + i) * 2;
       return { shade: data[at] / 255, roof: data[at + 1] / 255 };
     },
-    dispose: () => map.dispose(),
+    /** Naapurien varjot kappaleen seinille. Maan pinnat ja lehvästö lukevat varjonsa muualta. */
+    applyTo(object) {
+      const uniforms = { shadeTops: { value: walls }, shadeArea: { value: area } };
+      object.traverse(({ material }) => {
+        if (!material?.isMeshLambertMaterial || material.userData.shaded || material.userData.ground || material.userData.foliage) return;
+        material.userData.shaded = true;
+        const { onBeforeCompile } = material;
+        const key = `${material.customProgramCacheKey()}-shaded`;
+        material.onBeforeCompile = (shader, renderer) => {
+          onBeforeCompile.call(material, shader, renderer);
+          Object.assign(shader.uniforms, uniforms);
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform sampler2D shadeTops;\nuniform vec3 shadeArea;')
+            .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+              {
+                // Varjo luetaan seinän edestä, jottei rakennus varjosta itseään.
+                vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+                vec3 outward = inverseTransformDirection(normal, viewMatrix);
+                float shadow = texture2D(shadeTops, (place.xz + outward.xz * 1.2 - shadeArea.xy) * shadeArea.z).r * ${TOP.toFixed(1)};
+                reflectedLight.directDiffuse *= smoothstep(-0.4, 0.4, place.y + 0.9 * max(outward.y, 0.0) - shadow);
+              }
+            `);
+        };
+        material.customProgramCacheKey = () => key;
+      });
+    },
+    dispose() {
+      map.dispose();
+      walls?.dispose();
+    },
   };
 }

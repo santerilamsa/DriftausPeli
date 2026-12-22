@@ -130,14 +130,14 @@ export const CIRCUIT_MODELS = {
     ]),
   ],
   /** Hehkuva telttakupu, sisällä lyhty. */
-  dome: (glow) => [
-    paint(new THREE.SphereGeometry(1.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.86, 1), 0x2a2622, glow, 0.75),
+  dome: (glow, lit = true) => [
+    paint(new THREE.SphereGeometry(1.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.86, 1), lit ? 0x2a2622 : glow, glow, 0.75),
     box([0.06, 1, 0.9], [1.42, 0.5, 0], 0x1a1410, { rz: 0.35, glow: 0xffdca0, power: 1.1 }),
   ],
   /** Nuotio ja sen ympärillä istujat. */
-  fire: () => [
+  fire: (lit = true) => [
     ...[0, 1, 2].map((n) => box([1, 0.16, 0.16], [0, 0.14, 0], 0x3a2616, { ry: n * 1.05 })),
-    tube([0.02, 0.32, 0.9], [0, 0.6, 0], 0x401000, { sides: 6, glow: 0xff7a1c, power: 4 }), tube([0.02, 0.16, 0.6], [0.05, 0.5, 0.05], 0x402000, { sides: 5, glow: 0xffd060, power: 6 }),
+    ...(lit ? [tube([0.02, 0.32, 0.9], [0, 0.6, 0], 0x401000, { sides: 6, glow: 0xff7a1c, power: 4 }), tube([0.02, 0.16, 0.6], [0.05, 0.5, 0.05], 0x402000, { sides: 5, glow: 0xffd060, power: 6 })] : []),
     ...[0.4, 1.5, 2.7, 4.1, 5.2].flatMap((angle, i) => {
       const [x, z] = [Math.cos(angle) * 1.15, Math.sin(angle) * 1.15];
       return [tube([0.18, 0.28, 0.75], [x, 0.4, z], [0x2d3c55, 0x7d2822, 0x3f5a43, 0x5b6168, 0xb3472a][i], { sides: 7, glow: 0xff7a1c, power: 0.06 }), ball(0.14, [x, 0.92, z], 0xb98768, { glow: 0xff7a1c, power: 0.08 })];

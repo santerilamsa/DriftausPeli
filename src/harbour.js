@@ -4,10 +4,12 @@ import { FOG_AMOUNT } from './atmosphere.js';
 import { onlyNear } from './detail.js';
 import { createContactShadows } from './groundDetails.js';
 import { distanceToRoad } from './proximity.js';
-import { MODELS, assemble, box, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, paint, repeatModel, roadside } from './props.js';
+import { MODELS, assemble, box, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, paint, repeatModel, roadside, unlit } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
+import { createSea } from './sea.js';
+import { createSunShade } from './sunShade.js';
 
 const CONTAINER = [6.06, 2.6, 2.44];
 const CONTAINER_COLORS = [0x7f3a2b, 0x35536f, 0x47624f, 0x9a6d35, 0x84888c, 0x5e3a38, 0x3d6467, 0xa9a599, 0x6d3f2c, 0x2f4258]; // meri-ilman haalistamia
@@ -21,6 +23,7 @@ const CRANES = [-118, -36, 46, 128]; // nosturien paikat laiturilla (z)
 const SHIPS = [{ z: -46, hull: 0x2c4a74 }, { z: 121, hull: 0x23553f }, { x: -196, hull: 0x6a2c26 }];
 const SHED = [15, 35];
 const FLOOD_REACH = 48;
+const DAY_PAINT = 1.75; // konttien maalin kirkkaus päivällä: aaltopellin kuva itse on tumma
 const FACES = 8; // kontin kuvarivit: kuusi kylkeä, ovipääty ja katto
 
 /** Konttien pinnat: kylkiä keksittyjen varustamoiden nimillä, ovipääty ja katto. Väri tulee kontista itsestään. */
@@ -278,7 +281,7 @@ function createFloodlight(masts) {
 }
 
 /** Konttipinot suorina riveinä kaikkialla, missä tie ei kulje. ground on pinojen alimmat kontit. */
-function createContainers(samples, masts, taken, trucks, northEdge, random, noise) {
+function createContainers(samples, masts, taken, trucks, northEdge, random, noise, day) {
   const [length, height, width] = CONTAINER;
   const items = [];
   const isClear = (x, z) => [-1, 0, 1].every((end) => [-1, 1].every((side) =>
@@ -314,11 +317,11 @@ function createContainers(samples, masts, taken, trucks, northEdge, random, nois
     area.forEach(({ x, y, z, turn = 0 }, i) => {
       mesh.setMatrixAt(i, matrix.makeRotationY(turn).setPosition(x, y, z));
       color.setHex(CONTAINER_COLORS[Math.floor(random() * CONTAINER_COLORS.length)]);
-      mesh.setColorAt(i, color.multiplyScalar((0.8 + random() * 0.5) * (2.3 + 2.1 * floodAt(masts, x, z))));
+      mesh.setColorAt(i, color.multiplyScalar((0.8 + random() * 0.5) * (day ? DAY_PAINT : 2.3 + 2.1 * floodAt(masts, x, z))));
     });
     group.add(mesh);
   }
-  return { object: group, ground: items.filter(({ y, turn }) => y < height && turn === undefined) };
+  return { object: group, items, ground: items.filter(({ y, turn }) => y < height && turn === undefined) };
 }
 
 const EDGE_RUN = 26; // samaa reunaestettä peräkkäin (m)
@@ -453,8 +456,57 @@ function quayEdge(quay, northEdge) {
   return parts;
 }
 
-/** Konttisatama: varastot, laituri, nosturit, laivat ja meri. */
-export function createHarbour(track, surfaces, { ground: { eastEdge: quay, northEdge }, hall }) {
+/** Varjon heittävät rakenteet (sunShade.js): kontit, varastot, työkoneet, reunaesteet, mastot, nosturit ja laivat. */
+export function harbourShade({ yard, containers, barriers, masts, ships }) {
+  const [width, height, length] = CONTAINER;
+  const stacks = new Map(); // päällekkäiset kontit ovat yksi varjo
+  const boxes = [];
+  for (const { x, y, z, turn } of containers) {
+    if (turn !== undefined) {
+      boxes.push({ x, z, turn, width, length, height: y + height / 2, bottom: y - height / 2 });
+      continue;
+    }
+    const key = `${Math.round(x)},${Math.round(z * 2)}`;
+    const top = y + height / 2;
+    if (!(stacks.get(key)?.height >= top)) stacks.set(key, { x, z, width, length, height: top });
+  }
+  const solid = ([size, [x, y, z], , tilt = 0]) => {
+    // Vino puomi on varjossa muutama lyhyt pala.
+    const count = Math.abs(tilt) > 0.2 && size[0] > 4 ? 6 : 1;
+    return Array.from({ length: count }, (_, i) => {
+      const along = ((i + 0.5) / count - 0.5) * size[0];
+      const [cx, cy] = [x + along * Math.cos(tilt), y + along * Math.sin(tilt)];
+      return { x: cx, z, width: size[0] / count, length: size[2], height: cy + size[1] / 2, bottom: Math.max(cy - size[1] / 2, 0), thin: true };
+    });
+  };
+  return [
+    ...boxes, ...stacks.values(),
+    ...yard.shed.map(({ scale = 1, ...spot }) => ({ ...spot, width: 14 * scale, length: 34 * scale, height: 8 * scale })),
+    ...yard.truck.flatMap(({ x, z, turn }) => [
+      { x: x + Math.sin(turn) * 5.6, z: z + Math.cos(turn) * 5.6, turn, width: 2.4, length: 2.1, height: 3.4, bottom: 0.5 },
+      { x, z, turn, width: 2.4, length: 13, height: 1.25, bottom: 0.4 },
+    ]),
+    ...yard.stacker.map((spot) => ({ ...spot, width: 2.9, length: 6.6, height: 3.2, bottom: 0.5 })),
+    ...yard.cargo.map((spot) => ({ ...spot, width: 3.6, length: 1.4, height: 0.9, thin: true })),
+    ...barriers.map((spot) => ({ ...spot, width: 0.4, length: BARRIER, height: 0.8, thin: true })),
+    ...masts.map(({ x, z }) => ({ x, z, width: 0.6, length: 0.6, height: 22, thin: true })),
+    ...CRANES.flatMap(craneParts).flatMap(solid),
+    ...ships,
+  ];
+}
+
+/** Laivan runko, kansilasti ja komentosilta varjoina laiturilla. */
+const shipShade = (quay, northEdge) => SHIPS.flatMap(({ x, z = 0 }) => [
+  [26, 150, 0, 8.5], [24, 116, -8, 18], [24, 12, 64, 30],
+].map(([wide, long, along, height]) => (x === undefined
+  ? { x: quay + 17, z: z + along, width: wide, length: long, height, thin: true }
+  : { x: x + along, z: northEdge - 17, width: long, length: wide, height, thin: true })));
+
+/** Konttisatama: varastot, laituri, nosturit, laivat ja meri. Päivällä (sun) valonheittimet ovat sammuksissa ja rakenteilla on varjot. */
+export function createHarbour(track, surfaces, theme) {
+  const { ground: { eastEdge: quay, northEdge }, hall, sun } = theme;
+  const day = Boolean(sun);
+  const ready = (parts) => (day ? unlit(buildModel(parts)) : buildModel(parts));
   const { samples } = track;
   const masts = planMasts(samples, northEdge);
   const random = createRandom(21);
@@ -462,27 +514,26 @@ export function createHarbour(track, surfaces, { ground: { eastEdge: quay, north
   const steel = createSteelMaterial(surfaces.noise);
 
   // Meri jatkuu laiturin itä- ja pohjoispuolella, muttei maan alla.
-  const water = new THREE.Mesh(
-    mergeGeometries([
-      new THREE.PlaneGeometry(600, 1200).rotateX(-Math.PI / 2).translate(quay + 300, 0, -50),
-      new THREE.PlaneGeometry(1000, 490).rotateX(-Math.PI / 2).translate(quay - 500, 0, northEdge - 245),
-    ]),
-    surfaces.apply(new THREE.MeshLambertMaterial({ color: 0x0a0f16 }), { wetness: 1, grain: 0.4 }),
-  );
+  const bay = mergeGeometries([
+    new THREE.PlaneGeometry(600, 1200).rotateX(-Math.PI / 2).translate(quay + 300, 0, -50),
+    new THREE.PlaneGeometry(1000, 490).rotateX(-Math.PI / 2).translate(quay - 500, 0, northEdge - 245),
+  ]);
+  const sea = day ? createSea(bay, theme, surfaces.noise) : null;
+  const water = sea?.object ?? new THREE.Mesh(bay, surfaces.apply(new THREE.MeshLambertMaterial({ color: 0x0a0f16 }), { wetness: 1, grain: 0.4 }));
   water.position.y = WATER_LEVEL;
 
   const { yard, taken } = planYard(samples, masts, random, { hall, northEdge });
   const plain = createPropMaterial();
   const machines = { shed: () => 0xffffff, truck: (i) => [0x8a3a2c, 0x35536f, 0xb9b7af, 0x47624f][i % 4], stacker: () => 0xe0a020, cargo: () => 0xffffff };
   for (const [model, places] of Object.entries(yard)) {
-    const geometry = buildModel(MODELS[model]());
-    const lit = places.map((place, i) => ({ ...place, color: new THREE.Color(machines[model](i)).multiplyScalar(1.1 + 1.6 * floodAt(masts, place.x, place.z)) }));
+    const geometry = ready(MODELS[model]());
+    const lit = places.map((place, i) => ({ ...place, color: new THREE.Color(machines[model](i)).multiplyScalar(day ? 1 : 1.1 + 1.6 * floodAt(masts, place.x, place.z)) }));
     for (const area of byArea(lit, 140)) {
       const mesh = repeatModel(geometry, plain, area);
       group.add(model === 'cargo' ? onlyNear([mesh], 130) : mesh);
     }
   }
-  const containers = createContainers(samples, masts, taken, yard.truck, northEdge, random, surfaces.noise);
+  const containers = createContainers(samples, masts, taken, yard.truck, northEdge, random, surfaces.noise, day);
   const edges = placeEdges(track, random);
   const barrier = buildModel(barrierParts());
   const concrete = createPropMaterial();
@@ -496,10 +547,10 @@ export function createHarbour(track, surfaces, { ground: { eastEdge: quay, north
     ...Object.entries(footprint).flatMap(([model, [width, long]]) => yard[model].map((spot) => ({ ...spot, width, length: long }))),
     ...yard.shed.map(({ scale = 1, ...spot }) => ({ ...spot, width: 14 * scale, length: 34 * scale })),
   ];
-  if (hall) group.add(repeatModel(buildModel(hallEnds()), plain, planHall(hall)));
+  if (hall) group.add(repeatModel(ready(hallEnds()), plain, planHall(hall)));
   group.add(
-    repeatModel(buildModel(MODELS.mast()), plain, masts),
-    createFloodlight(masts), createRoadsigns({ samples }, { posts: false }),
+    repeatModel(ready(MODELS.mast()), plain, masts),
+    ...(day ? [] : [createFloodlight(masts)]), createRoadsigns({ samples }, { posts: false }),
     water,
     containers.object,
     createTyreStacks(edges.tyres), createContactShadows(shaded),
@@ -509,17 +560,26 @@ export function createHarbour(track, surfaces, { ground: { eastEdge: quay, north
       ...quayEdge(quay, northEdge), ...beaconParts(quay - 6, northEdge + 6), ...CRANES.flatMap(craneParts),
     ], steel),
   );
-  const glow = new THREE.MeshBasicMaterial({ fog: false });
-  group.add(assemble([...craneLights(), [[0.8, 0.8, 0.8], [quay - 6, 9.95, northEdge + 6], 0x30ff90]], glow));
+  const glow = day ? new THREE.MeshLambertMaterial() : new THREE.MeshBasicMaterial({ fog: false });
+  /** Päivällä lamput ovat harmaita lasikupuja ja laivan ikkunat tummia. */
+  const lights = (parts, off) => (day ? parts.map(([size, place]) => [size, place, off]) : parts);
+  group.add(assemble(lights([...craneLights(), [[0.8, 0.8, 0.8], [quay - 6, 9.95, northEdge + 6], 0x30ff90]], 0x8f9496), glow));
   for (const ship of SHIPS) {
     const berth = new THREE.Group();
-    berth.add(assemble(shipParts(random, quay, ship), steel), assemble(shipLights(quay, ship), glow));
+    berth.add(assemble(shipParts(random, quay, ship), steel), assemble(lights(shipLights(quay, ship), 0x1c262e), glow));
     if (ship.x !== undefined) {
       // Itälaiturin laiva käännettynä pohjoislaituriin
       berth.rotation.y = Math.PI / 2;
       berth.position.set(ship.x, 0, northEdge + quay);
     }
     group.add(berth);
+  }
+  if (day) {
+    const boxes = harbourShade({ yard, containers: containers.items, barriers: edges.barriers, masts, ships: shipShade(quay, northEdge) });
+    const sunShade = createSunShade(samples, [], sun.from, () => 0, null, boxes);
+    surfaces.setCanopy(sunShade);
+    sunShade.applyTo(group);
+    Object.assign(group.userData, { sunShade, update: sea.update });
   }
   return group;
 }

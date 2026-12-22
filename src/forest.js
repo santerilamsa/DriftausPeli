@@ -171,13 +171,13 @@ function createPineTrunk() {
 }
 
 /** Koivu: riippuvat lehvät rungon yläosan ympärillä. Korkeus on 1. */
-function createBirchCrown(random) {
+export function createBirchCrown(random, clumps = 24) {
   const quads = new QuadBuilder();
   // Latvus koostuu muutamasta erillisestä haarasta, joiden väleistä näkyy taivas.
   const limbs = Array.from({ length: 6 }, (_, i) => ({
     angle: i * 2.4 + random() * 0.9, y: 0.4 + 0.1 * i + (random() - 0.5) * 0.05, reach: (1.9 - 0.27 * i) * (0.75 + random() * 0.45),
   }));
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < clumps; i++) {
     const limb = limbs[i % limbs.length];
     const out = 0.35 + 0.65 * random();
     const angle = limb.angle + (random() - 0.5) * 0.9;

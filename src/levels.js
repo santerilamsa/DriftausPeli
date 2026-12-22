@@ -1,12 +1,15 @@
 import { roundCorners } from './corners.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 
+const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985]; // suojatiet osuutena kierroksesta
+
 /**
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
  * ja theme määrää yön värit, valon ja maiseman. Jos kentällä on myös päivä, day kertoo, mikä siinä
  * on toisin: haze on sumun määrä yöhön verrattuna, sun auringon suunta, valo ja näkyvyys taivaalla
- * ja cover pilvien määrä 0…1. Kun aurinko paistaa suoraan (clear), puut ja rinteet heittävät varjon. Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan
- * kulmina [x, z, säde], jotka roundCorners pyöristää.
+ * ja cover pilvien määrä 0…1. Kun aurinko paistaa suoraan (clear), puut, talot ja rinteet heittävät varjon.
+ * Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan kulmina [x, z, säde], jotka
+ * roundCorners pyöristää.
  */
 export const LEVELS = [
   {
@@ -105,6 +108,17 @@ export const LEVELS = [
       ground: { color: 0x48474a, look: 'concrete', eastEdge: 36, northEdge: -161 },
       hall: { x: -462, z: 55, scale: 1.25 }, // halli, jonka rata kiertää
     },
+    /** Tyyni aamu: matala aurinko nousee usvaisen meren takaa, ja konttirivit heittävät pitkät varjot. */
+    day: {
+      fog: 0xe2d5c4,
+      haze: 0.5,
+      sky: { zenith: 0x4a86c2, cloud: 0xfff0dc, shade: 0xa9aebb, cover: 0.52, hills: 0x4d5a64, seaward: [0.707, -0.707], grain: [0.6, 1.5] },
+      sun: { from: [7.5, 7.2, -19.5], color: 0xffd6a4, light: 6.2, glow: 0.75, softness: 2.5, clear: true },
+      ambient: { sky: 0xb9cbe0, ground: 0x7d7468, intensity: 1.6 },
+      smokeShade: 0.7,
+      road: { asphalt: 0x58585a, verge: 0x6a6965, wetness: 0.7, snow: 0 },
+      ground: { color: 0x77756f, look: 'concrete', eastEdge: 36, northEdge: -161 },
+    },
   },
   {
     id: 'kaupunki',
@@ -131,9 +145,21 @@ export const LEVELS = [
       rain: 0.8,
       road: {
         asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0, pavement: 0x46464c,
-        crossings: [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985],
+        crossings: CITY_CROSSINGS,
       },
       ground: { color: 0x2c2c32 },
+    },
+    /** Iltapäivä heti sateen jälkeen: aurinko paistaa pilvien raosta, ja kadut ovat vielä märkiä. */
+    day: {
+      fog: 0xc3cdd6,
+      haze: 0.42,
+      sky: { zenith: 0x3f7ab4, cloud: 0xf6f4ef, shade: 0x7f8a98, cover: 0.62, hills: 0x4a535e, seaward: [0, 0] },
+      sun: { from: [13, 18, 9], color: 0xffeacb, light: 6.2, glow: 0.65, softness: 1.5, clear: true },
+      ambient: { sky: 0xb8c8da, ground: 0x77716a, intensity: 2.15 },
+      smokeShade: 0.75,
+      rain: 0,
+      road: { asphalt: 0x545558, verge: 0x7a7a78, wetness: 1, snow: 0, pavement: 0x7c7a76, crossings: CITY_CROSSINGS },
+      ground: { color: 0x5c5b58 },
     },
   },
   {
@@ -174,6 +200,16 @@ export const LEVELS = [
       lampPower: 6, // mastot ovat korkealla ja kaukana ajoradasta
       road: { asphalt: 0x3f4043, verge: 0x3f4043, wetness: 0, snow: 0 },
       ground: { color: 0x3f4729, look: 'grass' },
+    },
+    /** Aurinkoinen kisapäivä: sininen taivas, kumpupilviä ja terävät varjot. */
+    day: {
+      fog: 0xb0cde6,
+      haze: 0.17,
+      sky: { zenith: 0x1c62bc, cloud: 0xffffff, shade: 0x9fb0c4, cover: 0.47, grain: [1.9, 1.9], hills: 0x3a5628, patch: [0.045, 0.06, 0.005] },
+      sun: { from: [-15, 17.5, 9], color: 0xfff0d6, light: 4.8, glow: 0.8, softness: 1.2, clear: true },
+      ambient: { sky: 0xb0ccf0, ground: 0x6a6e4c, intensity: 1.5 },
+      road: { asphalt: 0x5b5c5f, verge: 0x5b5c5f, wetness: 0, snow: 0 },
+      ground: { color: 0x5c7a33, look: 'grass' },
     },
   },
   {
