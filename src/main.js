@@ -169,9 +169,16 @@ const controls = createControls({
   },
 });
 const progress = createProgress();
-const account = createAccount({
-  progress, config: readCloudConfig(import.meta.env), onChange: (state) => menu.setAccount(state),
+// Muuttujat luetellaan yksitellen: koko import.meta.env veisi pelin koodiin myös Vercelin omat julkaisutiedot.
+const config = readCloudConfig({
+  VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
+  VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID,
+  VITE_FIREBASE_EMULATOR: import.meta.env.VITE_FIREBASE_EMULATOR,
+  DEV: import.meta.env.DEV,
 });
+const account = createAccount({ progress, config, onChange: (state) => menu.setAccount(state) });
 const menu = createMenu({
   levels: LEVELS,
   cars: CARS,
