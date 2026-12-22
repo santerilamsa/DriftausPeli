@@ -26,17 +26,17 @@ BOTTOM = 0.2
 STYLES = {
     # Nykyaikaisempi japanilaistyylinen coupé
     'viima': dict(
-        top=[(2.30, 0.61), (2.275, 0.655), (2.2, 0.70), (2.05, 0.735), (1.35, 0.82), (0.8, 0.875), (0, 0.895),
+        top=[(2.30, 0.64), (2.28, 0.685), (2.2, 0.73), (2.05, 0.76), (1.35, 0.835), (0.8, 0.88), (0, 0.90),
              (-1.35, 0.925), (-1.65, 0.94), (-2.1, 0.95), (-2.25, 0.94), (-2.29, 0.91)],
-        width=[(2.30, 0.60), (2.275, 0.70), (2.2, 0.785), (2.05, 0.84), (1.7, 0.868), (1.35, 0.878), (0.8, 0.86),
-               (0, 0.852), (-0.8, 0.865), (-1.35, 0.885), (-1.9, 0.872), (-2.15, 0.845), (-2.25, 0.80), (-2.29, 0.73)],
+        width=[(2.30, 0.66), (2.275, 0.745), (2.2, 0.80), (2.05, 0.84), (1.7, 0.868), (1.35, 0.878), (0.8, 0.86),
+               (0, 0.852), (-0.8, 0.865), (-1.35, 0.892), (-1.9, 0.880), (-2.15, 0.855), (-2.25, 0.82), (-2.29, 0.765)],
         profile=[(0, 0.935), (0.2, 0.968), (0.5, 0.996), (0.68, 1.0), (1, 0.968)],
-        corner=0.07, bulge=(0.014, 0.4),
-        cabin=dict(top=1.295, width=0.775, taper=0.165, front=0.95, front_rake=0.80, rear=-1.66, rear_rake=0.70),
-        belt=0.935, rear_glass=0.955, pillar=-0.455, quarter=(0.26, 0.36), door_shift=0.0,
+        corner=0.055, bulge=(0.018, 0.42),
+        cabin=dict(top=1.325, width=0.775, taper=0.145, front=0.92, front_rake=0.70, rear=-1.60, rear_rake=0.56),
+        belt=0.935, rear_glass=0.955, pillar=-0.455, quarter=(0.27, 0.40), door_shift=0.0,
         paint=(0.30, 0.33, 0.38), metal=0.6, accent=(0.008, 0.075, 0.55), rim=(0.62, 0.36, 0.055),
         spokes=(6, 0.027), lights='round', tail='round', spoiler='wing', livery='slashes', exhausts=(0.40,),
-        plate='DRIFT-1', flare=0.045, crease=0.013, number='27', tyre='KUURA', badge='VIIMA',
+        plate='DRIFT-1', flare=0.05, crease=0.015, stickers=False,
     ),
     # Kulmikas 80-luvun viistoperä
     'kulma': dict(
@@ -549,32 +549,32 @@ def round_front(body, solid, m):
     extras = []
     # Ajovalot: syvennys koriin ja kirkas kupu samasta pinnasta
     for side in (-1, 1):
-        shape = round_poly([(side * x, z) for x, z in ((0.40, 0.545), (0.87, 0.575), (0.87, 0.70), (0.42, 0.67))], 0.025)
+        shape = round_poly([(side * x, z) for x, z in ((0.42, 0.575), (0.87, 0.590), (0.87, 0.715), (0.45, 0.675))], 0.025)
         boolean(body, prism('light', shape, 'y', 2.03, 2.5, m['trim']))
         lens = duplicate(solid, 'lens')
         lens.data.materials.clear()
         lens.data.materials.append(m['lens'])
         extras.append(boolean(lens, prism('light', shape, 'y', 2.10, 2.5, m['lens']), 'INTERSECT'))
-        extras.append(box('housing', (side * 0.60, 2.04, 0.622), (0.44, 0.02, 0.12), m['steel']))
-        for x, y in ((0.50, 2.16), (0.665, 2.13)):
-            extras.append(prism('ring', circle(side * x, 0.615, 0.049, 32), 'y', 2.03, y, m['steel']))
-            extras.append(prism('bulb', circle(side * x, 0.615, 0.039, 32), 'y', 2.03, y + 0.006, m['head']))
-        extras.append(box('indicator', (side * 0.775, 2.07, 0.625), (0.05, 0.05, 0.05), m['amber'], 0.008))
+        extras.append(box('housing', (side * 0.62, 2.04, 0.640), (0.40, 0.02, 0.12), m['steel']))
+        for x, y in ((0.52, 2.17), (0.665, 2.14)):
+            extras.append(prism('ring', circle(side * x, 0.633, 0.045, 32), 'y', 2.03, y, m['steel']))
+            extras.append(prism('bulb', circle(side * x, 0.633, 0.035, 32), 'y', 2.03, y + 0.006, m['head']))
+        extras.append(box('indicator', (side * 0.775, 2.07, 0.645), (0.05, 0.05, 0.05), m['amber'], 0.008))
 
     # Maski, alailma-aukko ja sivukanavat
     front_openings = [
-        ([(-0.34, 0.565), (0.34, 0.565), (0.35, 0.625), (-0.35, 0.625)], 0.015),
-        ([(-0.47, 0.285), (0.47, 0.285), (0.52, 0.465), (-0.52, 0.465)], 0.03),
-        ([(0.60, 0.30), (0.75, 0.31), (0.75, 0.42), (0.60, 0.44)], 0.02),
-        ([(-0.60, 0.30), (-0.75, 0.31), (-0.75, 0.42), (-0.60, 0.44)], 0.02),
+        ([(-0.36, 0.590), (0.36, 0.590), (0.38, 0.655), (-0.38, 0.655)], 0.012),
+        ([(-0.50, 0.265), (0.50, 0.265), (0.56, 0.50), (-0.56, 0.50)], 0.03),
+        ([(0.63, 0.31), (0.76, 0.32), (0.76, 0.40), (0.64, 0.42)], 0.02),
+        ([(-0.63, 0.31), (-0.76, 0.32), (-0.76, 0.40), (-0.64, 0.42)], 0.02),
     ]
     for shape, radius in front_openings:
         boolean(body, prism('open', round_poly(shape, radius), 'y', 2.12, 2.5, m['gap']))
-    for z in (0.58, 0.595, 0.61):
+    for z in (0.606, 0.622, 0.638):
         extras.append(box('slat', (0, 2.27, z), (0.70, 0.012, 0.005), m['trim']))
-    extras.append(box('cooler', (0, 2.15, 0.375), (0.86, 0.04, 0.17), m['steel']))
-    for i in range(7):
-        extras.append(box('fin', (0, 2.175, 0.30 + i * 0.025), (0.88, 0.012, 0.006), m['gap']))
+    extras.append(box('cooler', (0, 2.15, 0.385), (0.96, 0.04, 0.22), m['steel']))
+    for i in range(9):
+        extras.append(box('fin', (0, 2.175, 0.285 + i * 0.025), (0.98, 0.012, 0.006), m['gap']))
     return extras
 
 
@@ -760,7 +760,7 @@ def build_wing(m):
     for side in (-1, 1):
         foot = [(-1.90, 0.93), (-2.10, 0.93), (-2.17, 1.12), (-2.03, 1.12)]
         parts.append(add_bevel(prism('foot', foot, 'x', side * 0.55, side * 0.585, m['paint']), 0.006))
-        plate = round_poly([(-1.93, 1.085), (-2.26, 1.10), (-2.27, 1.20), (-1.98, 1.155)], 0.02)
+        plate = round_poly([(-1.93, 1.075), (-2.29, 1.085), (-2.32, 1.245), (-2.16, 1.215), (-1.97, 1.155)], 0.02)
         parts.append(add_bevel(prism('endplate', plate, 'x', side * 0.765, side * 0.783, m['paint']), 0.004))
 
     blade = []
@@ -771,6 +771,9 @@ def build_wing(m):
         t = i / 12
         blade.append((-1.96 - 0.27 * t, 1.112 + 0.035 * t))
     parts.append(prism('blade', blade, 'x', -0.768, 0.768, m['paint']))
+    # Säädettävä yläsiiveke, jonka takareuna nousee
+    flap = [(-2.17, 1.185), (-2.30, 1.232), (-2.305, 1.226), (-2.175, 1.176)]
+    parts.append(prism('flapBlade', flap, 'x', -0.768, 0.768, m['trim']))
     return parts
 
 
@@ -949,36 +952,17 @@ def build_details(m):
     return [smooth(p) for p in parts]
 
 
-def build_livery(m):
-    lift = 0.003
+def build_stickers(m, look):
+    """Kilpailunumerot, tukijat ja teipit."""
     parts = []
-
-    def slash(side, y, length, z, height, slant):
-        """Vino raita, joka kallistuu ylhäältä perää kohti."""
-        def point(u, v):
-            py = y - u * length - v * slant
-            pz = z + v * height
-            return (side * (side_x(py, pz) + lift), py, pz)
-        obj = patch('slash', 4, 5, point, m['stripe'])
-        if obj.data.polygons[0].normal.x * side < 0:
-            obj.data.flip_normals()
-        parts.append(obj)
-
     white, dark = m['decal'], m['gap']
-    look = STYLE['livery']
 
     def side_text(body, size, y, z, mat, slant=0.0, spacing=1.0):
         for side in (-1, 1):
             parts.append(lettering(body, size, on_side(side, y, z, 0.006, slant), (side, 0, 0), mat, spacing))
 
     # Keksityt tukijat: oikeiden merkkien nimiä ei käytetä
-    if look == 'slashes':
-        side_text('VIIMA', 0.105, 0.25, 0.80, m['stripe'], 0.25, 1.1)
-        side_text('KUURA', 0.062, 1.35, 0.735, dark)
-        for i, name in enumerate(('SAVU OIL', 'NOKI TURBO', 'ROUTA')):
-            side_text(name, 0.029, 0.83, 0.605 - i * 0.043, dark)
-        side_text('LUISU GARAGE', 0.042, -1.86, 0.672, dark)
-    elif look == 'two-tone':
+    if look == 'two-tone':
         for side in (-1, 1):
             parts.append(roundel(side, 0.10, 0.655, 0.165, white, 0.0035))
         side_text(STYLE['number'], 0.235, 0.10, 0.655, dark)
@@ -1010,13 +994,33 @@ def build_livery(m):
     for name, size, x, z in (('KUURA', 0.055, -0.33, 0.13), ('NOKI TURBO', 0.040, -0.33, 0.085), (STYLE['number'], 0.13, 0.38, 0.12)):
         place = on_screen(False, glass + z)
         parts.append(lettering(name, size, lambda u, v: place(x + u, v), (0, -1, 0), white))
-    if look == 'slashes':
-        parts.append(lettering(STYLE['badge'], 0.06, on_back(0, 0.735), (0, -1, 0), dark, 1.35))
-    elif look == 'stripes':
+    if look == 'stripes':
         parts.append(lettering(STYLE['badge'], 0.085, on_back(0, 0.75, -2.253), (0, -1, 0), m['steel'], 1.5))
     else:
         parts.append(lettering(STYLE['badge'], 0.042, on_back(-0.52, 0.845), (0, -1, 0), m['steel'], 1.2))
         parts.append(lettering('2.0 GT', 0.042, on_back(0.52, 0.845), (0, -1, 0), m['steel'], 1.1))
+    return parts
+
+
+def build_livery(m):
+    lift = 0.003
+    parts = []
+
+    def slash(side, y, length, z, height, slant):
+        """Vino raita, joka kallistuu ylhäältä perää kohti."""
+        def point(u, v):
+            py = y - u * length - v * slant
+            pz = z + v * height
+            return (side * (side_x(py, pz) + lift), py, pz)
+        obj = patch('slash', 4, 5, point, m['stripe'])
+        if obj.data.polygons[0].normal.x * side < 0:
+            obj.data.flip_normals()
+        parts.append(obj)
+
+    look = STYLE['livery']
+
+    if STYLE.get('stickers', True):
+        parts += build_stickers(m, look)
     if look == 'two-tone':
         return [smooth(p) for p in parts]
     for side in (-1, 1):
@@ -1073,7 +1077,7 @@ def build_wheel(m):
         a = 2 * math.pi * i / 20
         radius = 0.118 + 0.018 * (i % 2) * 2
         parts.append(prism('hole', circle(radius * math.cos(a), radius * math.sin(a), 0.0055, 8), 'x', 0.0, 0.0135, m['gap']))
-    for turn in (0, math.pi):
+    for turn in (0, math.pi) if 'tyre' in STYLE else ():
         def around(u, v, turn=turn):
             a = turn + u / 0.265
             return (0.1285, (0.265 + v) * math.sin(a), (0.265 + v) * math.cos(a))

@@ -58,3 +58,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 17. Aidompi kuva: katuvalot, karkea asfaltti, rinteet ja valojen hehku
 - [x] 18. Tarkemmat autot: levikkeet, yksityiskohdat, tarrat ja lika
 - [x] 19. Paksu rengassavu ja ajonäkymä ilman tekstejä
+- [x] 20. Viiman muoto uusiksi ja tarrat pois
