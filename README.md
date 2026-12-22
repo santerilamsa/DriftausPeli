@@ -25,6 +25,9 @@ npm run dev
 Drifti: ota vauhtia ja pidä kaasu ja ohjaus pohjassa mutkaan. Käsijarru irrottaa takapään nopeammin.
 Oikaise auto nostamalla kaasu.
 
+Pisteitä kertyy driftatusta matkasta: jyrkempi luisukulma antaa enemmän. Törmäys vie käynnissä olevan driftin pisteet.
+Kierros päättyy maaliviivalle.
+
 ## Auton malli
 
 Auto mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
@@ -47,3 +50,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 10. Aidompi maisema: kuuset, märkä tie, sumu ja yötaivas
 - [x] 11. Drifti lähtee myös kaasulla ilman käsijarrua
 - [x] 12. Pelivalikko: kentän valinta ja tauko
+- [x] 13. Pisteet ja maali

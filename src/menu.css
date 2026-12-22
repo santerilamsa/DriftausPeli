@@ -139,3 +139,15 @@
 .keys dd {
   margin: 0;
 }
+.result-score,
+.result-details {
+  margin: 0;
+}
+.result-score {
+  color: var(--line);
+  font-size: 2rem;
+  font-weight: 700;
+}
+.result-details {
+  margin-bottom: 0.75rem;
+}

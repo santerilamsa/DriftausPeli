@@ -4,8 +4,11 @@ import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
+import { createHud } from './hud.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
+import { createRace } from './race.js';
+import { saveRecord } from './records.js';
 import { createResolutionControl } from './resolution.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -31,6 +34,7 @@ const surfaces = createWetSurfaces(createNoiseTexture(), FOG_COLOR);
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
+let race = createRace(world.track);
 scene.add(world.object);
 const car = await createCar(renderer);
 scene.add(car.object);
@@ -55,11 +59,12 @@ const { camera } = chase;
 const sound = createSound();
 let engine = createDrivetrain();
 
-/** Tila on 'menu', 'driving' tai 'paused'. */
+/** Tila on 'menu', 'driving', 'paused' tai 'finished'. */
 let mode;
 
 function restart() {
   vehicle = createVehicle(world.start);
+  race = createRace(world.track);
   engine = createDrivetrain();
   world.barriers.reset();
   skidMarks.clear();
@@ -67,11 +72,16 @@ function restart() {
   chase.snap(vehicle);
 }
 
+const hud = createHud();
+// Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
+const isMoving = () => mode === 'driving' || mode === 'finished';
+
 function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
-  sound.setPlaying(mode === 'driving');
-  menu.show({ menu: 'main', paused: 'pause', driving: null }[mode], level.id);
+  hud.setVisible(mode === 'driving');
+  sound.setPlaying(isMoving());
+  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], level.id);
 }
 
 function selectLevel(id) {
@@ -82,6 +92,11 @@ function selectLevel(id) {
   world = createWorld(level, surfaces);
   scene.add(world.object);
   restart();
+}
+
+function finish() {
+  menu.setResult(race, saveRecord(level.id, race.score));
+  setMode('finished');
 }
 
 function play() {
@@ -124,19 +139,24 @@ function resize() {
 new ResizeObserver(resize).observe(document.documentElement);
 resize();
 
+const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
+
 let previous = performance.now();
 renderer.setAnimationLoop((now) => {
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
   const elapsed = Math.max(now - previous, 0) / 1000;
-  const dt = mode === 'driving' ? Math.min(elapsed, 0.1) : 0;
+  const dt = isMoving() ? Math.min(elapsed, 0.1) : 0;
   previous = now;
   adjustResolution(elapsed);
 
   if (dt > 0) {
-    const input = controls.read();
+    const input = mode === 'driving' ? controls.read() : stopping(vehicle);
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);
     sound.update(vehicle, engine, dt);
+    race.update(vehicle, dt);
+    hud.update(race);
+    if (race.finished && mode === 'driving') finish();
   }
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
@@ -146,6 +166,6 @@ renderer.setAnimationLoop((now) => {
   skidMarks.update(vehicle);
   smoke.update(vehicle, dt);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
-  else if (mode === 'driving') chase.update(vehicle, dt);
+  else if (dt > 0) chase.update(vehicle, dt);
   renderer.render(scene, camera);
 });
