@@ -60,6 +60,8 @@ export const SKY_COLOR = /* glsl */ `
   uniform float hills;
   uniform float aurora;
   uniform float city;
+  uniform float stars;
+  uniform float overcast;
   uniform sampler2D clouds;
   ${MOON}
   float hash(vec3 p) {
@@ -71,26 +73,39 @@ export const SKY_COLOR = /* glsl */ `
     float up = max(d.y, 0.0);
     vec3 color = mix(horizon * 1.25, zenith, 1.0 - exp(-up * 5.0));
 
-    float glow = max(dot(d, MOON), 0.0);
-    color += vec3(0.20, 0.27, 0.40) * (0.22 * pow(glow, 40.0) + 0.05 * pow(glow, 6.0));
-    float disc = smoothstep(0.99955, 0.9997, glow);
-    color += vec3(1.1, 1.15, 1.2) * disc * (0.72 + 0.5 * texture2D(clouds, d.xy * 3.0).g);
+    float gaps = 1.0; // revontulet näkyvät pilvien raoista
+    if (stars > 0.0) {
+      float glow = max(dot(d, MOON), 0.0);
+      color += vec3(0.20, 0.27, 0.40) * (0.22 * pow(glow, 40.0) + 0.05 * pow(glow, 6.0));
+      float disc = smoothstep(0.99955, 0.9997, glow);
+      color += vec3(1.1, 1.15, 1.2) * disc * (0.72 + 0.5 * texture2D(clouds, d.xy * 3.0).g);
 
-    // Linnunrata: himmeä vyö taivaan poikki
-    float belt = dot(d, normalize(vec3(0.62, 0.45, 0.64)));
-    float dust = texture2D(clouds, d.xz * 0.9 + d.y).g;
-    color += (1.0 - city) * vec3(0.045, 0.055, 0.085) * exp(-belt * belt * 34.0) * smoothstep(0.35, 0.7, dust) * smoothstep(0.1, 0.5, up);
+      // Linnunrata: himmeä vyö taivaan poikki
+      float belt = dot(d, normalize(vec3(0.62, 0.45, 0.64)));
+      float dust = texture2D(clouds, d.xz * 0.9 + d.y).g;
+      color += (1.0 - city) * vec3(0.045, 0.055, 0.085) * exp(-belt * belt * 34.0) * smoothstep(0.35, 0.7, dust) * smoothstep(0.1, 0.5, up);
 
-    // Ohut pilviverho, jonka kuu tai kaupungin kajo valaisee
-    vec2 veil = d.xz / (up + 0.16);
-    float cloud = smoothstep(0.46, 0.78, 0.65 * texture2D(clouds, veil * 0.055).g + 0.35 * texture2D(clouds, veil * 0.17 + 0.3).g + 0.04);
-    cloud *= smoothstep(0.015, 0.16, up);
-    vec3 lit = horizon * 1.1 + vec3(0.16, 0.21, 0.30) * (0.10 + 0.9 * pow(glow, 5.0)) + city * vec3(0.075, 0.045, 0.035) * exp(-up * 2.2);
-    color = mix(color, lit, cloud * (0.62 - 0.35 * aurora) * (1.0 - 0.6 * disc));
+      // Ohut pilviverho, jonka kuu tai kaupungin kajo valaisee
+      vec2 veil = d.xz / (up + 0.16);
+      float cloud = smoothstep(0.46, 0.78, 0.65 * texture2D(clouds, veil * 0.055).g + 0.35 * texture2D(clouds, veil * 0.17 + 0.3).g + 0.04);
+      cloud *= smoothstep(0.015, 0.16, up);
+      vec3 lit = horizon * 1.1 + vec3(0.16, 0.21, 0.30) * (0.10 + 0.9 * pow(glow, 5.0)) + city * vec3(0.075, 0.045, 0.035) * exp(-up * 2.2);
+      color = mix(color, lit, cloud * (0.62 - 0.35 * aurora) * (1.0 - 0.6 * disc));
 
-    vec3 cell = floor(d * 330.0);
-    float star = step(0.9955, hash(cell)) * smoothstep(0.5, 0.05, length(fract(d * 330.0) - 0.5));
-    color += (1.0 - 0.8 * city) * vec3(0.55, 0.62, 0.75) * star * smoothstep(0.12, 0.4, up) * (0.3 + 0.7 * hash(cell + 7.0));
+      vec3 cell = floor(d * 330.0);
+      float star = step(0.9955, hash(cell)) * smoothstep(0.5, 0.05, length(fract(d * 330.0) - 0.5));
+      color += (1.0 - 0.8 * city) * vec3(0.55, 0.62, 0.75) * star * smoothstep(0.12, 0.4, up) * (0.3 + 0.7 * hash(cell + 7.0));
+    } else {
+      // Matala sadepilvi peittää tähdet ja kuun. Vajaa peite rakoilee.
+      vec2 deck = d.xz / (up + 0.22);
+      float lumps = 0.62 * texture2D(clouds, deck * 0.06).g + 0.38 * texture2D(clouds, deck * 0.19 + 0.3).g;
+      float cover = clamp((lumps - 0.5) * 5.0 + overcast * 5.0 - 2.5, 0.0, 1.0);
+      float pale = smoothstep(0.3, 0.7, lumps); // ohuet kohdat ovat vaaleampia, joten puut piirtyvät pilveä vasten
+      vec3 under = horizon * mix(1.5, 3.5, pale) * (1.0 - 0.3 * city) * mix(0.72, 1.0, exp(-up * 2.5));
+      under += city * vec3(0.05, 0.032, 0.03) * lumps * exp(-up * 1.6);
+      color = mix(color, under, cover);
+      gaps = 1.0 - 0.8 * cover;
+    }
 
     float a = atan(d.x, d.z);
     if (aurora > 0.0) {
@@ -107,7 +122,7 @@ export const SKY_COLOR = /* glsl */ `
         float curtain = smoothstep(-0.02, 0.035, h) * exp(-max(h, 0.0) * tall);
         float rays = (0.35 + 1.1 * smoothstep(0.25, 0.75, thin)) * smoothstep(-0.26, 0.14, fold);
         float sweep = 0.5 + 0.5 * sin(a * 1.0 + 2.6 + n * 1.3);
-        color += aurora * curtain * rays * sweep * mix(vec3(0.05, 0.27, 0.14), vec3(0.11, 0.06, 0.17), clamp(h * 3.2, 0.0, 1.0));
+        color += aurora * gaps * curtain * rays * sweep * mix(vec3(0.05, 0.27, 0.14), vec3(0.11, 0.06, 0.17), clamp(h * 3.2, 0.0, 1.0));
       }
     }
     if (city > 0.0) {
@@ -131,8 +146,8 @@ export const SKY_COLOR = /* glsl */ `
   }
 `;
 
-/** Yötaivas: tähdet, pilvet ja kuun kajo sekä kentän mukaan mäet, revontulet tai kaupungin valot. */
-export function createSky({ fog, sky: { zenith, hills, aurora, city } }, noise) {
+/** Yötaivas: tähdet ja kuu tai niiden edessä sadepilvi (overcast 0…1) sekä kentän mukaan mäet, revontulet tai kaupungin valot. */
+export function createSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0 } }, noise) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       clouds: { value: noise },
@@ -141,6 +156,8 @@ export function createSky({ fog, sky: { zenith, hills, aurora, city } }, noise) 
       hills: { value: hills },
       aurora: { value: aurora },
       city: { value: city },
+      overcast: { value: overcast },
+      stars: { value: overcast > 0 ? 0 : 1 }, // sadepilvi peittää tähdet ja kuun
     },
     vertexShader: /* glsl */ `
       varying vec3 vDirection;

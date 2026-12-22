@@ -41,7 +41,8 @@ export function createLake({ x, z, radius }, skyUniforms, noise, ice) {
         // Kuunsilta: aaltojen kimallus kuun suunnassa
         float toward = max(dot(normalize(ray.xz), normalize(MOON.xz)), 0.0);
         float sparkle = smoothstep(0.42, 0.72, 0.5 + 1.4 * (a.x + b.y) + 0.5 * (texture2D(noise, vWorld.xz * vec2(0.21, 0.34) + time * 0.02).r - 0.5));
-        mirrored += vec3(0.62, 0.74, 0.95) * (0.07 * pow(toward, 14.0) + sparkle * (0.9 * pow(toward, 420.0) + 0.16 * pow(toward, 50.0))) * mix(1.0, 0.45, ice);
+        mirrored += stars * vec3(0.62, 0.74, 0.95) * (0.07 * pow(toward, 14.0) + sparkle * (0.9 * pow(toward, 420.0) + 0.16 * pow(toward, 50.0))) * mix(1.0, 0.45, ice);
+        mirrored += (1.0 - stars) * horizon * (0.5 + 1.1 * sparkle); // pilvipeitteen hajavalo väreissä
         vec3 color = mix(vec3(0.004, 0.009, 0.014), mirrored, fresnel);
         if (ice > 0.0) {
           float drift = smoothstep(0.47, 0.60, texture2D(noise, vWorld.xz * 0.017).g + 0.12 * (texture2D(noise, vWorld.xz * 0.31).r - 0.5));
