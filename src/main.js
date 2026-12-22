@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import './vignette.css';
+import { createAccount } from './account.js';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
 import { CARS, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
+import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
+import { createProgress } from './progress.js';
 import { createRace } from './race.js';
-import { saveRecord } from './records.js';
 import { createResolutionControl } from './resolution.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -139,7 +141,8 @@ function selectLevel(id) {
 }
 
 function finish() {
-  menu.setResult(race, saveRecord(level, race.score));
+  menu.setResult(race, progress.finishLap(level, race.score));
+  account.sync();
   finishedAt = performance.now();
   setMode('finished');
 }
@@ -165,9 +168,15 @@ const controls = createControls({
     if (mode === 'driving') setMode('paused');
   },
 });
+const progress = createProgress();
+const account = createAccount({
+  progress, config: readCloudConfig(import.meta.env), onChange: (state) => menu.setAccount(state),
+});
 const menu = createMenu({
   levels: LEVELS,
   cars: CARS,
+  account,
+  readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectCar(id) {
     carId = id;
@@ -181,7 +190,11 @@ const menu = createMenu({
     setMode('menu');
   },
 });
+menu.setAccount(account.state());
 setMode('menu');
+// Kirjautuneen tiedot haetaan vasta, kun peli on jo ruudulla. Kirjautumaton ei lataa mitään.
+setTimeout(account.sync, 1500);
+window.addEventListener('online', account.sync);
 // Ikkunasta poistuminen pysäyttää pelin.
 window.addEventListener('blur', () => {
   if (mode === 'driving') setMode('paused');

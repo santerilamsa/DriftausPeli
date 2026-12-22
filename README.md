@@ -14,5 +14,6 @@ https://driftaus-peli.vercel.app/
 - **Vite**: kehityspalvelin ja tuotantoversio
 - **Blender** (Python-skripti): autojen mallit
 - **Web Audio API** ja **Gamepad API**: äänet ja peliohjain
+- **Firebase** (Authentication ja Cloud Firestore): vapaaehtoinen Google-kirjautuminen ja tulosten pilvitallennus
 - **Node.js**: testit (`node --test`)
 - **GitHub Actions** ja **Vercel**: testien ajo ja julkaisu
