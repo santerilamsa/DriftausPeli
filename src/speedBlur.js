@@ -80,7 +80,7 @@ export function createSpeedBlur(renderer) {
 
       // Maisema virtaa kuvassa poispäin kohdasta, johon auto on menossa.
       const { x, z } = velocityOf(vehicle);
-      ahead.set(x, 0, z).normalize().multiplyScalar(200).add(camera.position).project(camera);
+      ahead.set(x, vehicle.speed * vehicle.climb, z).normalize().multiplyScalar(200).add(camera.position).project(camera);
       if (ahead.z < 1) {
         uniforms.center.value.set(
           0.5 + 0.5 * THREE.MathUtils.clamp(ahead.x, -0.6, 0.6),

@@ -124,3 +124,15 @@ test('pyörät ovat oikeilla paikoillaan myös kääntyneessä autossa', () => {
   assert.ok(frontLeft.x < 10 && frontLeft.z > 5 && frontLeft.front);
   assert.ok(rearRight.x > 10 && rearRight.z < 5 && !rearRight.front);
 });
+
+test('ylämäki hidastaa ja alamäki vauhdittaa, mutta auto ei lähde itsekseen valumaan', () => {
+  const [up, flat, down] = [0.08, 0, -0.08].map((climb) => drive(Object.assign(createVehicle(), { climb }), { throttle: 1 }, 4).speed);
+  assert.ok(up < flat - 2 && down > flat + 2, `${up} ${flat} ${down}`);
+  assert.ok(drive(Object.assign(createVehicle(), { climb: -0.08 }), {}, 5).speed < 0.02);
+});
+
+test('pyörät ovat tien pinnalla myös kaltevalla tiellä', () => {
+  const [frontLeft, frontRight, rearLeft] = wheelPositions({ x: 0, y: 5, z: 0, heading: 0, climb: 0.1, bank: 0.02 });
+  assert.ok(frontLeft.y > rearLeft.y && frontLeft.y > frontRight.y);
+  assert.ok(Math.abs(frontLeft.y + rearLeft.y - 10 - 2 * 0.02 * 0.775) < 1e-9);
+});

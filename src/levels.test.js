@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { roundCorners } from './corners.js';
 import { LEVELS } from './levels.js';
+import { cleanProgress } from './progressData.js';
 import { EDGE_OFFSET, createTrack } from './road.js';
+import { trackOf } from './track.js';
+import { recordKey } from './records.js';
 import { findTurns } from './turns.js';
 
-for (const { name, points, theme } of LEVELS) {
-  const { samples, length } = createTrack(points);
+for (const level of LEVELS) {
+  const { name, theme } = level;
+  const { samples, length } = trackOf(level);
+  // Vuoristossa tien voi nähdä alempana rinteessä, joten osuudet kulkevat lähempänä toisiaan.
+  const apart = level.heights ? 34 : 50;
   const count = samples.length;
   const spacing = length / count;
 
@@ -17,7 +23,7 @@ for (const { name, points, theme } of LEVELS) {
         if (along < 80) continue;
         const gap = samples[i].position.distanceTo(samples[j].position);
         // Kauempana toisistaan olevien osuuksien väliin mahtuu maisemaa.
-        assert.ok(gap > (along < 130 ? EDGE_OFFSET * 2 + 2 : 50), `kohdat ${i} ja ${j}: ${gap.toFixed(1)} m`);
+        assert.ok(gap > (along < 130 ? EDGE_OFFSET * 2 + 2 : apart), `kohdat ${i} ja ${j}: ${gap.toFixed(1)} m`);
       }
     }
   });
@@ -67,6 +73,21 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
     for (const way of [-1, 1]) assert.ok(turns.filter((turn) => turn.way === way).length >= 6);
   });
 }
+
+test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo']);
+  for (const level of LEVELS) {
+    const key = recordKey(level);
+    assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });
+  }
+});
+
+test('vain Vuoristossa on mäkiä', () => {
+  for (const level of LEVELS) {
+    const flat = trackOf(level).samples.every(({ position, grade }) => position.y === 0 && grade === undefined);
+    assert.equal(flat, level.id !== 'vuoristo', level.name);
+  }
+});
 
 test('mutkat lasketaan kaarevuudesta', () => {
   // Suorakulmio, jossa on neljä mutkaa oikealle

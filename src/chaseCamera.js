@@ -30,11 +30,12 @@ export function createChaseCamera() {
   let roll = 0;
   let time = 0;
 
-  function place({ x, z }, barriers) {
+  function place({ x, y, z, climb }, barriers) {
     const distance = lerp(...DISTANCE, rush) + acceleration * PULL + room;
     camera.position.set(x + Math.sin(heading) * distance, lerp(...HEIGHT, rush), z + Math.cos(heading) * distance);
     barriers?.keepInside(camera.position);
-    camera.lookAt(x - Math.sin(heading) * 4, 0.95, z - Math.cos(heading) * 4);
+    camera.position.y += barriers?.levelAt(camera.position) ?? y;
+    camera.lookAt(x - Math.sin(heading) * 4, y + climb * 4 + 0.95, z - Math.cos(heading) * 4);
     camera.fov = lerp(...FOV, rush);
     camera.updateProjectionMatrix();
   }
@@ -47,15 +48,15 @@ export function createChaseCamera() {
       place(vehicle);
     },
     /** Valikon taustakuva: auto etuviistosta, hitaasti keinuva kamera. */
-    showcase({ x, z, heading: facing }, seconds) {
+    showcase({ x, y, z, heading: facing }, seconds) {
       const angle = facing + Math.PI + 0.7 + 0.3 * Math.sin(seconds * 0.2);
       const [ax, az] = [Math.sin(angle), Math.cos(angle)];
       // Leveällä ruudulla auto siirtyy oikealle valikon viereen.
       const shift = clamp(camera.aspect - 1, 0, 0.8) * 3.4;
       camera.fov = 50;
       camera.updateProjectionMatrix();
-      camera.position.set(x + ax * 7.6, 1.6, z + az * 7.6);
-      camera.lookAt(x - az * shift, 0.8, z + ax * shift);
+      camera.position.set(x + ax * 7.6, y + 1.6, z + az * 7.6);
+      camera.lookAt(x - az * shift, y + 0.8, z + ax * shift);
     },
     update(vehicle, dt, barriers = null) {
       const ease = (rate) => 1 - Math.exp(-rate * dt);

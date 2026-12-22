@@ -18,6 +18,7 @@ export function createLampLighting() {
     lampArea: { value: new THREE.Vector3() }, // kartan kulma (x, z) ja 1 / leveys
     lampColor: { value: new THREE.Color() },
     lampHeight: { value: 0 },
+    lampLevels: { value: false }, // lamput ovat eri korkeuksilla: kartassa on yhden lampun x, z ja korkeus
     lampPair: { value: false }, // lasketaanko kaksi lamppua myös muille kuin maapinnoille
   };
 
@@ -30,20 +31,24 @@ export function createLampLighting() {
         uniform vec3 lampArea;
         uniform vec3 lampColor;
         uniform float lampHeight;
+        uniform bool lampLevels;
         uniform bool lampPair;
       `)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-          vec4 lamps = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z) - place.xzxz;
+          vec4 stored = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z);
+          vec4 lamps = stored - place.xzxz;
+          float lampTop = lampLevels ? stored.b : lampHeight;
           for (int i = 0; i < 2; i++) {
-            ${both ? '' : 'if (i == 1 && !lampPair) break;'}
+            if (i == 1 && ${both ? 'lampLevels' : '!lampPair'}) break;
             vec2 across = i == 0 ? lamps.rg : lamps.ba;
-            vec3 toLamp = vec3(across.x, lampHeight - place.y, across.y);
+            vec3 toLamp = vec3(across.x, lampTop - place.y, across.y);
             float d2 = dot(toLamp, toLamp);
             float fade = clamp(1.0 - d2 * d2 / ${(REACH ** 4).toFixed(1)}, 0.0, 1.0);
             if (fade > 0.0) {
               fade *= fade;
+              if (lampLevels) fade *= smoothstep(-0.8, 0.8, toLamp.y); // ylempää rinnettä alempi lamppu ei valaise
               vec3 direction = toLamp * inversesqrt(d2);
               IncidentLight lamp;
               lamp.color = lampColor * (${BRIGHTNESS.toFixed(1)} * smoothstep(0.40, 0.95, direction.y) * fade / d2);
@@ -64,6 +69,7 @@ export function createLampLighting() {
 
     /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle, ja pair valaisee kaikki pinnat kahdella lampulla. */
     setLamps(lamps, color, power = 1, pair = false) {
+      const levels = lamps.some(({ y }) => Math.abs(y - lamps[0].y) > 0.01);
       const xs = lamps.map(({ x }) => x);
       const zs = lamps.map(({ z }) => z);
       const [left, top] = [Math.min(...xs) - MARGIN, Math.min(...zs) - MARGIN];
@@ -90,6 +96,10 @@ export function createLampLighting() {
             }
             const slot = nearest ? 0 : 1;
             best[i * 2 + slot] = distance;
+            if (levels) {
+              if (slot === 0) data.set([x, z, THREE.DataUtils.toHalfFloat(lamp.y)], i * 4);
+              continue;
+            }
             data[i * 4 + slot * 2] = x;
             data[i * 4 + slot * 2 + 1] = z;
           }
@@ -103,7 +113,8 @@ export function createLampLighting() {
       uniforms.lampArea.value.set(left, top, 1 / width);
       uniforms.lampColor.value.set(color).multiplyScalar(power);
       uniforms.lampHeight.value = lamps[0].y;
-      uniforms.lampPair.value = pair;
+      uniforms.lampLevels.value = levels;
+      uniforms.lampPair.value = pair && !levels;
     },
 
     /** Lisää katuvalot kaikkiin kappaleen materiaaleihin, jotka reagoivat valoon. */

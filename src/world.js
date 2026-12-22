@@ -9,6 +9,8 @@ import { createForest } from './forest.js';
 import { createHarbour } from './harbour.js';
 import { createLake } from './lake.js';
 import { createLamps } from './lamps.js';
+import { createMountain } from './mountain.js';
+import { planMountain } from './mountainPlan.js';
 import { createRandom } from './random.js';
 import { createGround, createRoad } from './road.js';
 import { createSnowfall } from './snowfall.js';
@@ -23,7 +25,8 @@ export function createWorld(level, surfaces) {
   const track = trackOf(level);
   const racing = theme.scenery === 'circuit';
   const plan = racing ? planCircuit(track, createRandom(9), theme) : null;
-  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, plan?.lamps);
+  const mountain = theme.scenery === 'mountain' ? planMountain(track) : null;
+  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -32,6 +35,7 @@ export function createWorld(level, surfaces) {
   const racingLine = racing ? findRacingLine(track) : null;
   const scenery = city?.object
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
+    ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
   const snowfall = snowy ? createSnowfall() : null;
   const object = new THREE.Group();
@@ -39,7 +43,7 @@ export function createWorld(level, surfaces) {
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
   for (const lake of lakes) object.add(lake.object);
   object.add(
-    sky, createGround(surfaces, theme.ground, terrain), createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground),
+    sky, ...(mountain ? [] : [createGround(surfaces, theme.ground, terrain)]), createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground),
     scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
@@ -63,6 +67,7 @@ export function createWorld(level, surfaces) {
     // Auto lähtee oikealta kaistalta tien suuntaan
     start: {
       x: position.x + right.x * LANE,
+      y: position.y,
       z: position.z + right.z * LANE,
       heading: Math.atan2(-tangent.x, -tangent.z),
     },
