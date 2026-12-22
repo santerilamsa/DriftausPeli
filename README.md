@@ -1,6 +1,6 @@
 # DriftausPeli
 
-Selaimessa pyörivä 3D-driftauspeli: kolme yöllistä kenttää, katuvalot ja sivuluisu.
+Selaimessa pyörivä 3D-driftauspeli: neljä yöllistä kenttää, katuvalot ja sivuluisu.
 Tehty Three.js:llä ja Vitellä.
 
 ## Käynnistys
@@ -62,3 +62,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 21. Neljäs auto: Varjo
 - [x] 22. Viides auto: farmari Karhu
 - [x] 23. Valikon väri
+- [x] 24. Neljäs kenttä: Kaupunki
