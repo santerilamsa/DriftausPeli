@@ -21,6 +21,8 @@ export function createRace({ samples, length }) {
     score: 0, // varmistetut pisteet
     drift: 0, // käynnissä olevan driftin pisteet
     bestDrift: 0,
+    rate: 0, // pisteiden kertymä metriä kohti, 0…1 suurimmasta; 0 kun auto ei ole driftissä
+    lost: 0, // törmäyksissä menetetyt pisteet yhteensä
     time: 0,
     remaining: count * spacing,
     finished: false,
@@ -39,10 +41,14 @@ export function createRace({ samples, length }) {
 
       const angle = Math.min(Math.abs(vehicle.driftAngle), MAX_ANGLE);
       const drifting = angle > MIN_ANGLE && Math.hypot(vehicle.speed, vehicle.sideSpeed) > MIN_SPEED;
+      race.rate = drifting ? angle / MAX_ANGLE : 0;
       pause = drifting ? 0 : pause + dt;
       if (drifting) race.drift += advance * angle * POINTS_PER_METRE;
 
-      if (vehicle.impact > CRASH) race.drift = 0;
+      if (vehicle.impact > CRASH) {
+        race.lost += race.drift;
+        race.drift = 0;
+      }
       race.finished = race.remaining === 0;
       if (race.finished || pause > DRIFT_PAUSE) {
         race.score += Math.round(race.drift);
