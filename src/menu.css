@@ -302,6 +302,38 @@
 .account-name {
   overflow-wrap: anywhere;
 }
+.pair:has(> [hidden]) > button {
+  grid-column: 1 / -1;
+}
+.account .profile-name {
+  color: var(--line);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.account h3 {
+  margin: 0.25rem 0 0;
+  color: var(--quiet);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.profile-records {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.5rem;
+  margin: 0;
+}
+.profile-records div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+  border-top: 1px solid rgb(150 180 215 / 0.14);
+}
+.profile-records dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 .account p {
   margin: 0;
 }

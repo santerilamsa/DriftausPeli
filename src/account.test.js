@@ -40,6 +40,10 @@ function createDevice(server, { storage = fakeStorage(), user = null, ...options
       cloud.confirmedWith = password;
       if (cloud.fail) throw failure(cloud.fail);
     },
+    async changePassword(form) {
+      cloud.changed = form;
+      if (cloud.fail) throw failure(cloud.fail);
+    },
     email: {
       async signIn() {
         if (cloud.fail) throw failure(cloud.fail);
@@ -411,6 +415,20 @@ test('poisto vahvistetaan salasanalla, ja väärä salasana ei poista mitään',
   assert.equal(one.progress.total(), 100);
 });
 
+test('salasanan vaihto pitää pelaajan kirjautuneena ja kertoo muista laitteista', async () => {
+  const one = createDevice(createServer());
+  await one.account.signInWithEmail(...LOGIN);
+  const form = { password: LOGIN[1], next: 'uusi-keksitty', repeat: 'uusi-keksitty' };
+  one.cloud.fail = 'salasana/vaara';
+  assert.equal(await one.account.changePassword(form), false);
+  assert.equal(one.account.state().error, 'Nykyinen salasana on väärin.');
+  one.cloud.fail = null;
+  assert.equal(await one.account.changePassword(form), true);
+  assert.deepEqual(one.cloud.changed, form);
+  assert.equal(one.account.state().signedIn, true);
+  assert.match(one.account.state().notice, /Muilla laitteilla/);
+});
+
 test('salasana ja sähköposti eivät jää selaimeen, tilaan eivätkä pilveen', async () => {
   const server = createServer();
   const states = [];
@@ -418,10 +436,11 @@ test('salasana ja sähköposti eivät jää selaimeen, tilaan eivätkä pilveen'
   one.progress.finishLap(level, 100);
   await one.account.createWithEmail(...LOGIN);
   await one.account.signInWithEmail(...LOGIN);
+  await one.account.changePassword({ password: LOGIN[1], next: 'uusi-keksitty', repeat: 'uusi-keksitty' });
   await one.account.sync();
   const stored = Array.from({ length: one.storage.length }, (_, i) => one.storage.key(i) + one.storage.getItem(one.storage.key(i)));
   const everything = JSON.stringify([stored, states, [...server.players]]);
-  for (const secret of LOGIN) assert.equal(everything.includes(secret), false);
+  for (const secret of [...LOGIN, 'uusi-keksitty']) assert.equal(everything.includes(secret), false);
 });
 
 const key = recordKey(level);

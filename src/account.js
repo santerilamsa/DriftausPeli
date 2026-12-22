@@ -1,6 +1,7 @@
 import { MIN_PASSWORD } from './emailSignIn.js';
 import { RANK_LIMIT } from './leaderboard.js';
 import { MAX_NICKNAME, MIN_NICKNAME, nicknameProblem, tidyNickname } from './nickname.js';
+import { PASSWORD_ERRORS } from './passwordChange.js';
 import { VERSION, cleanProgress, mergeProgress, sameProgress } from './progressData.js';
 import { recordKey } from './records.js';
 
@@ -32,6 +33,7 @@ const ERRORS = {
   'nimi/kielletty': 'Tämä nimimerkki ei käy. Valitse toinen.',
   'nimi/odottaa': 'Pilveen ei saatu yhteyttä. Muutos näkyy listalla, kun yhteys palaa.',
   'auth/user-mismatch': 'Valitse sama Google-tili, jolla olet kirjautunut.',
+  ...PASSWORD_ERRORS,
 };
 const messageOf = ({ code }) =>
   (QUIET.includes(code) ? '' : ERRORS[code] ?? 'Se ei onnistunut. Yritä hetken päästä uudelleen.');
@@ -210,6 +212,11 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       (service) => service.reset(email),
       () => 'Jos osoitteella on tili, lähetimme siihen linkin salasanan vaihtoon. Katso myös roskaposti.',
     ),
+    /** Kentät password (nykyinen), next ja repeat. Firebase päättää samalla tilin muut istunnot. */
+    changePassword: (form) => act(async () => {
+      if (!cloud) await inTime(connect());
+      await cloud.changePassword(form);
+    }, () => 'Salasana on vaihdettu. Muilla laitteilla pitää kirjautua uudelleen.'),
     /** Pyyhkii ohjeen ja virheen, kun näkymä vaihtuu. */
     clearMessage() {
       error = notice = '';

@@ -3,13 +3,14 @@ import {
   EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator,
   createUserWithEmailAndPassword, deleteUser, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
   reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail,
-  signInWithEmailAndPassword, signInWithPopup, signOut,
+  signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword,
 } from 'firebase/auth';
 import {
   collection, connectFirestoreEmulator, doc, getCount, getDocs, getFirestore, limit, orderBy, query, runTransaction, where,
 } from 'firebase/firestore/lite';
 import { createEmailSignIn, createUserGate } from './emailSignIn.js';
 import { BOARD_SIZE, RANK_LIMIT, boardChanges } from './leaderboard.js';
+import { createPasswordChange } from './passwordChange.js';
 
 const describe = (user) => ({
   uid: user.uid,
@@ -51,8 +52,12 @@ export async function connectCloud({ emulator, ...config }) {
     signOut: () => signOut(auth),
   });
 
+  const current = () => auth.currentUser && describe(auth.currentUser);
+  const reauthenticate = (password) =>
+    reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, password));
+
   const gate = createUserGate({
-    current: () => auth.currentUser && describe(auth.currentUser),
+    current,
     provider: async () => (await auth.currentUser.getIdTokenResult()).signInProvider,
     signOut: () => signOut(auth),
   });
@@ -73,7 +78,10 @@ export async function connectCloud({ emulator, ...config }) {
     /** Firebase vaatii tuoreen kirjautumisen ennen tilin poistoa. Ilman salasanaa kysyy Googlelta. */
     confirmUser: (password) => (password === undefined
       ? reauthenticateWithPopup(auth.currentUser, google(), browserPopupRedirectResolver)
-      : reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, password))),
+      : reauthenticate(password)),
+    changePassword: createPasswordChange({
+      current, reauthenticate, update: (password) => updatePassword(auth.currentUser, password),
+    }),
     deleteUser: () => deleteUser(auth.currentUser),
 
     /**
