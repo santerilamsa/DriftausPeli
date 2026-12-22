@@ -82,7 +82,7 @@
   font-weight: 700;
   transform-origin: 0 60%;
 }
-/* Kerroin kuuluu käynnissä olevaan driftiin: siirtyvissä ja menetetyissä pisteissä se on jo mukana. */
+/* Kerroin kuuluu käynnissä olevaan ketjuun: siirtyvissä ja menetetyissä pisteissä se on jo mukana. */
 .hud:not([data-phase='drift']) .hud-multiplier {
   display: none;
 }

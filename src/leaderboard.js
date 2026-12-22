@@ -3,7 +3,7 @@
  * eri laskutavalla tai eri radalla ajetut pisteet eivät tule samalle listalle.
  * Samat rajat ovat tiedostossa firestore.rules: muuta molempia yhdessä.
  */
-// Enempää ei voi saada: pisimmän kentän jokainen metri täydellä luisukulmalla ja kaikilla bonuksilla on noin 206 000.
+// Enempää ei voi saada: pisimmän kentän jokainen metri täydellä luisukulmalla, kertoimella ja bonuksilla on noin 238 000.
 export const MAX_SCORE = 250_000;
 export const BOARD_SIZE = 10; // näytettävät rivit
 export const RANK_LIMIT = 50; // oma sija lasketaan enintään tähän asti
