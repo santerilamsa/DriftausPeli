@@ -210,6 +210,12 @@ export function createSound() {
     else context.suspend();
   }
   document.addEventListener('visibilitychange', refresh);
+  // Ohjaimen nappi ei välttämättä riitä selaimelle, jolloin äänet alkavat ensimmäisestä näppäimestä tai napautuksesta.
+  for (const type of ['keydown', 'pointerdown']) {
+    window.addEventListener(type, () => {
+      if (playing && context?.state === 'suspended') refresh();
+    });
+  }
 
   return {
     /** Äänet kuuluvat vain ajaessa, eivät valikoissa. */
@@ -223,6 +229,7 @@ export function createSound() {
     },
     update(vehicle, engine, dt) {
       if (context?.state === 'running') soundscape.update(vehicle, engine, dt);
+      else if (navigator.userActivation?.hasBeenActive) refresh();
     },
   };
 }

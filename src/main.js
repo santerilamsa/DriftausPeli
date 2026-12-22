@@ -94,6 +94,9 @@ function captureSurroundings(count) {
   }, count);
 }
 
+const RESULT_DELAY = 600; // ms; ajossa painettu risti ei saa ohittaa tuloksia
+let finishedAt = 0;
+
 /** Tila on 'menu', 'driving', 'paused' tai 'finished'. */
 let mode;
 
@@ -118,7 +121,9 @@ function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
-  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], { level: level.id, car: carId });
+  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], {
+    level: level.id, car: carId, gamepad: controls.usingPad(),
+  });
 }
 
 function selectLevel(id) {
@@ -134,6 +139,7 @@ function selectLevel(id) {
 
 function finish() {
   menu.setResult(race, saveRecord(level.id, race.score));
+  finishedAt = performance.now();
   setMode('finished');
 }
 
@@ -149,6 +155,13 @@ const controls = createControls({
   onPause() {
     if (mode === 'driving') setMode('paused');
     else if (mode === 'paused') setMode('driving');
+  },
+  onMenu(action) {
+    if (mode === 'finished' && performance.now() - finishedAt < RESULT_DELAY) return;
+    menu.navigate(action);
+  },
+  onPadLost() {
+    if (mode === 'driving') setMode('paused');
   },
 });
 const menu = createMenu({
@@ -188,6 +201,7 @@ const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, stee
 let braking = false;
 let previous = performance.now();
 renderer.setAnimationLoop((now) => {
+  controls.poll();
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
   const elapsed = Math.max(now - previous, 0) / 1000;
   const dt = isMoving() ? Math.min(elapsed, 0.1) : 0;
@@ -200,6 +214,7 @@ renderer.setAnimationLoop((now) => {
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);
     sound.update(vehicle, engine, dt);
+    if (mode === 'driving') controls.rumble(vehicle, dt);
     race.update(vehicle, dt);
     if (race.finished && mode === 'driving') finish();
   }

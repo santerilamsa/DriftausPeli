@@ -88,6 +88,11 @@
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+.menu.gamepad :is(.level, .car):has(.cursor),
+.menu.gamepad button.cursor {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
 .level input,
 .car input {
   position: absolute;
@@ -151,6 +156,10 @@
   margin: 0.5rem 0 0;
   color: var(--quiet);
   font-size: 0.88rem;
+}
+.menu:not(.gamepad) .pad-keys,
+.menu.gamepad .keyboard-keys {
+  display: none;
 }
 .keys div {
   display: flex;
