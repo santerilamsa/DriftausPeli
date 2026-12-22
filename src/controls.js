@@ -1,3 +1,5 @@
+import { createGamepad } from './gamepad.js';
+
 const KEYS = {
   throttle: ['KeyW', 'ArrowUp'],
   brake: ['KeyS', 'ArrowDown'],
@@ -18,13 +20,21 @@ export function smoothSteering(current, key, { speed, handling }, dt) {
   return current + (key - current) * (1 - Math.exp(-rate * dt));
 }
 
-/** Näppäimistöohjaus. onReset kutsutaan R:stä, onMute M:stä ja onPause Escistä. */
-export function createControls({ onReset, onMute, onPause }) {
+const DRIVING_ACTIONS = ['pause', 'reset'];
+const MENU_ACTIONS = ['accept', 'back', 'pause', 'up', 'down', 'left', 'right'];
+
+/**
+ * Näppäimistö ja peliohjain rinnakkain. onReset kutsutaan R:stä ja kolmiosta, onMute M:stä,
+ * onPause Escistä ja Optionsista, onMenu ohjaimen valikkotoiminnoista ja onPadLost ohjaimen irrotessa.
+ */
+export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, pad = createGamepad()) {
   const pressed = new Set();
   let enabled = false;
   let steer = 0;
+  let usingPad = false; // viimeksi käytetty ohjain eikä näppäimistö
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    usingPad = false;
     if (!event.repeat) {
       if (event.code === 'Escape') onPause();
       if (event.code === 'KeyM') onMute();
@@ -46,10 +56,40 @@ export function createControls({ onReset, onMute, onPause }) {
       enabled = value;
       pressed.clear();
       steer = 0;
+      pad.blockHandbrake();
+      if (!enabled) pad.stopRumble();
+    },
+    usingPad: () => usingPad,
+    /** Lukee peliohjaimen. Kutsutaan kerran kuvassa myös valikoissa. */
+    poll() {
+      const { lost, pressed: actions } = pad.poll();
+      if (actions.size || Object.values(pad.read()).some(Boolean)) usingPad = true;
+      if (lost) {
+        usingPad = false;
+        onPadLost();
+        return;
+      }
+      // Yksi toiminto kuvassa: se voi vaihtaa tilaa, eikä toinen saa osua väärään tilaan.
+      const action = (enabled ? DRIVING_ACTIONS : MENU_ACTIONS).find((name) => actions.has(name));
+      if (action === 'pause') onPause();
+      else if (action === 'reset') onReset();
+      else if (action) onMenu(action);
     },
     read(vehicle, dt) {
       steer = smoothSteering(steer, isDown('left') - isDown('right'), vehicle, dt);
-      return { throttle: isDown('throttle'), brake: isDown('brake'), steer, handbrake: isDown('handbrake') };
+      const analog = pad.read();
+      return {
+        throttle: Math.max(isDown('throttle'), analog.throttle),
+        brake: Math.max(isDown('brake'), analog.brake),
+        // Tatti on jo portaaton, joten sitä ei pehmennetä.
+        steer: analog.steer || steer,
+        handbrake: Math.max(isDown('handbrake'), analog.handbrake),
+      };
+    },
+    /** Tärinä vain sille, joka ajaa ohjaimella. */
+    rumble(vehicle, dt) {
+      if (usingPad) pad.rumble(vehicle, dt);
+      else pad.stopRumble();
     },
   };
 }

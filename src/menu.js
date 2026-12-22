@@ -1,4 +1,5 @@
 import './menu.css';
+import { nextIndex } from './menuCursor.js';
 import { readRecord } from './records.js';
 import { createTrack } from './road.js';
 
@@ -6,6 +7,13 @@ const KEYS = [
   ['W', 'kaasu'], ['S', 'jarru'], ['A D', 'ohjaus'], ['Väli', 'käsijarru'],
   ['R', 'alkuun'], ['M', 'äänet'], ['Esc', 'tauko'],
 ];
+
+const PAD_KEYS = [
+  ['R2', 'kaasu'], ['L2', 'jarru'], ['Vasen tatti', 'ohjaus'], ['✕', 'käsijarru ja valinta'],
+  ['○', 'takaisin'], ['△', 'alkuun'], ['Options', 'tauko'],
+];
+const keyList = (keys, className) =>
+  `<dl class="keys ${className}">${keys.map(([key, action]) => `<div><dt>${key}</dt><dd>${action}</dd></div>`).join('')}</dl>`;
 
 /** Kentän pohjapiirros radan muodosta. */
 function trackOutline(points) {
@@ -51,7 +59,8 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
           </label>`).join('')}
       </fieldset>
       <button class="primary" type="submit">Aja</button>
-      <dl class="keys">${KEYS.map(([key, action]) => `<div><dt>${key}</dt><dd>${action}</dd></div>`).join('')}</dl>
+      ${keyList(KEYS, 'keyboard-keys')}
+      ${keyList(PAD_KEYS, 'pad-keys')}
     </form>
     <div class="menu-panel" data-view="pause" role="dialog" aria-label="Tauko">
       <h2>Tauko</h2>
@@ -80,6 +89,35 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
   const actions = { resume: onResume, restart: onRestart, quit: onQuit };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
 
+  // Ohjaimen valinta piirretään omalla luokalla: selaimen :focus-visible ei näy hiiren jälkeen.
+  let view = null;
+  function setGamepad(value) {
+    root.classList.toggle('gamepad', value);
+  }
+  function moveCursor(element) {
+    root.querySelector('.cursor')?.classList.remove('cursor');
+    element.classList.add('cursor');
+    element.focus();
+    boxOf(element).scrollIntoView({ block: 'nearest' });
+  }
+  const boxOf = (element) => element.closest('label') ?? element;
+  const find = (selector) => root.querySelector(`[data-view="${view}"] ${selector}`);
+  const initial = () => find(view === 'main' ? 'input:checked' : '.primary');
+  for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
+
+  /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. */
+  function accept(element) {
+    element.click();
+    if (element.name === 'level') moveCursor(find('[name="car"]:checked'));
+    if (element.name === 'car') moveCursor(find('.primary'));
+  }
+  function back(element) {
+    if (view === 'pause') onResume();
+    else if (view === 'result') onQuit();
+    else if (element.name === 'car') moveCursor(find('[name="level"]:checked'));
+    else if (element.type === 'submit') moveCursor(find('[name="car"]:checked'));
+  }
+
   function showRecords() {
     for (const element of root.querySelectorAll('[data-record]')) {
       const record = readRecord(element.dataset.record);
@@ -94,15 +132,30 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
         `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${time(race.time)}.`;
     },
 
+    /** Peliohjaimen toiminto valikossa: up, down, left, right, accept tai back. */
+    navigate(action) {
+      if (!view) return;
+      setGamepad(true);
+      const items = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)];
+      const current = items.includes(document.activeElement) ? document.activeElement : initial();
+      if (action === 'accept') accept(current);
+      else if (action === 'back') back(current);
+      else {
+        const boxes = items.map((item) => boxOf(item).getBoundingClientRect());
+        moveCursor(items[nextIndex(boxes, items.indexOf(current), action)]);
+      }
+    },
+
     /** view: 'main', 'pause', 'result' tai null, kun valikko on piilossa. */
-    show(view, selected) {
+    show(nextView, selected) {
+      view = nextView;
+      setGamepad(selected.gamepad);
       root.hidden = !view;
       for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
       form.level.value = selected.level;
       form.car.value = selected.car;
       if (view === 'main') showRecords();
-      const focus = view === 'main' ? 'input:checked' : '.primary';
-      if (view) root.querySelector(`[data-view="${view}"] ${focus}`).focus();
+      if (view) moveCursor(initial());
       else document.activeElement?.blur();
     },
   };

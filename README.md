@@ -22,6 +22,24 @@ npm run dev
 | M | Äänet pois ja päälle |
 | Esc | Tauko |
 
+### PS5-ohjain
+
+| Nappi | Ajossa | Valikossa |
+|---|---|---|
+| R2 | Kaasu | |
+| L2 | Jarru ja peruutus | |
+| Vasen tatti | Ohjaus | Siirtää valintaa |
+| Ristiohjain | | Siirtää valintaa |
+| Risti | Käsijarru | Hyväksyy |
+| Ympyrä | | Palaa |
+| Kolmio | Takaisin lähtöpaikalle | |
+| Options | Tauko | Jatkaa tauolta |
+
+Yhdistä ohjain USB-johdolla tai Bluetoothilla ja paina jotakin nappia, niin selain löytää sen.
+Ohjaimen voi kytkeä kesken pelin, ja näppäimistö toimii rinnalla. Jos ohjain irtoaa ajossa, peli menee tauolle.
+Peli tukee selaimen vakiojärjestystä (`standard`). Muut vakiojärjestystä käyttävät ohjaimet toimivat samoilla paikoilla.
+Jos ääni ei kuulu, kun peli aloitetaan pelkällä ohjaimella, napauta peliä kerran tai paina jotakin näppäintä.
+
 Drifti: ota vauhtia ja pidä kaasu ja ohjaus pohjassa mutkaan. Käsijarru irrottaa takapään nopeammin.
 Myös jarrutus mutkaan keventää perää ja kääntää autoa. Oikaise auto nostamalla kaasu.
 
@@ -68,3 +86,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 27. Hienommat kentät: järvet, mökit, sataman kalusto ja elävä kaupunki
 - [x] 28. Parempi ajotuntuma: painonsiirto, vaiheittainen pito ja viisi erilaista autoa
 - [x] 29. Pidemmät kentät: noin kahden kilometrin radat ja 1–2 minuutin kierrokset
+- [x] 30. Peliä voi pelata PS5-ohjaimella
