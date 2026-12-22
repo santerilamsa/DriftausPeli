@@ -1,0 +1,69 @@
+/**
+ * Pelaajan edistyminen: ennätykset, pisteet ja paikka auton osille.
+ *
+ * Pisteet ovat laskureissa, joista kutakin kasvattaa vain yksi selain. Kun tiedot yhdistetään, samasta
+ * laskurista jää suurempi luku, joten samat pisteet eivät tule mukaan kahdesti, vaikka yhdistäminen toistuisi.
+ * Muodon ja rajat tarkistaa pilvessä firestore.rules: muuta molempia yhdessä.
+ */
+export const VERSION = 1;
+const RECORD_KEY = /^[a-z0-9-]{1,30}\.p[0-9]{1,4}\.[a-z0-9]{1,8}$/;
+const COUNTER_ID = /^[a-z0-9]{8,20}$/;
+const NAME = /^[a-z][a-z0-9-]{0,29}$/;
+const MAX_RECORD = 9_999_999;
+const MAX_POINTS = 999_999_999_999;
+const MAX_TIME = 9_999_999_999_999;
+const LOOK_PARTS = ['paint', 'rims', 'rimColor', 'spoiler'];
+
+const wholeUpTo = (max) => (value) => Number.isSafeInteger(value) && value > 0 && value <= max;
+export const isScore = wholeUpTo(MAX_RECORD);
+const isPoints = wholeUpTo(MAX_POINTS);
+const isName = (value) => typeof value === 'string' && NAME.test(value);
+const isLook = (look) =>
+  LOOK_PARTS.every((part) => isName(look?.[part])) && wholeUpTo(MAX_TIME)(look.changed);
+
+const pick = (object, keyPattern, isValid) => Object.fromEntries(
+  Object.entries(object && typeof object === 'object' ? object : {})
+    .filter(([key, value]) => keyPattern.test(key) && isValid(value)),
+);
+
+/** Vain kelvolliset tiedot. Vialliset kohdat jäävät pois, eivätkä ne vie muita mukanaan. */
+export function cleanProgress(data) {
+  return {
+    version: VERSION,
+    records: pick(data?.records, RECORD_KEY, isScore),
+    counters: pick(data?.counters, COUNTER_ID, isPoints),
+    // Askel 40: pisteillä avatut osat ja autojen valinnat (src/looks.js). Avaamisen säännöt ovat vielä sopimatta.
+    unlocked: [...new Set(Array.isArray(data?.unlocked) ? data.unlocked.filter(isName) : [])].sort(),
+    looks: Object.fromEntries(Object.entries(pick(data?.looks, NAME, isLook)).map(([car, look]) =>
+      [car, Object.fromEntries([...LOOK_PARTS, 'changed'].map((part) => [part, look[part]]))])),
+  };
+}
+
+function mergeMaps(a, b, better) {
+  const merged = { ...a };
+  for (const [key, value] of Object.entries(b)) {
+    if (!Object.hasOwn(merged, key) || better(value, merged[key])) merged[key] = value;
+  }
+  return merged;
+}
+const larger = (a, b) => a > b;
+
+/** Yhdistää kaksi edistymistä. Järjestyksellä ja toistolla ei ole väliä. */
+export function mergeProgress(first, second) {
+  const [a, b] = [cleanProgress(first), cleanProgress(second)];
+  return {
+    version: VERSION,
+    records: mergeMaps(a.records, b.records, larger),
+    counters: mergeMaps(a.counters, b.counters, larger),
+    unlocked: [...new Set([...a.unlocked, ...b.unlocked])].sort(),
+    looks: mergeMaps(a.looks, b.looks, (x, y) => x.changed > y.changed),
+  };
+}
+
+export const totalPoints = ({ counters }) => Object.values(counters).reduce((sum, value) => sum + value, 0);
+
+const sorted = (value) => (value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.keys(value).sort().map((key) => [key, sorted(value[key])])
+  : value);
+/** Onko sisältö sama, kun kenttien järjestystä ei katsota? */
+export const sameProgress = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));

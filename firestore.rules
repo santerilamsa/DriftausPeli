@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Pelaaja näkee ja muuttaa vain omia tietojaan. Muoto on sama kuin tiedostossa src/progressData.js.
+// Pisteet lasketaan selaimessa, joten säännöt rajaavat arvoja mutta eivät voi todistaa niitä ajetuiksi.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{uid} {
+      allow get, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isPlayer(request.resource.data);
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isPlayer(data) {
+      return data.keys().hasAll(['version', 'records', 'counters', 'unlocked', 'looks'])
+        && data.keys().hasOnly(['version', 'records', 'counters', 'unlocked', 'looks'])
+        && data.version is int && data.version == 1
+        && isRecords(data.records)
+        && isCounters(data.counters)
+        && isUnlocked(data.unlocked)
+        && isLooks(data.looks);
+    }
+
+    // Vaihtuvia avaimia ei voi käydä läpi yksitellen, joten avaimet ja arvot tarkistetaan yhdeksi tekstiksi liitettyinä.
+    // Siksi numeroista koostuva teksti kelpaa luvuksi; peli jättää sellaisen lukematta.
+    function isRecords(map) {
+      return map is map && map.size() <= 200 && (map.size() == 0 || (
+        map.keys().join(',').matches('[a-z0-9-]{1,30}[.]p[0-9]{1,4}[.][a-z0-9]{1,8}(,[a-z0-9-]{1,30}[.]p[0-9]{1,4}[.][a-z0-9]{1,8})*')
+        && map.values().join(',').matches('[1-9][0-9]{0,6}(,[1-9][0-9]{0,6})*')));
+    }
+
+    function isCounters(map) {
+      return map is map && map.size() <= 500 && (map.size() == 0 || (
+        map.keys().join(',').matches('[a-z0-9]{8,20}(,[a-z0-9]{8,20})*')
+        && map.values().join(',').matches('[1-9][0-9]{0,11}(,[1-9][0-9]{0,11})*')));
+    }
+
+    function isUnlocked(list) {
+      return list is list && list.size() <= 200 && (list.size() == 0
+        || list.join(',').matches('[a-z][a-z0-9-]{0,29}(,[a-z][a-z0-9-]{0,29})*'));
+    }
+
+    function isLooks(map) {
+      return map is map && map.keys().hasOnly(['viima', 'kulma', 'jyry', 'varjo', 'karhu'])
+        && isLook(map, 'viima') && isLook(map, 'kulma') && isLook(map, 'jyry')
+        && isLook(map, 'varjo') && isLook(map, 'karhu');
+    }
+
+    function isLook(map, car) {
+      return !(car in map) || (map[car] is map
+        && map[car].keys().hasAll(['paint', 'rims', 'rimColor', 'spoiler', 'changed'])
+        && map[car].keys().hasOnly(['paint', 'rims', 'rimColor', 'spoiler', 'changed'])
+        && isPart(map[car].paint) && isPart(map[car].rims) && isPart(map[car].rimColor) && isPart(map[car].spoiler)
+        && map[car].changed is int && map[car].changed > 0 && map[car].changed <= 9999999999999);
+    }
+
+    function isPart(value) {
+      return value is string && value.matches('[a-z][a-z0-9-]{0,29}');
+    }
+  }
+}

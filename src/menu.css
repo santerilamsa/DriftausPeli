@@ -186,6 +186,31 @@
   margin-bottom: 0.75rem;
   color: var(--quiet);
 }
+.menu header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.menu .account-button {
+  padding: 0.35rem 0.8rem;
+  font-size: 1rem;
+}
+.account section {
+  display: grid;
+  gap: inherit;
+}
+.account p {
+  margin: 0;
+}
+.account .quiet {
+  margin-bottom: 0.5rem;
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+.account-message {
+  min-height: 1.4em;
+}
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
 @media (max-height: 1050px) {
   .menu-panel {

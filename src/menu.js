@@ -1,6 +1,6 @@
 import './menu.css';
+import { createAccountView } from './accountView.js';
 import { nextIndex } from './menuCursor.js';
-import { readRecord } from './records.js';
 import { createTrack } from './road.js';
 
 const KEYS = [
@@ -34,12 +34,15 @@ const time = (seconds) => {
 };
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
+export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
     <form class="menu-panel" data-view="main">
-      <h1>Driftaus<span>Peli</span></h1>
+      <header>
+        <h1>Driftaus<span>Peli</span></h1>
+        <button class="account-button" type="button" data-action="account" hidden></button>
+      </header>
       <fieldset>
         <legend>Kenttä</legend>
         ${levels.map(({ id, name, description, points: line }) => `
@@ -77,6 +80,8 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
+  const accountView = createAccountView(account, () => moveCursor(initial()));
+  root.append(accountView.element);
 
   const form = root.querySelector('form');
   form.addEventListener('change', ({ target }) => {
@@ -87,7 +92,7 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
     event.preventDefault();
     onPlay();
   });
-  const actions = { resume: onResume, restart: onRestart, quit: onQuit };
+  const actions = { resume: onResume, restart: onRestart, quit: onQuit, account: openAccount, closeAccount };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
 
   // Ohjaimen valinta piirretään omalla luokalla: selaimen :focus-visible ei näy hiiren jälkeen.
@@ -103,7 +108,8 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
   }
   const boxOf = (element) => element.closest('label') ?? element;
   const find = (selector) => root.querySelector(`[data-view="${view}"] ${selector}`);
-  const initial = () => find(view === 'main' ? 'input:checked' : '.primary');
+  const isShown = (element) => element.getClientRects().length > 0;
+  const initial = () => find(view === 'main' ? 'input:checked' : '.primary:not([hidden], [hidden] *)');
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
 
   /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. */
@@ -114,6 +120,7 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
   }
   function back(element) {
     if (view === 'pause') onResume();
+    else if (view === 'account') leaveAccount();
     else if (view === 'result') onQuit();
     else if (element.name === 'car') moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit') moveCursor(find('[name="car"]:checked'));
@@ -126,7 +133,43 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
     }
   }
 
+  function display(nextView) {
+    view = nextView;
+    root.hidden = !view;
+    for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
+    if (view === 'main') showRecords();
+  }
+
+  function openAccount() {
+    accountView.open();
+    display('account');
+    moveCursor(initial());
+  }
+  function closeAccount() {
+    display('main');
+    moveCursor(find('.account-button'));
+  }
+  /** Poiston vahvistuksesta palataan ensin tilin näkymään. */
+  function leaveAccount() {
+    if (!accountView.cancel()) closeAccount();
+  }
+  window.addEventListener('keydown', ({ code }) => {
+    if (code === 'Escape' && view === 'account') leaveAccount();
+  });
+
   return {
+    /** Kirjautumisen tila muuttui (src/account.js). */
+    setAccount(state) {
+      const button = root.querySelector('.account-button');
+      button.hidden = !state.available;
+      button.textContent = state.signedIn ? 'Tili' : 'Kirjaudu';
+      const hadFocus = accountView.element.contains(document.activeElement);
+      accountView.update(state);
+      if (view === 'main') showRecords();
+      // Painettu painike voi kadota, jolloin valinta siirtyy näkyvään.
+      if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
+    },
+
     setResult(race, isRecord) {
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
@@ -142,7 +185,7 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
     navigate(action) {
       if (!view) return;
       setGamepad(true);
-      const items = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)];
+      const items = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)].filter(isShown);
       const current = items.includes(document.activeElement) ? document.activeElement : initial();
       if (action === 'accept') accept(current);
       else if (action === 'back') back(current);
@@ -154,13 +197,10 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
 
     /** view: 'main', 'pause', 'result' tai null, kun valikko on piilossa. */
     show(nextView, selected) {
-      view = nextView;
       setGamepad(selected.gamepad);
-      root.hidden = !view;
-      for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
       form.level.value = selected.level;
       form.car.value = selected.car;
-      if (view === 'main') showRecords();
+      display(nextView);
       if (view) moveCursor(initial());
       else document.activeElement?.blur();
     },
