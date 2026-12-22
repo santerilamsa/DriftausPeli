@@ -3,9 +3,9 @@ import { FOG_AMOUNT } from './atmosphere.js';
 import { createSmokeTexture } from './smokeTexture.js';
 import { velocityOf, wheelPositions } from './vehicle.js';
 
-const MAX_PUFFS = 95;
-const PUFFS_PER_SECOND = 20; // yhtä luisuvaa rengasta kohti
-const OPACITY = 0.72;
+const MAX_PUFFS = 64;
+const PUFFS_PER_SECOND = 14; // yhtä luisuvaa rengasta kohti
+const OPACITY = 0.85;
 const WIND = { x: 0.35, z: -0.2 };
 
 const vertexShader = /* glsl */ `
@@ -146,7 +146,7 @@ export function createSmoke(lampUniforms) {
       age: 0,
       life: 1.8 + Math.random() * 1.2,
       size: 1.0 + Math.random() * 0.4,
-      growth: 2.9 + Math.random() * 1.5,
+      growth: 2.7 + Math.random() * 1.2,
       angle: Math.random() * Math.PI * 2,
       spin: spread(0.55),
       cloud: Math.floor(Math.random() * 4),

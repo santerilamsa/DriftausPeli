@@ -192,6 +192,7 @@
   .level svg {
     height: 2.4rem;
   }
+  .car small,
   .level small:not([data-record]) {
     display: none;
   }
