@@ -661,21 +661,30 @@ def build_wheel(m):
 
 
 def build_calipers(m):
-    parts = []
+    """Jarrusatulat. Etusatulat ovat omia osiaan, koska ne kääntyvät pyörien mukana."""
+    rear, front = [], []
     for side in (-1, 1):
         for axle in (-AXLE, AXLE):
             arc = [(0.178 * math.cos(a), 0.178 * math.sin(a)) for a in (math.radians(20 + 10 * i) for i in range(8))]
             arc += [(0.105 * math.cos(a), 0.105 * math.sin(a)) for a in (math.radians(90 - 10 * i) for i in range(8))]
             shape = [(axle + y, WHEEL_R + z) for y, z in arc]
             x = side * WHEEL_X
-            parts.append(smooth(add_bevel(prism('caliper', shape, 'x', x - side * 0.02, x + side * 0.032, m['caliper']), 0.004, 2)))
-    return parts
+            part = smooth(add_bevel(prism('caliper', shape, 'x', x - side * 0.02, x + side * 0.032, m['caliper']), 0.004, 2))
+            if axle < 0:
+                rear.append(part)
+                continue
+            part.name = 'CaliperFR' if side > 0 else 'CaliperFL'
+            part.data.transform(Matrix.Translation((-x, -axle, -WHEEL_R)))
+            part.location = (x, axle, WHEEL_R)
+            front.append(part)
+    return rear, front
 
 
 def build_car():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     m = build_materials()
-    body = join(build_shell(m) + build_cabin(m) + build_details(m) + build_calipers(m), 'Body')
+    rear_calipers, front_calipers = build_calipers(m)
+    body = join(build_shell(m) + build_cabin(m) + build_details(m) + rear_calipers, 'Body')
     livery = join(build_livery(m), 'Livery')
     wheel = build_wheel(m)
     wheels = []
@@ -686,7 +695,7 @@ def build_car():
         obj.rotation_euler = (0, 0, 0 if side > 0 else math.pi)
         wheels.append(obj)
     bpy.data.objects.remove(wheel)
-    return body, livery, wheels
+    return body, livery, wheels, front_calipers
 
 
 # ---------------------------------------------------------------- vienti ja esikatselu
@@ -724,10 +733,10 @@ def bake_shadows(objects):
             bpy.ops.object.bake(type='AO')
 
 
-def export(body, livery, wheels, path):
+def export(body, livery, wheels, calipers, path):
     # Raidat liitetään vasta varjojen laskun jälkeen, jotta ne eivät tummenna maalia ympäriltään.
     livery.hide_render = True
-    bake_shadows([body, wheels[0]])
+    bake_shadows([body, wheels[0], *calipers])
     livery.hide_render = False
     white = livery.data.color_attributes.new('ao', 'BYTE_COLOR', 'CORNER')
     for item in white.data:
@@ -775,13 +784,13 @@ def preview(folder):
 
 def main():
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    body, livery, wheels = build_car()
+    body, livery, wheels, calipers = build_car()
     print('KOLMIOT', sum(len(p.vertices) - 2 for o in (body, livery) for p in o.data.polygons),
           '+ 4 x', sum(len(p.vertices) - 2 for p in wheels[0].data.polygons))
     if '--preview' in args:
         preview(args[args.index('--preview') + 1])
     elif '--out' in args:
-        export(body, livery, wheels, args[args.index('--out') + 1])
+        export(body, livery, wheels, calipers, args[args.index('--out') + 1])
 
 
 main()

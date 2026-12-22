@@ -10,6 +10,15 @@ npm install
 npm run dev
 ```
 
+## Ohjaus
+
+| Näppäin | Toiminto |
+|---|---|
+| W / ↑ | Kaasu |
+| S / ↓ | Jarru ja peruutus |
+| A D / ← → | Ohjaus |
+| R | Takaisin lähtöpaikalle |
+
 ## Auton malli
 
 Auto mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
@@ -24,7 +33,7 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 2. Aidomman näköinen auto
 - [x] 3. CI: automaattinen build jokaisella pushilla
 - [x] 4. Auto Blender-mallina
-- [ ] 5. Auton ajaminen (kaasu, jarru, ohjaus) ja seuraava kamera
+- [x] 5. Auton ajaminen (kaasu, jarru, ohjaus) ja seuraava kamera
 - [ ] 6. Driftausfysiikka ja käsijarru
 - [ ] 7. Rengassavu ja jarrutusjäljet
 - [ ] 8. Törmäykset kaiteisiin
