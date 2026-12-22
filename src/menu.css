@@ -1,5 +1,5 @@
 .menu {
-  --line: #e2a52f;
+  --line: #e8e5dc;
   --text: #eef2f6;
   --quiet: #a9b6c4;
   position: fixed;
@@ -134,11 +134,11 @@
 }
 .menu button.primary {
   background: var(--line);
-  color: #14100a;
+  color: #14171b;
   font-weight: 700;
 }
 .menu button.primary:hover {
-  background: #f3ba4a;
+  background: #ffffff;
 }
 .menu button:focus-visible {
   outline: 2px solid var(--text);
@@ -176,7 +176,7 @@
   margin-bottom: 0.75rem;
 }
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
-@media (max-height: 820px) {
+@media (max-height: 940px) {
   .menu-panel {
     gap: 0.5rem;
     padding-block: 1rem;

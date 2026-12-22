@@ -61,3 +61,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 20. Viiman muoto uusiksi ja tarrat pois
 - [x] 21. Neljäs auto: Varjo
 - [x] 22. Viides auto: farmari Karhu
+- [x] 23. Valikon väri
