@@ -15,6 +15,7 @@ import { createResolutionControl } from './resolution.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
+import { createSpeedBlur } from './speedBlur.js';
 import { createAsphaltTexture, createNoiseTexture } from './textures.js';
 import { installToneMapping } from './toneMapping.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
@@ -77,6 +78,7 @@ applyTheme(level.theme);
 
 const chase = createChaseCamera();
 const { camera } = chase;
+const speedBlur = createSpeedBlur(renderer);
 
 const sound = createSound();
 let engine = createDrivetrain();
@@ -197,6 +199,7 @@ renderer.setAnimationLoop((now) => {
   skidMarks.update(vehicle);
   smoke.update(vehicle, dt, camera, tailLights);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
-  else if (dt > 0) chase.update(vehicle, dt);
+  else if (dt > 0) chase.update(vehicle, dt, world.barriers);
   renderer.render(scene, camera);
+  if (mode !== 'menu') speedBlur.render(vehicle, camera);
 });
