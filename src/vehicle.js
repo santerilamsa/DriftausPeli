@@ -59,7 +59,8 @@ const DRIFT_HOLD = 0.42; // kaasu ilman ohjausta
 const DRIFT_COAST = 0.25; // ohjaus ilman kaasua
 const DRIFT_BRAKE = 0.5; // jarrun osuus täyden kaasun kulmasta
 const DRIFT_FAST = 0.8; // kovassa vauhdissa kulma jää loivemmaksi
-const DRIFT_DRAG = 0.18; // luisu syö vauhtia, joten drifti asettuu mutkiin sopivaan nopeuteen
+const DRIFT_DRAG = 0.36; // luisu syö vauhtia, joten drifti asettuu mutkiin sopivaan nopeuteen
+const DRIFT_TURN = 1.4; // luisun veto mutkan sisään etupitoon verrattuna: ilman sitä auto puskee suoraan, vaikka keula kääntyy
 const DRIFT_SPRING = 9;
 const DRIFT_LIMIT = 1; // tätä jyrkemmästä kulmasta auto palautetaan jämäkämmin (rad)
 const DRIFT_DAMPING = 5;
@@ -167,6 +168,13 @@ function targetDrift({ driftAngle, handling, throttle, speed }, { brake, handbra
   return side * (power * held + (1 - power) * DRIFT_COAST * inward);
 }
 
+/** Kulkusuuntaa kääntävä kiihtyvyys (m/s², vasen on positiivinen), kun luisussa ohjataan mutkaan päin. */
+function driftPull({ driftAngle, handling, stability }, { steer }, total) {
+  const side = -Math.sign(driftAngle);
+  const angle = smoothstep(Math.abs(driftAngle), 0.08, 0.5);
+  return side * DRIFT_TURN * handling.frontGrip * angle * Math.max(side * steer, 0) * stability * smoothstep(total, 6, 14);
+}
+
 function step(car, controls, dt) {
   const { handbrake } = controls;
   updateInputs(car, controls, dt);
@@ -202,11 +210,13 @@ function step(car, controls, dt) {
 
   const scrub = speed > 0 ? DRIFT_DRAG * speed * Math.abs(Math.sin(car.driftAngle)) : 0;
 
-  let nextSpeed = speed + (drive - scrub - front * Math.sin(steer) + yawRate * sideSpeed) * dt;
-  let nextSide = sideSpeed + (front * Math.cos(steer) + rear + across - yawRate * speed) * dt;
+  const pull = driftPull(car, controls, total) * dynamic;
+
+  let nextSpeed = speed + (drive - scrub - front * Math.sin(steer) - pull * Math.sin(car.driftAngle) + yawRate * sideSpeed) * dt;
+  let nextSide = sideSpeed + (front * Math.cos(steer) + rear + across + pull * Math.cos(car.driftAngle) - yawRate * speed) * dt;
   let nextYaw = yawRate + ((AXLE * (front * Math.cos(steer) - rear)) / handling.yawInertia) * dt;
 
-  const pathRate = (front + rear) / Math.max(total, 3);
+  const pathRate = (front + rear + pull) / Math.max(total, 3);
   const spring = DRIFT_SPRING * (1 + 2 * smoothstep(Math.abs(car.driftAngle), DRIFT_LIMIT - 0.2, DRIFT_LIMIT + 0.2));
   const stabilise = spring * (car.driftAngle - targetDrift(car, controls)) + DRIFT_DAMPING * (pathRate - yawRate);
   car.stability = Math.max(smoothstep(Math.abs(rearSlip), 0.12, 0.3) * dynamic, car.stability - DRIFT_FADE * dt, 0);
@@ -234,7 +244,7 @@ function step(car, controls, dt) {
   car.x += velocity.x * dt;
   car.z += velocity.z * dt;
 
-  updateBody(car, drive, front + rear + rollingYaw * nextSpeed * (1 - dynamic), dt);
+  updateBody(car, drive, front + rear + pull + rollingYaw * nextSpeed * (1 - dynamic), dt);
 
   const turn = Math.PI * 2;
   const wheelspin = 1 + 0.8 * throttle * sliding;
