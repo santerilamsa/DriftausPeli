@@ -94,15 +94,20 @@ export const SKY_COLOR = /* glsl */ `
 
     float a = atan(d.x, d.z);
     if (aurora > 0.0) {
+      vec2 ring = normalize(d.xz);
       // Kaksi aaltoilevaa verhoa, joiden alareuna on terävä ja yläreuna häipyy.
       for (int i = 0; i < 2; i++) {
         float n = float(i);
-        float base = 0.24 + n * 0.13 + 0.07 * sin(a * 2.0 + n * 2.4) + 0.03 * sin(a * 5.0 + n);
+        float fold = texture2D(clouds, ring * 0.35 + n * 0.4).g - 0.5;
+        float base = 0.24 + n * 0.13 + 0.07 * sin(a * 2.0 + n * 2.4) + 0.16 * fold;
         float h = d.y - base;
-        float curtain = smoothstep(-0.015, 0.03, h) * exp(-max(h, 0.0) * 7.0);
-        float rays = 0.65 + 0.2 * sin(a * 47.0 + 3.0 * sin(a * 9.0)) + 0.15 * sin(a * 113.0);
+        // Säteet ovat epätasaisia: osa yltää korkealle, osa sammuu heti alareunan jälkeen.
+        float thin = texture2D(clouds, ring * (1.9 + 0.02 * d.y) + 0.3 * fold + n * 0.17).g;
+        float tall = mix(11.0, 3.4, smoothstep(0.3, 0.7, thin));
+        float curtain = smoothstep(-0.02, 0.035, h) * exp(-max(h, 0.0) * tall);
+        float rays = (0.35 + 1.1 * smoothstep(0.25, 0.75, thin)) * smoothstep(-0.26, 0.14, fold);
         float sweep = 0.5 + 0.5 * sin(a * 1.0 + 2.6 + n * 1.3);
-        color += aurora * curtain * rays * sweep * mix(vec3(0.03, 0.30, 0.15), vec3(0.16, 0.06, 0.26), clamp(h * 4.0, 0.0, 1.0));
+        color += aurora * curtain * rays * sweep * mix(vec3(0.05, 0.27, 0.14), vec3(0.11, 0.06, 0.17), clamp(h * 3.2, 0.0, 1.0));
       }
     }
     if (city > 0.0) {

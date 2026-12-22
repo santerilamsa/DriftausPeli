@@ -30,7 +30,7 @@ export function createWorld({ points, theme }, surfaces) {
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
   for (const lake of lakes) object.add(lake.object);
   object.add(
-    sky, createGround(surfaces, { ...theme.ground, snowy }, terrain), createRoad(track, surfaces, theme.road),
+    sky, createGround(surfaces, theme.ground, terrain), createRoad(track, surfaces, theme.road, theme.ground),
     scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);

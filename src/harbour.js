@@ -8,7 +8,7 @@ import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
 
 const CONTAINER = [6.06, 2.6, 2.44];
-const CONTAINER_COLORS = [0x9c3b2c, 0x2f5f8f, 0x3f7a5a, 0xb5792c, 0x8b9096, 0x7a3550, 0x2f7f86];
+const CONTAINER_COLORS = [0x7f3a2b, 0x35536f, 0x47624f, 0x9a6d35, 0x84888c, 0x5e3a38, 0x3d6467, 0xa9a599, 0x6d3f2c, 0x2f4258]; // meri-ilman haalistamia
 const YARD_RIGHT = 15; // konttien raja laiturin puolella
 const YARD_MARGIN = 62; // konttikenttä jatkuu näin kauas radan ulkopuolelle
 const TYRE_STACKS = 0.77; // tien metriä kohti
@@ -37,16 +37,28 @@ function createCorrugation() {
     context.save();
     context.translate(0, row * height);
     rect('#a4a4a4', 0, 0, width, height);
+    // Aurinko on haalistanut maalin laikuittain.
+    for (let i = 0; i < 26; i++) rect(`rgb(${random() < 0.5 ? '255 250 240' : '60 56 52'} / ${0.03 + random() * 0.07})`, random() * width - 80, random() * height, 60 + random() * 260, 12 + random() * 90);
     const door = row === 6;
     const name = names[row];
     if (name) {
-      context.font = "800 118px Bahnschrift, 'Segoe UI', sans-serif";
+      context.font = "700 96px Bahnschrift, 'Segoe UI', sans-serif";
+      context.globalAlpha = 0.78;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.fillStyle = row === 2 ? '#26282c' : '#ffffff';
       context.fillText(name, 540, 132, 760);
       rect(row === 2 ? '#26282c' : '#ffffff', 60, 70, 16, 120);
       rect(row === 2 ? '#26282c' : '#ffffff', 88, 70, 16, 120);
+      context.globalAlpha = 1;
+    }
+    // Tunnusnumero yläkulmassa
+    if (row < 6) {
+      context.font = '600 21px Consolas, monospace';
+      context.textAlign = 'right';
+      context.textBaseline = 'middle';
+      context.fillStyle = '#e8e8e4';
+      context.fillText(`${['NLA', 'MRK', 'SMR'][row % 3]}U ${100000 + Math.floor(random() * 899999)} ${row}`, width - 48, 42);
     }
     // Aaltopellin varjot ja valoreunat
     if (!door) {
@@ -75,6 +87,18 @@ function createCorrugation() {
     }
     // Ruostevalumat, kolhut ja kehys
     for (let i = 0; i < 30; i++) rect(`rgb(84 48 26 / ${0.08 + random() * 0.22})`, random() * width, 10 + random() * 130, 2 + random() * 9, 40 + random() * 110);
+    for (let i = 0; i < 46; i++) {
+      // Ruostepesäke ja siitä alas valunut raita
+      const [x, y, size] = [random() * width, random() * height, 2 + random() ** 3 * 16];
+      context.fillStyle = `rgb(${70 + random() * 50} ${36 + random() * 18} 20 / ${0.35 + random() * 0.45})`;
+      context.beginPath();
+      context.ellipse(x, y, size, size * (0.5 + random() * 0.5), 0, 0, Math.PI * 2);
+      context.fill();
+      const run = context.createLinearGradient(0, y, 0, y + size * 9);
+      run.addColorStop(0, 'rgb(86 46 24 / 0.4)');
+      run.addColorStop(1, 'rgb(86 46 24 / 0)');
+      rect(run, x - size * 0.4, y, size * 0.8, size * 9);
+    }
     for (let i = 0; i < 12; i++) rect(`rgb(30 26 24 / ${0.1 + random() * 0.2})`, random() * width, height - 50 + random() * 30, 20 + random() * 90, 8 + random() * 20);
     context.strokeStyle = '#8f8f8f';
     context.lineWidth = 18;
@@ -106,9 +130,39 @@ function createContainerGeometry(length, height, width) {
   return geometry;
 }
 
-function createContainerMaterial() {
+/** Lika ja ruoste kohinasta maailman koordinaateissa, joten samanlaisia pintoja ei synny. low on korkeus, jonka alla roiskeet tummentavat. */
+function weather(shader, noise, low, instanced = 'instanceMatrix * ') {
+  shader.uniforms.dirtNoise = { value: noise };
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvPlace = (${instanced}vec4(position, 1.0)).xyz;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform sampler2D dirtNoise;\nvarying vec3 vPlace;')
+    .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+      {
+        float along = vPlace.x + vPlace.z;
+        vec2 dirt = texture2D(dirtNoise, vec2(along * 0.07, vPlace.y * 0.02)).rg;
+        float grime = dirt.g;
+        float streak = dirt.r;
+        diffuseColor.rgb *= 0.62 + 0.75 * smoothstep(0.3, 0.68, grime);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.042, 0.022), 0.4 * smoothstep(0.5, 0.72, streak) * smoothstep(0.62, 0.36, grime));
+        diffuseColor.rgb *= mix(0.4, 1.0, smoothstep(-0.05, ${low.toFixed(2)}, vPlace.y));
+      }
+    `);
+}
+
+/** Nosturien ja laivojen maalipinta. */
+function createSteelMaterial(noise) {
+  const material = new THREE.MeshLambertMaterial();
+  material.onBeforeCompile = (shader) => weather(shader, noise, 1.5);
+  material.customProgramCacheKey = () => 'steel';
+  return material;
+}
+
+function createContainerMaterial(noise) {
   const material = new THREE.MeshLambertMaterial({ map: createCorrugation() });
   material.onBeforeCompile = (shader) => {
+    weather(shader, noise, 0.9);
     shader.vertexShader = `attribute float face;\nattribute float look;\n${shader.vertexShader}`.replace('#include <uv_vertex>', /* glsl */ `
       #include <uv_vertex>
       vMapUv.y = (${FACES - 1}.0 - (face < 0.0 ? look : face) + clamp(uv.y, 0.006, 0.994)) / ${FACES}.0;
@@ -168,14 +222,15 @@ function createFloodlight(masts) {
     void main() {
       vAt = uv * 2.0 - 1.0;
   `;
-  const make = (geometry, vertexShader, strength) => {
+  /** reach: kuinka suuri osa valosta mahtuu pintaan. Sen ulkopuolelle jäävää mustaa ei piirretä. */
+  const make = (geometry, vertexShader, strength, reach = 1) => {
     const material = new THREE.ShaderMaterial({
       vertexShader: vertices + vertexShader,
       fragmentShader: /* glsl */ `
         varying vec2 vAt;
         varying float vFog;
         void main() {
-          float fall = max(1.0 - dot(vAt, vAt), 0.0);
+          float fall = max(1.0 - ${(reach * reach).toFixed(3)} * dot(vAt, vAt), 0.0);
           gl_FragColor = vec4(vec3(1.0, 0.76, 0.48) * (${strength}) * (1.0 - vFog), 1.0);
           #include <colorspace_fragment>
         }
@@ -188,21 +243,21 @@ function createFloodlight(masts) {
     mesh.renderOrder = 1;
     group.add(mesh);
   };
-  make(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2).translate(0, 0.07, 0), /* glsl */ `
+  make(new THREE.CircleGeometry(38, 24).rotateX(-Math.PI / 2).translate(0, 0.07, 0), /* glsl */ `
       vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
       vFog = fogAmount(distance(world.xyz, cameraPosition), world.y);
       gl_Position = projectionMatrix * viewMatrix * world;
     }`, '0.13 * fall * fall');
-  make(new THREE.PlaneGeometry(1, 1), /* glsl */ `
+  make(new THREE.CircleGeometry(0.5, 16), /* glsl */ `
       vec4 world = instanceMatrix * vec4(0.0, 21.9, 0.0, 1.0);
       vFog = 0.5 * fogAmount(distance(world.xyz, cameraPosition), 21.9);
-      gl_Position = projectionMatrix * (viewMatrix * world + vec4(position.xy * 26.0, 2.5, 0.0));
-    }`, '0.10 * pow(fall, 9.0) + 0.6 * pow(fall, 70.0)');
+      gl_Position = projectionMatrix * (viewMatrix * world + vec4(position.xy * 18.2, 2.5, 0.0));
+    }`, '0.10 * pow(fall, 9.0) + 0.6 * pow(fall, 70.0)', 0.7);
   return group;
 }
 
 /** Konttipinot suorina riveinä kaikkialla, missä tie ei kulje. */
-function createContainers(samples, masts, taken, trucks, random) {
+function createContainers(samples, masts, taken, trucks, random, noise) {
   const [length, height, width] = CONTAINER;
   const items = [];
   const isClear = (x, z) => [-1, 0, 1].every((end) => [-1, 1].every((side) =>
@@ -227,7 +282,7 @@ function createContainers(samples, masts, taken, trucks, random) {
   }
 
   const group = new THREE.Group();
-  const material = createContainerMaterial();
+  const material = createContainerMaterial(noise);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   for (const area of byArea(items)) {
@@ -237,7 +292,7 @@ function createContainers(samples, masts, taken, trucks, random) {
     area.forEach(({ x, y, z, turn = 0 }, i) => {
       mesh.setMatrixAt(i, matrix.makeRotationY(turn).setPosition(x, y, z));
       color.setHex(CONTAINER_COLORS[Math.floor(random() * CONTAINER_COLORS.length)]);
-      mesh.setColorAt(i, color.multiplyScalar((0.85 + random() * 0.45) * (1.45 + 3 * floodAt(masts, x, z))));
+      mesh.setColorAt(i, color.multiplyScalar((0.8 + random() * 0.5) * (2.3 + 2.1 * floodAt(masts, x, z))));
     });
     group.add(mesh);
   }
@@ -258,7 +313,7 @@ function createTyreStacks({ samples, length }) {
   const material = new THREE.MeshLambertMaterial();
   const group = new THREE.Group();
   const matrix = new THREE.Matrix4();
-  const colors = [0x2a2b2d, 0x2a2b2d, 0xb8bcc0, 0x2a2b2d, 0x2a2b2d, 0xa33024].map((hex) => new THREE.Color(hex));
+  const colors = [0x242527, 0x2c2c2d, 0x8f908c, 0x272829, 0x303031, 0x74312a].map((hex) => new THREE.Color(hex));
   const stacks = Math.round(length * TYRE_STACKS);
 
   for (let first = 0; first < stacks; first += TYRE_CHUNK) {
@@ -359,7 +414,7 @@ export function createHarbour(track, surfaces, quay) {
   const masts = planMasts(samples);
   const random = createRandom(21);
   const group = new THREE.Group();
-  const paint = new THREE.MeshLambertMaterial();
+  const paint = createSteelMaterial(surfaces.noise);
 
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(600, 1200).rotateX(-Math.PI / 2),
@@ -369,7 +424,7 @@ export function createHarbour(track, surfaces, quay) {
 
   const { yard, taken } = planYard(samples, masts, random);
   const plain = createPropMaterial();
-  const machines = { shed: () => 0xffffff, truck: (i) => [0xb23a2a, 0x2d5f94, 0xd8d6cf, 0x3b6b52][i % 4], stacker: () => 0xe0a020, cargo: () => 0xffffff };
+  const machines = { shed: () => 0xffffff, truck: (i) => [0x8a3a2c, 0x35536f, 0xb9b7af, 0x47624f][i % 4], stacker: () => 0xe0a020, cargo: () => 0xffffff };
   for (const [model, places] of Object.entries(yard)) {
     const geometry = buildModel(MODELS[model]());
     const lit = places.map((place, i) => ({ ...place, color: new THREE.Color(machines[model](i)).multiplyScalar(1.1 + 1.6 * floodAt(masts, place.x, place.z)) }));
@@ -382,7 +437,7 @@ export function createHarbour(track, surfaces, quay) {
     repeatModel(buildModel(MODELS.mast()), plain, masts),
     createFloodlight(masts), createRoadsigns({ samples }, { posts: false }),
     water,
-    createContainers(samples, masts, taken, yard.truck, random),
+    createContainers(samples, masts, taken, yard.truck, random, surfaces.noise),
     createTyreStacks(track),
     assemble([
       [[1.2, 2.4, 1200], [quay - 0.6, -0.95, -50], 0x8a8a86], // laiturin reuna
