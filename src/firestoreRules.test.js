@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { CARS } from './cars.js';
-import { boardChanges } from './lapTimes.js';
+import { boardChanges } from './leaderboard.js';
 import { cleanProgress } from './progressData.js';
 
 // Tarvitsee Firestoren emulaattorin: npm run test:rules. Ilman sitä testit ohitetaan.
@@ -11,7 +11,7 @@ const skip = !process.env.FIRESTORE_EMULATOR_HOST;
 const look = { paint: 'musta', rims: 'oma', rimColor: 'oma', spoiler: 'siipi', changed: 1766400000000 };
 const valid = cleanProgress({
   records: { 'metsatie.p2.abc123': 12000, 'satama.p2.zz9': 1 },
-  times: { 'metsatie.abc123': '93450.viima', 'satama.zz9': '101000.supra' },
+  cars: { 'metsatie.p2.abc123': 'viima' },
   nick: { name: 'Yö-ajaja 7', changed: 1766400000000 },
   counters: { abcdefgh1234: 45000, zzzzzzzz9999: 999999999999 },
   unlocked: ['siipi', 'huuli'],
@@ -83,7 +83,7 @@ test('suurin sallittu määrä mahtuu sääntöjen rajoihin', { skip }, async ()
   const looks = Object.fromEntries(CARS.map(({ id }) => [id, look]));
   await lib.assertSucceeds(store.setDoc(ref, {
     ...valid, looks, records: many(200, (i) => `kentta-${i}.p2.abc`, 9999999),
-    times: many(200, (i) => `kentta-${i}.abc`, '599999.viima'), counters: many(500, counterId, 999999999999),
+    cars: many(200, (i) => `kentta-${i}.p2.abc`, 'viima'), counters: many(500, counterId, 999999999999),
     unlocked: Array.from({ length: 200 }, (_, i) => `osa-${i}`),
   }));
 });
@@ -91,7 +91,9 @@ test('suurin sallittu määrä mahtuu sääntöjen rajoihin', { skip }, async ()
 const broken = {
   'puuttuva kenttä': ({ looks, ...rest }) => rest,
   'ylimääräinen kenttä': (data) => ({ ...data, sahkoposti: 'x' }),
-  'väärä versio': (data) => ({ ...data, version: 3 }),
+  'väärä versio': (data) => ({ ...data, version: 4 }),
+  'versio 2 uusilla kentillä': (data) => ({ ...data, version: 2 }),
+  'ajat uudessa versiossa': (data) => ({ ...data, times: {} }),
   'vanha versio uusilla kentillä': (data) => ({ ...data, version: 1 }),
   'versio tekstinä': (data) => ({ ...data, version: '1' }),
   'ennätykset listana': (data) => ({ ...data, records: [1] }),
@@ -102,11 +104,11 @@ const broken = {
   'ennätys desimaalina': (data) => ({ ...data, records: { 'a.p2.x': 1.5 } }),
   'ennätys tekstinä': (data) => ({ ...data, records: { 'a.p2.x': 'paljon' } }),
   'liikaa ennätyksiä': (data) => ({ ...data, records: many(201, (i) => `k${i}.p2.a`, 1) }),
-  'puuttuvat ajat': ({ times, ...rest }) => rest,
-  'radan tunniste': (data) => ({ ...data, times: { huono: '93450.viima' } }),
-  'aika numerona': (data) => ({ ...data, times: { 'a.x': 93450 } }),
-  'aika tekstinä': (data) => ({ ...data, times: { 'a.x': 'nopea.viima' } }),
-  'liikaa aikoja': (data) => ({ ...data, times: many(201, (i) => `k${i}.a`, '93450.viima') }),
+  'puuttuvat autot': ({ cars, ...rest }) => rest,
+  'ennätyksen auton avain': (data) => ({ ...data, cars: { huono: 'viima' } }),
+  'ennätyksen auto numerona': (data) => ({ ...data, cars: { 'a.p2.x': 5 } }),
+  'ennätyksen auto': (data) => ({ ...data, cars: { 'a.p2.x': '<b>' } }),
+  'liikaa autoja': (data) => ({ ...data, cars: many(201, (i) => `k${i}.p2.a`, 'viima') }),
   'nimimerkin lisäkenttä': (data) => ({ ...data, nick: { ...data.nick, sahkoposti: 'x' } }),
   'nimimerkin aikaleima': (data) => ({ ...data, nick: { name: 'Kettu', changed: 'nyt' } }),
   'laskurin nimi': (data) => ({ ...data, counters: { LYHYT: 1 } }),
@@ -132,9 +134,17 @@ test('vialliset tiedot hylätään luotaessa ja muutettaessa', { skip }, async (
   }
 });
 
-test('julkaistun peliversion tiedot kelpaavat edelleen, ja ne voi päivittää uuteen muotoon', { skip }, async () => {
-  const { times, nick, ...rest } = valid;
+/** Askeleen 44 pelin tiedot, jotka ovat vielä julki, kun säännöt julkaistaan. */
+const { cars: ignored, ...common } = valid;
+const old = { ...common, version: 2, times: { 'metsatie.abc123': '93450.viima', 'satama.zz9': '101000.supra' } };
+
+test('julkaistujen peliversioiden tiedot kelpaavat edelleen, ja ne voi päivittää uuteen muotoon', { skip }, async () => {
+  const { nick, ...rest } = common;
   await lib.assertSucceeds(store.setDoc(ref, { ...rest, version: 1 }));
+  await lib.assertSucceeds(store.setDoc(ref, old));
+  for (const times of [{ huono: '93450.viima' }, { 'a.x': 93450 }, many(201, (i) => `k${i}.a`, '93450.viima')]) {
+    await lib.assertFails(store.setDoc(ref, { ...old, times }));
+  }
   await lib.assertSucceeds(store.setDoc(ref, valid));
 });
 
@@ -147,56 +157,79 @@ test('nimimerkin ehdot ovat samat kuin pelissä', { skip }, async () => {
   ]) await assert.doesNotReject(lib.assertFails(save(name)), JSON.stringify(name));
 });
 
-const track = 'metsatie.abc123';
+const key = 'metsatie.p2.abc123';
 const rowId = (uid) => createHash('sha256').update(uid).digest('hex');
-const placeOf = (db, uid = 'a', on = track) => store.doc(db, 'boards', on, 'times', rowId(uid));
-const row = { name: valid.nick.name, car: 'viima', time: 93450 };
+const placeOf = (db, uid = 'a', on = key, kind = 'scores') => store.doc(db, 'boards', on, kind, rowId(uid));
+const row = { name: valid.nick.name, car: 'viima', score: 12000 };
 /** Sama tapahtuma kuin pelissä: pelaajan tiedot ja tulostaulun rivit yhdessä. */
 function commit(db, uid, saved, next) {
   const batch = store.writeBatch(db);
   if (next) batch.set(store.doc(db, 'players', uid), next);
   else batch.delete(store.doc(db, 'players', uid));
-  for (const [on, result] of boardChanges(saved, next)) {
-    if (result) batch.set(placeOf(db, uid, on), result);
-    else batch.delete(placeOf(db, uid, on));
+  for (const [kind, on, result] of boardChanges(saved, next)) {
+    if (result) batch.set(placeOf(db, uid, on, kind), result);
+    else batch.delete(placeOf(db, uid, on, kind));
   }
   return batch.commit();
 }
-const withLap = (lap, data = valid) => ({ ...data, times: { ...data.times, [track]: lap } });
+const withScore = (score, car = 'viima') => ({ ...valid, records: { ...valid.records, [key]: score }, cars: car ? { [key]: car } : {} });
+const rowsIn = async (kind, on) => (await store.getDocs(store.query(store.collection(own, 'boards', on, kind), store.limit(10)))).docs.map((each) => each.data());
 
-test('pelaaja vie aikansa listalle, parantaa sitä, vaihtaa nimen ja poistaa sen', { skip }, async () => {
+test('pelaaja vie pisteensä listalle, parantaa niitä, vaihtaa nimen ja poistaa ne', { skip }, async () => {
   await lib.assertSucceeds(commit(own, 'a', null, valid));
-  const faster = withLap('90000.supra');
-  await lib.assertSucceeds(commit(own, 'a', valid, faster));
-  const renamed = { ...faster, nick: { name: 'Uusi nimi', changed: 1766400000001 } };
-  await lib.assertSucceeds(commit(own, 'a', faster, renamed));
-  const list = () => store.getDocs(store.query(store.collection(own, 'boards', track, 'times'), store.limit(10)));
-  assert.deepEqual((await list()).docs.map((each) => each.data()), [{ name: 'Uusi nimi', car: 'supra', time: 90000 }]);
+  assert.deepEqual(await rowsIn('scores', 'satama.p2.zz9'), [{ name: valid.nick.name, car: '', score: 1 }]); // vanha ennätys ilman autoa
+  const better = withScore(15000, 'supra');
+  await lib.assertSucceeds(commit(own, 'a', valid, better));
+  const renamed = { ...better, nick: { name: 'Uusi nimi', changed: 1766400000001 } };
+  await lib.assertSucceeds(commit(own, 'a', better, renamed));
+  assert.deepEqual(await rowsIn('scores', key), [{ name: 'Uusi nimi', car: 'supra', score: 15000 }]);
   await lib.assertSucceeds(commit(own, 'a', renamed, null));
-  assert.equal((await list()).size, 0);
+  assert.deepEqual(await rowsIn('scores', key), []);
 });
 
-test('sata aikaa mahtuu yhteen tapahtumaan', { skip }, async () => {
-  const lots = { ...valid, times: many(100, (i) => `kentta-${i}.abc`, '93450.viima') };
+test('suurin sallittu määrä ennätyksiä mahtuu yhteen tapahtumaan', { skip }, async () => {
+  const lots = { ...valid, records: many(200, (i) => `kentta-${i}.p2.abc`, 9000), cars: many(200, (i) => `kentta-${i}.p2.abc`, 'viima') };
   await lib.assertSucceeds(commit(own, 'a', null, lots));
   await lib.assertSucceeds(commit(own, 'a', lots, null));
+});
+
+test('askeleen 44 peli toimii uusilla säännöillä, ja uusi peli siirtää sen pelaajan', { skip }, async () => {
+  const track = 'metsatie.abc123';
+  const lap = { name: old.nick.name, car: 'viima', time: 93450 };
+  const batch = store.writeBatch(own);
+  batch.set(ref, old);
+  batch.set(placeOf(own, 'a', track, 'times'), lap);
+  batch.set(placeOf(own, 'a', 'satama.zz9', 'times'), { ...lap, car: 'supra', time: 101000 });
+  await lib.assertSucceeds(batch.commit());
+  const guest = store.collection(env.unauthenticatedContext().firestore(), 'boards', track, 'times');
+  await lib.assertSucceeds(store.getDocs(store.query(guest, store.orderBy('time'), store.limit(10))));
+  await lib.assertFails(store.getDocs(guest));
+  await lib.assertFails(store.setDoc(placeOf(own, 'a', track, 'times'), { ...lap, time: 80000 }));
+  const other = env.authenticatedContext('b', google).firestore();
+  await lib.assertFails(store.deleteDoc(placeOf(other, 'a', track, 'times')));
+
+  await lib.assertSucceeds(commit(own, 'a', old, valid));
+  assert.deepEqual(await rowsIn('times', track), []);
+  assert.deepEqual(await rowsIn('times', 'satama.zz9'), []);
+  assert.deepEqual(await rowsIn('scores', key), [row]);
+  await lib.assertFails(store.setDoc(placeOf(own, 'a', track, 'times'), lap)); // aikaa ei voi enää palauttaa
 });
 
 test('listaa saa lukea kuka tahansa, mutta vain rajatusti', { skip }, async () => {
   await commit(own, 'a', null, valid);
   const guest = env.unauthenticatedContext().firestore();
-  const times = store.collection(guest, 'boards', track, 'times');
-  const { docs } = await lib.assertSucceeds(store.getDocs(store.query(times, store.orderBy('time'), store.limit(10))));
+  const scores = store.collection(guest, 'boards', key, 'scores');
+  const { docs } = await lib.assertSucceeds(store.getDocs(store.query(scores, store.orderBy('score', 'desc'), store.limit(10))));
   assert.deepEqual(docs.map((each) => each.data()), [row]);
   assert.ok(!docs[0].ref.path.endsWith('/a'));
-  const faster = store.query(times, store.where('time', '<', 100000), store.limit(50));
-  assert.equal((await lib.assertSucceeds(store.getCountFromServer(faster))).data().count, 1);
+  const better = store.query(scores, store.where('score', '>', 100), store.limit(50));
+  assert.equal((await lib.assertSucceeds(store.getCountFromServer(better))).data().count, 1);
   for (const forbidden of [
-    times, store.query(times, store.orderBy('time')), store.query(times, store.limit(51)),
-    store.query(store.collectionGroup(guest, 'times'), store.limit(10)), store.query(store.collection(guest, 'boards'), store.limit(10)),
+    scores, store.query(scores, store.orderBy('score')), store.query(scores, store.limit(51)),
+    store.query(store.collectionGroup(guest, 'scores'), store.limit(10)), store.query(store.collection(guest, 'boards'), store.limit(10)),
     store.query(store.collection(guest, 'players'), store.limit(1)),
   ]) await lib.assertFails(store.getDocs(forbidden));
-  await lib.assertFails(store.getCountFromServer(times));
+  await lib.assertFails(store.getCountFromServer(scores));
   await lib.assertFails(store.getDoc(placeOf(guest)));
 });
 
@@ -205,35 +238,35 @@ test('toisen riviin ei voi koskea, eikä epäluotettu kirjautuminen pääse list
   const other = env.authenticatedContext('b', google).firestore();
   await store.setDoc(store.doc(other, 'players/b'), valid);
   for (const db of [other, env.unauthenticatedContext().firestore()]) {
-    await lib.assertFails(store.setDoc(placeOf(db, 'a'), { ...row, time: 80000 }));
+    await lib.assertFails(store.setDoc(placeOf(db, 'a'), { ...row, score: 20000 }));
     await lib.assertFails(store.deleteDoc(placeOf(db, 'a')));
-    await lib.assertFails(store.setDoc(store.doc(db, 'boards', track, 'times', 'b'), row)); // tunniste ei ole tiiviste
+    await lib.assertFails(store.setDoc(store.doc(db, 'boards', key, 'scores', 'b'), row)); // tunniste ei ole tiiviste
   }
   await store.deleteDoc(placeOf(own));
-  for (const token of [signedInWith('anonymous'), signedInWith('custom'), signedInWith('password', true, { 'google.com': ['1'] })]) {
-    const db = env.authenticatedContext('a', token).firestore();
+  for (const signIn of [signedInWith('anonymous'), signedInWith('custom'), signedInWith('password', true, { 'google.com': ['1'] })]) {
+    const db = env.authenticatedContext('a', signIn).firestore();
     await lib.assertFails(store.setDoc(placeOf(db), row));
     await lib.assertFails(store.deleteDoc(placeOf(db)));
   }
   await lib.assertSucceeds(store.setDoc(placeOf(own), row));
 });
 
-test('aika ei voi huonontua, olla liian nopea tai poiketa pelaajan tiedoista', { skip }, async () => {
+test('pisteet eivät voi huonontua, olla mahdottomat tai poiketa pelaajan tiedoista', { skip }, async () => {
   await commit(own, 'a', null, valid);
-  await lib.assertFails(commit(own, 'a', valid, withLap('95000.viima')));
-  await lib.assertFails(store.setDoc(placeOf(own), { ...row, time: 90000 })); // ei ole pelaajan omissa ajoissa
+  await lib.assertFails(commit(own, 'a', valid, withScore(11000)));
+  await lib.assertFails(store.setDoc(placeOf(own), { ...row, score: 13000 })); // ei ole pelaajan oma ennätys
   await lib.assertFails(store.setDoc(placeOf(own), { ...row, name: 'Toinen' }));
-  await lib.assertFails(store.setDoc(placeOf(own, 'a', 'keksitty.x'), row));
-  for (const lap of ['39999.viima', '10000.viima', '600001.viima', '80000.lada']) {
-    const next = withLap(lap);
-    await lib.assertSucceeds(store.setDoc(ref, next));
-    const [time, car] = lap.split('.');
-    await assert.doesNotReject(lib.assertFails(store.setDoc(placeOf(own), { ...row, time: Number(time), car })), lap);
+  await lib.assertFails(store.setDoc(placeOf(own), { ...row, car: 'supra' }));
+  await lib.assertFails(store.setDoc(placeOf(own), { ...row, car: '' }));
+  await lib.assertFails(store.setDoc(placeOf(own, 'a', 'keksitty.p2.x'), row));
+  for (const [score, car] of [[250001, 'viima'], [9999999, 'viima'], [20000, 'lada']]) {
+    await lib.assertSucceeds(store.setDoc(ref, withScore(score, car)));
+    await assert.doesNotReject(lib.assertFails(store.setDoc(placeOf(own), { ...row, score, car })), `${score} ${car}`);
     await store.deleteDoc(placeOf(own));
-    await assert.doesNotReject(lib.assertFails(store.setDoc(placeOf(own), { ...row, time: Number(time), car })), lap);
+    await assert.doesNotReject(lib.assertFails(store.setDoc(placeOf(own), { ...row, score, car })), `${score} ${car}`);
   }
   await store.setDoc(ref, valid);
-  for (const bad of [{ ...row, sahkoposti: 'x' }, { ...row, time: '93450' }, { ...row, time: 93450.5 }, { name: row.name, time: row.time }, {}]) {
+  for (const bad of [{ ...row, sahkoposti: 'x' }, { ...row, score: '12000' }, { ...row, score: 12000.5 }, { name: row.name, score: row.score }, {}]) {
     await assert.doesNotReject(lib.assertFails(store.setDoc(placeOf(own), bad)), JSON.stringify(bad));
   }
   await lib.assertSucceeds(store.setDoc(placeOf(own), row));
@@ -242,7 +275,7 @@ test('aika ei voi huonontua, olla liian nopea tai poiketa pelaajan tiedoista', {
 test('jokainen pelin auto ja tuleva bmw kelpaavat', { skip }, async () => {
   for (const car of new Set([...CARS.map(({ id }) => id), 'bmw'])) {
     await env.clearFirestore();
-    await lib.assertSucceeds(commit(own, 'a', null, { ...withLap(`90000.${car}`), looks: { [car]: look } }));
+    await lib.assertSucceeds(commit(own, 'a', null, { ...withScore(250000, car), looks: { [car]: look } }));
   }
 });
 

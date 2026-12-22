@@ -1,7 +1,6 @@
 import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
-import { lapText } from './lapTimes.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
 import { isTyping } from './typing.js';
@@ -31,8 +30,15 @@ function trackOutline(points) {
 
 const points = (value) => `${value.toLocaleString('fi-FI')} pistettä`;
 
+/** Kierrosaika muodossa 1:33,45. */
+function lapText(seconds) {
+  const hundredths = Math.floor(seconds * 100);
+  const rest = String(hundredths % 6000).padStart(4, '0');
+  return `${Math.floor(hundredths / 6000)}:${rest.slice(0, 2)},${rest.slice(2)}`;
+}
+
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, account, readRecord, readTime, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
+export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -43,7 +49,7 @@ export function createMenu({ levels, cars, account, readRecord, readTime, onSele
       </header>
       <fieldset class="levels">
         <legend>Kenttä</legend>
-        <button class="board-button" type="button" data-action="board" hidden>Parhaat ajat</button>
+        <button class="board-button" type="button" data-action="board" hidden>Parhaat pisteet</button>
         ${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
@@ -77,12 +83,12 @@ export function createMenu({ levels, cars, account, readRecord, readTime, onSele
       <p class="result-bonuses"></p>
       <p class="result-advice"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
-      <button type="button" data-action="board" hidden>Parhaat ajat</button>
+      <button type="button" data-action="board" hidden>Parhaat pisteet</button>
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
   const accountView = createAccountView(account, (element) => moveCursor(element ?? initial()), closeAccount);
-  const boardView = createBoardView(account, levels, readTime);
+  const boardView = createBoardView(account, levels, readRecord);
   root.append(accountView.element, boardView.element);
 
   const form = root.querySelector('form');
@@ -135,9 +141,8 @@ export function createMenu({ levels, cars, account, readRecord, readTime, onSele
 
   function showRecords() {
     for (const level of levels) {
-      const [record, time] = [readRecord(level), readTime(level)];
-      root.querySelector(`[data-record="${level.id}"]`).textContent =
-        [record && `Ennätys ${points(record)}`, time && lapText(time)].filter(Boolean).join(', ');
+      const record = readRecord(level);
+      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${points(record)}` : '';
     }
   }
 
@@ -208,10 +213,10 @@ export function createMenu({ levels, cars, account, readRecord, readTime, onSele
       if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
     },
 
-    setResult(race, isRecord, isBestTime) {
+    setResult(race, isRecord) {
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
-        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${lapText(race.time * 1000)}${isBestTime ? ', uusi paras aikasi' : ''}.`;
+        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${lapText(race.time)}.`;
       const { long, speed, wall } = race.earned;
       const bonuses = [['pitkä drifti', long], ['kova vauhti', speed], ['seinän vieressä', wall]]
         .filter(([, value]) => value >= 1)

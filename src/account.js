@@ -1,8 +1,8 @@
 import { MIN_PASSWORD } from './emailSignIn.js';
-import { RANK_LIMIT } from './lapTimes.js';
+import { RANK_LIMIT } from './leaderboard.js';
 import { MAX_NICKNAME, MIN_NICKNAME, nicknameProblem, tidyNickname } from './nickname.js';
 import { VERSION, cleanProgress, mergeProgress, sameProgress } from './progressData.js';
-import { trackKey } from './records.js';
+import { recordKey } from './records.js';
 
 const BOARD_AGE = 60_000; // ms; samaa listaa ei haeta heti uudelleen
 const TIMEOUT = 15_000; // ms; hidas tallennus ei saa jäädä pyörimään
@@ -53,7 +53,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
   let notice = ''; // onnistuneen toiminnon ohje
   let queue = Promise.resolve();
   let pending = null; // jonossa odottava tallennus
-  const boards = new Map(); // haetut listat radan mukaan
+  const boards = new Map(); // haetut listat ennätyksen tunnisteen mukaan
 
   const state = () => ({
     available: Boolean(config), ready: Boolean(cloud), signedIn: Boolean(config && progress.uid()), name: user?.name ?? '',
@@ -216,7 +216,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       changed();
     },
 
-    /** Nimimerkki vie pelaajan parhaat ajat tulostaululle, tyhjä poistaa ne sieltä. */
+    /** Nimimerkki vie pelaajan ennätykset tulostaululle, tyhjä poistaa ne sieltä. */
     setNickname: (text) => act(async () => {
       const name = tidyNickname(text);
       const problem = name && nicknameProblem(name);
@@ -224,26 +224,26 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       progress.setNickname(name);
       await sync();
       if (save === 'failed') throw Object.assign(new Error('Odottaa yhteyttä'), { code: 'nimi/odottaa' });
-    }, () => (text.trim() ? 'Nimimerkki on tallennettu.' : 'Aikasi poistettiin listalta. Ne palaavat, jos valitset nimimerkin uudelleen.')),
+    }, () => (text.trim() ? 'Nimimerkki on tallennettu.' : 'Pisteesi poistettiin listalta. Ne palaavat, jos valitset nimimerkin uudelleen.')),
 
     /**
-     * Kentän tulostaulu: rows ja oma sija (rank), joka on null, jos omaa aikaa ei ole listalla, ja
+     * Kentän tulostaulu: rows ja oma sija (rank), joka on null, jos omaa tulosta ei ole listalla, ja
      * RANK_LIMIT + 1, jos se on kauempana. Haetaan vain pyydettäessä.
      */
     async board(level) {
-      const track = trackKey(level);
+      const key = recordKey(level);
       await inTime(connect());
-      await pending; // juuri ajettu aika ensin listalle
+      await pending; // juuri ajettu tulos ensin listalle
       await queue;
-      const known = boards.get(track);
+      const known = boards.get(key);
       if (known && Date.now() - known.at < BOARD_AGE) return known.result;
       const uid = progress.uid();
-      const rows = await inTime(cloud.board(track, uid));
+      const rows = await inTime(cloud.board(key, uid));
       let rank = rows.findIndex(({ mine }) => mine) + 1 || null;
-      const time = uid && progress.nickname() && save === 'saved' ? progress.readTime(level) : 0;
-      if (!rank && time) rank = Math.min(await inTime(cloud.countFaster(track, time)), RANK_LIMIT) + 1;
+      const score = uid && progress.nickname() && save === 'saved' ? progress.readRecord(level) : 0;
+      if (!rank && score) rank = Math.min(await inTime(cloud.countBetter(key, score)), RANK_LIMIT) + 1;
       const result = { rows, rank };
-      if (progress.uid() === uid) boards.set(track, { at: Date.now(), result });
+      if (progress.uid() === uid) boards.set(key, { at: Date.now(), result });
       return result;
     },
 

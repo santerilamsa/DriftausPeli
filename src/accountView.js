@@ -71,17 +71,17 @@ export function createAccountView(account, onPartChange, onDone) {
       <button type="button" data-part-button="confirm">Poista pilvitiedot</button>
     </section>
     <form data-part="nickname">
-      <p>Parhaat aikasi näkyvät tulostaululla kaikille tällä nimimerkillä. Mukana näkyy vain auto ja aika.</p>
+      <p>Parhaat pisteesi näkyvät tulostaululla kaikille tällä nimimerkillä. Mukana näkyy vain auto.</p>
       <label class="field">Nimimerkki
         <input type="text" name="nickname" autocomplete="off" spellcheck="false" maxlength="${MAX_NICKNAME}" required aria-describedby="nickname-hint">
       </label>
       <p class="quiet" id="nickname-hint">${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä. Älä käytä oikeaa nimeäsi.</p>
       <button class="primary" type="submit">Tallenna</button>
-      <button type="button" data-do="leaveBoard">Poista aikani listalta</button>
+      <button type="button" data-do="leaveBoard">Poista pisteeni listalta</button>
       <button type="button" data-action="leaveAccount">Takaisin</button>
     </form>
     <form data-part="confirm" method="post">
-      <p>Tulokset, tulostaulun ajat ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. <span data-text="confirm"></span></p>
+      <p>Tulokset, tulostaulun rivit ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. <span data-text="confirm"></span></p>
       ${passwordField('current-password')}
       <button class="primary" type="button" data-part-button="in">Peru</button>
       <button type="submit">Poista pysyvästi</button>
@@ -111,7 +111,7 @@ export function createAccountView(account, onPartChange, onDone) {
     for (const section of element.querySelectorAll('[data-part]')) section.hidden = section.dataset.part !== part;
     text('who', state.name ? `Kirjautunut: ${state.name}` : 'Kirjautunut');
     text('total', `Pisteitä yhteensä ${state.total.toLocaleString('fi-FI')}`);
-    text('nickname', state.nickname ? `Nimimerkki ${state.nickname}` : 'Valitse nimimerkki, niin aikasi pääsevät tulostaululle.');
+    text('nickname', state.nickname ? `Nimimerkki ${state.nickname}` : 'Valitse nimimerkki, niin pisteesi pääsevät tulostaululle.');
     find('[data-do="leaveBoard"]').hidden = !state.nickname;
     text('save', SAVE_TEXTS[state.save]);
     text('confirm', state.google ? 'Google pyytää vielä vahvistamaan tilisi.' : 'Vahvista poisto salasanallasi.');

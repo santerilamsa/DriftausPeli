@@ -9,7 +9,7 @@ import {
   collection, connectFirestoreEmulator, doc, getCount, getDocs, getFirestore, limit, orderBy, query, runTransaction, where,
 } from 'firebase/firestore/lite';
 import { createEmailSignIn, createUserGate } from './emailSignIn.js';
-import { BOARD_SIZE, RANK_LIMIT, boardChanges } from './lapTimes.js';
+import { BOARD_SIZE, RANK_LIMIT, boardChanges } from './leaderboard.js';
 
 const describe = (user) => ({
   uid: user.uid,
@@ -35,7 +35,7 @@ export async function connectCloud({ emulator, ...config }) {
   }
   await auth.authStateReady();
 
-  const timesOf = (track) => collection(store, 'boards', track, 'times');
+  const listOf = (kind, key) => collection(store, 'boards', key, kind);
 
   const google = () => {
     const provider = new GoogleAuthProvider();
@@ -90,23 +90,23 @@ export async function connectCloud({ emulator, ...config }) {
         if (next === undefined) return;
         if (next === null) transaction.delete(player);
         else transaction.set(player, next);
-        for (const [track, result] of boardChanges(saved, next)) {
-          const place = doc(timesOf(track), row);
+        for (const [kind, key, result] of boardChanges(saved, next)) {
+          const place = doc(listOf(kind, key), row);
           if (result) transaction.set(place, result);
           else transaction.delete(place);
         }
       });
     },
 
-    /** Radan parhaat ajat. mine kertoo kirjautuneen pelaajan (uid) oman rivin. */
-    async board(track, uid) {
+    /** Kentän parhaat pisteet ennätyksen tunnisteella (key). mine kertoo kirjautuneen pelaajan (uid) oman rivin. */
+    async board(key, uid) {
       const [own, { docs }] = await Promise.all([
-        uid && rowId(uid), getDocs(query(timesOf(track), orderBy('time'), limit(BOARD_SIZE))),
+        uid && rowId(uid), getDocs(query(listOf('scores', key), orderBy('score', 'desc'), limit(BOARD_SIZE))),
       ]);
       return docs.map((row) => ({ ...row.data(), mine: row.id === own }));
     },
-    /** Montako aikaa on nopeampia, enintään RANK_LIMIT. Koko lasku maksaa yhden luvun. */
-    countFaster: async (track, time) =>
-      (await getCount(query(timesOf(track), where('time', '<', time), limit(RANK_LIMIT)))).data().count,
+    /** Montako tulosta on parempia, enintään RANK_LIMIT. Koko lasku maksaa yhden luvun. */
+    countBetter: async (key, score) =>
+      (await getCount(query(listOf('scores', key), where('score', '>', score), limit(RANK_LIMIT)))).data().count,
   };
 }

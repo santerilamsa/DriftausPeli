@@ -1,31 +1,31 @@
 import { CARS } from './cars.js';
-import { RANK_LIMIT, lapText } from './lapTimes.js';
+import { RANK_LIMIT } from './leaderboard.js';
 
 /** Auton nimi ilman merkkiä mahtuu kapeaan sarakkeeseen. */
 const carName = (id) => CARS.find((car) => car.id === id)?.name.split(' ').slice(1).join(' ') ?? '';
 
-/** Miten pelaajan oma aika pääsee listalle, tai '' kun se on jo siellä. */
+/** Miten pelaajan oma tulos pääsee listalle, tai '' kun se on jo siellä. */
 export function boardAdvice({ signedIn, nickname }) {
-  if (!signedIn) return 'Kirjaudu ja valitse nimimerkki, niin aikasi pääsee tulostaululle.';
-  return nickname ? '' : 'Valitse nimimerkki, niin aikasi pääsee tulostaululle.';
+  if (!signedIn) return 'Kirjaudu ja valitse nimimerkki, niin pisteesi pääsevät tulostaululle.';
+  return nickname ? '' : 'Valitse nimimerkki, niin pisteesi pääsevät tulostaululle.';
 }
 
-/** Valikon näkymä kenttien parhaille ajoille. Lista haetaan vain, kun se avataan tai kenttä vaihtuu. */
-export function createBoardView(account, levels, readTime) {
+/** Valikon näkymä kenttien parhaille driftipisteille. Lista haetaan vain, kun se avataan tai kenttä vaihtuu. */
+export function createBoardView(account, levels, readRecord) {
   const element = document.createElement('div');
   element.className = 'menu-panel board';
   element.dataset.view = 'board';
   element.hidden = true;
   element.setAttribute('role', 'dialog');
-  element.setAttribute('aria-label', 'Parhaat ajat');
+  element.setAttribute('aria-label', 'Parhaat pisteet');
   element.innerHTML = `
-    <h2>Parhaat ajat</h2>
+    <h2>Parhaat pisteet</h2>
     <div class="board-levels" role="group" aria-label="Kenttä">
       ${levels.map(({ id, name }) => `<button type="button" data-board-level="${id}">${name}</button>`).join('')}
     </div>
     <div class="board-list">
       <table>
-        <thead><tr><th>Sija</th><th>Nimimerkki</th><th>Auto</th><th>Aika</th></tr></thead>
+        <thead><tr><th>Sija</th><th>Nimimerkki</th><th>Auto</th><th>Pisteet</th></tr></thead>
         <tbody></tbody>
       </table>
       <p class="board-status" role="status"></p>
@@ -45,11 +45,11 @@ export function createBoardView(account, levels, readTime) {
   let failed = false;
   let latest = 0; // vain viimeisin haku saa näkyä
 
-  function rowOf({ name, car, time, mine }, i) {
+  function rowOf({ name, car, score, mine }, i) {
     const row = document.createElement('tr');
     if (mine) row.className = 'mine';
     // Nimi on toisen pelaajan kirjoittama: aina tekstinä, ei koskaan HTML:nä.
-    row.append(...[`${i + 1}.`, name, carName(car), lapText(time)].map((text) => {
+    row.append(...[`${i + 1}.`, name, carName(car), score.toLocaleString('fi-FI')].map((text) => {
       const cell = document.createElement('td');
       cell.textContent = text;
       return cell;
@@ -58,8 +58,8 @@ export function createBoardView(account, levels, readTime) {
   }
 
   function ownText() {
-    const time = readTime(level);
-    const own = time ? `Oma aikasi ${lapText(time)}.` : 'Et ole vielä ajanut tätä kenttää maaliin.';
+    const record = readRecord(level);
+    const own = record ? `Oma ennätyksesi ${record.toLocaleString('fi-FI')}.` : 'Sinulla ei ole vielä pisteitä tältä kentältä.';
     const rank = !result?.rank ? '' : result.rank > RANK_LIMIT ? `Sijasi on yli ${RANK_LIMIT}.` : `Sijasi on ${result.rank}.`;
     return [own, rank, boardAdvice(state)].filter(Boolean).join(' ');
   }
@@ -83,17 +83,17 @@ export function createBoardView(account, levels, readTime) {
     const current = latest;
     result = null;
     failed = false;
-    status = 'Haetaan aikoja…';
+    status = 'Haetaan pisteitä…';
     render();
     try {
       const loaded = await account.board(level);
       if (current !== latest) return;
       result = loaded;
-      status = result.rows.length ? '' : 'Tällä kentällä ei ole vielä aikoja.';
+      status = result.rows.length ? '' : 'Tällä kentällä ei ole vielä pisteitä.';
     } catch {
       if (current !== latest) return;
       failed = true;
-      status = 'Aikoja ei saatu haettua. Tarkista verkkoyhteys.';
+      status = 'Pisteitä ei saatu haettua. Tarkista verkkoyhteys.';
     }
     render();
   }

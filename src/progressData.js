@@ -1,22 +1,22 @@
 import { CARS } from './cars.js';
-import { isFaster, isLap } from './lapTimes.js';
 import { nicknameProblem } from './nickname.js';
 
 /**
- * Pelaajan edistyminen: ennätykset, parhaat ajat, nimimerkki, pisteet ja paikka auton osille.
+ * Pelaajan edistyminen: ennätykset, nimimerkki, pisteet ja paikka auton osille.
  *
  * Pisteet ovat laskureissa, joista kutakin kasvattaa vain yksi selain. Kun tiedot yhdistetään, samasta
  * laskurista jää suurempi luku, joten samat pisteet eivät tule mukaan kahdesti, vaikka yhdistäminen toistuisi.
  * Muodon ja rajat tarkistaa pilvessä firestore.rules: muuta molempia yhdessä.
  */
-export const VERSION = 2; // 2: times ja nick. Vanha peli ei kirjoita uudempien tietojen päälle.
+// 2: nimimerkki ja kierrosajat, 3: ennätysten autot aikojen tilalla. Vanha peli ei kirjoita uudempien tietojen päälle.
+export const VERSION = 3;
 const RECORD_KEY = /^[a-z0-9-]{1,30}\.p[0-9]{1,4}\.[a-z0-9]{1,8}$/;
-const TRACK_KEY = /^[a-z0-9-]{1,30}\.[a-z0-9]{1,8}$/;
 const COUNTER_ID = /^[a-z0-9]{8,20}$/;
 const NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_RECORD = 9_999_999;
 const MAX_POINTS = 999_999_999_999;
 const MAX_TIME = 9_999_999_999_999;
+const RECORD_CAR = /^[a-z]{1,20}$/; // voi olla uudemmasta peliversiosta
 const CAR_ID = new RegExp(`^(${CARS.map(({ id }) => id).join('|')})$`);
 const LOOK_PARTS = ['paint', 'rims', 'rimColor', 'spoiler'];
 
@@ -39,10 +39,13 @@ const pick = (object, keyPattern, isValid) => Object.fromEntries(
 
 /** Vain kelvolliset tiedot. Vialliset kohdat jäävät pois, eivätkä ne vie muita mukanaan. */
 export function cleanProgress(data) {
+  const records = pick(data?.records, RECORD_KEY, isScore);
   return {
     version: VERSION,
-    records: pick(data?.records, RECORD_KEY, isScore),
-    times: pick(data?.times, TRACK_KEY, isLap),
+    records,
+    // Auto, jolla ennätys ajettiin. Vanhoista ennätyksistä se puuttuu.
+    cars: Object.fromEntries(Object.entries(pick(data?.cars, RECORD_KEY, (car) => typeof car === 'string' && RECORD_CAR.test(car)))
+      .filter(([key]) => Object.hasOwn(records, key))),
     nick: isNick(data?.nick) ? { name: data.nick.name, changed: data.nick.changed } : { ...NO_NICK },
     counters: pick(data?.counters, COUNTER_ID, isPoints),
     // Askel 40: pisteillä avatut osat ja autojen valinnat (src/looks.js). Avaamisen säännöt ovat vielä sopimatta.
@@ -61,15 +64,26 @@ function mergeMaps(a, b, better) {
   return merged;
 }
 const larger = (a, b) => a > b;
+
+/** Ennätyksen auto tulee samasta paikasta kuin ennätys. Tasapisteissä järjestys on aina sama. */
+function mergeCars(records, a, b) {
+  const cars = {};
+  for (const [key, score] of Object.entries(records)) {
+    const [car] = [a, b].filter((each) => each.records[key] === score && each.cars[key]).map((each) => each.cars[key]).sort();
+    if (car) cars[key] = car;
+  }
+  return cars;
+}
 const newerNick = (a, b) => (a.changed > b.changed || (a.changed === b.changed && a.name > b.name) ? a : b);
 
 /** Yhdistää kaksi edistymistä. Järjestyksellä ja toistolla ei ole väliä. */
 export function mergeProgress(first, second) {
   const [a, b] = [cleanProgress(first), cleanProgress(second)];
+  const records = mergeMaps(a.records, b.records, larger);
   return {
     version: VERSION,
-    records: mergeMaps(a.records, b.records, larger),
-    times: mergeMaps(a.times, b.times, isFaster),
+    records,
+    cars: mergeCars(records, a, b),
     nick: newerNick(a.nick, b.nick),
     counters: mergeMaps(a.counters, b.counters, larger),
     unlocked: [...new Set([...a.unlocked, ...b.unlocked])].sort(),

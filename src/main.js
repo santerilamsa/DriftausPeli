@@ -145,7 +145,7 @@ function selectLevel(id) {
 }
 
 function finish() {
-  menu.setResult(race, progress.finishLap(level, race.score), progress.finishTime(level, carId, race.time));
+  menu.setResult(race, progress.finishLap(level, race.score, carId));
   account.sync();
   finishedAt = performance.now();
   setMode('finished');
@@ -188,7 +188,6 @@ const menu = createMenu({
   cars: CARS,
   account,
   readRecord: progress.readRecord,
-  readTime: progress.readTime,
   onSelectLevel: selectLevel,
   onSelectCar(id) {
     carId = carOf(id).id;
