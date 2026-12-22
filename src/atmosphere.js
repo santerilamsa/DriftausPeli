@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-export const FOG_COLOR = 0x101a27;
 const FOG_DENSITY = 0.0035; // tasainen utu
 const GROUND_FOG = 0.011; // maan pinnassa makaava sumu
 const FOG_HEIGHT = 2.6; // metriä, jossa maasumu ohenee kolmasosaan
@@ -22,7 +21,7 @@ export const FOG_AMOUNT = /* glsl */ `
 
 /** Korvaa Three.js:n sumun korkeuden mukaan ohenevalla. Kutsuttava ennen materiaalien luontia. */
 export function installHeightFog(scene) {
-  scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
+  scene.fog = new THREE.FogExp2(0x000000, FOG_DENSITY); // väri tulee kentästä
   THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
     #ifdef USE_FOG
       varying vec3 vFogView;
@@ -52,10 +51,16 @@ export function installHeightFog(scene) {
   `;
 }
 
-/** Yötaivas: tähdet, kuun kajo ja metsäisten mäkien siluetti. */
-export function createSky() {
+/** Yötaivas: tähdet ja kuun kajo sekä kentän mukaan mäet, revontulet tai kaupungin valot. */
+export function createSky({ fog, sky: { zenith, hills, aurora, city } }) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { horizon: { value: new THREE.Color(FOG_COLOR) } },
+    uniforms: {
+      horizon: { value: new THREE.Color(fog) },
+      zenith: { value: new THREE.Color(zenith) },
+      hills: { value: hills },
+      aurora: { value: aurora },
+      city: { value: city },
+    },
     vertexShader: /* glsl */ `
       varying vec3 vDirection;
       void main() {
@@ -66,6 +71,10 @@ export function createSky() {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 horizon;
+      uniform vec3 zenith;
+      uniform float hills;
+      uniform float aurora;
+      uniform float city;
       varying vec3 vDirection;
       float hash(vec3 p) {
         p = fract(p * 0.3183 + 0.1);
@@ -75,7 +84,7 @@ export function createSky() {
       void main() {
         vec3 d = normalize(vDirection);
         float up = max(d.y, 0.0);
-        vec3 color = mix(horizon * 1.25, vec3(0.0022, 0.0045, 0.011), 1.0 - exp(-up * 5.0));
+        vec3 color = mix(horizon * 1.25, zenith, 1.0 - exp(-up * 5.0));
 
         vec3 moon = normalize(vec3(0.5, 0.42, -0.75));
         float glow = max(dot(d, moon), 0.0);
@@ -87,10 +96,30 @@ export function createSky() {
         color += vec3(0.55, 0.62, 0.75) * star * smoothstep(0.12, 0.4, up) * (0.3 + 0.7 * hash(cell + 7.0));
 
         float a = atan(d.x, d.z);
+        if (aurora > 0.0) {
+          // Kaksi aaltoilevaa verhoa, joiden alareuna on terävä ja yläreuna häipyy.
+          for (int i = 0; i < 2; i++) {
+            float n = float(i);
+            float base = 0.24 + n * 0.13 + 0.07 * sin(a * 2.0 + n * 2.4) + 0.03 * sin(a * 5.0 + n);
+            float h = d.y - base;
+            float curtain = smoothstep(-0.015, 0.03, h) * exp(-max(h, 0.0) * 7.0);
+            float rays = 0.65 + 0.2 * sin(a * 47.0 + 3.0 * sin(a * 9.0)) + 0.15 * sin(a * 113.0);
+            float sweep = 0.5 + 0.5 * sin(a * 1.0 + 2.6 + n * 1.3);
+            color += aurora * curtain * rays * sweep * mix(vec3(0.03, 0.30, 0.15), vec3(0.16, 0.06, 0.26), clamp(h * 4.0, 0.0, 1.0));
+          }
+        }
+        if (city > 0.0) {
+          color += city * vec3(0.10, 0.055, 0.025) * exp(-up * 9.0);
+          float block = floor(a * 40.0);
+          float roof = 0.012 + 0.05 * hash(vec3(block, 1.0, 2.0)) * step(0.35, hash(vec3(block, 5.0, 3.0)));
+          vec2 grid = vec2(a * 480.0, d.y * 420.0);
+          float window = step(0.8, hash(vec3(floor(grid), 4.0))) * step(0.3, fract(grid.x)) * step(0.4, fract(grid.y));
+          color = mix(color, horizon * 0.5 + window * vec3(0.5, 0.33, 0.15), step(d.y, roof));
+        }
         float ridge = 0.075 + 0.028 * sin(a * 3.0 + 1.0) + 0.018 * sin(a * 7.0 + 4.0)
           + 0.006 * sin(a * 23.0) + 0.003 * abs(sin(a * 190.0)) + 0.002 * abs(sin(a * 411.0));
-        color = mix(horizon * 0.62, color, smoothstep(ridge - 0.002, ridge + 0.002, d.y));
-        color = mix(horizon, color, smoothstep(-0.01, 0.07, d.y));
+        color = mix(horizon * 0.62, color, max(smoothstep(ridge - 0.002, ridge + 0.002, d.y), 1.0 - hills));
+        color = mix(horizon, color, smoothstep(-0.01, mix(0.07, 0.015, city), d.y));
 
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>

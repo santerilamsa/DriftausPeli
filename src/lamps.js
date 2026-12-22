@@ -6,7 +6,6 @@ const LAMP_HEIGHT = 7.5;
 const POLE_OFFSET = EDGE_OFFSET + 0.6; // tolppa ajettavan alueen ulkopuolella
 const ARM = POLE_OFFSET - 5.5; // varsi, joka tuo lampun tien reunan ylle
 const LAMP_BRIGHTNESS = 420;
-const LAMP_COLOR = 0xdce9ff;
 const REAL_LIGHTS = 2; // oikeat valot seuraavat autoa, muut lamput ovat kevyitä valeita
 const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
 
@@ -26,9 +25,9 @@ function createGlowTexture() {
 }
 
 /** Sumussa näkyvä valokeila lampun alla. */
-function createBeamMaterial() {
+function createBeamMaterial(color) {
   return new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(LAMP_COLOR) } },
+    uniforms: { color: { value: new THREE.Color(color) } },
     vertexShader: /* glsl */ `
       varying float vFade;
       varying vec3 vNormalView;
@@ -62,7 +61,7 @@ function createBeamMaterial() {
   });
 }
 
-export function createLamps({ samples }) {
+export function createLamps({ samples }, lampColor) {
   const group = new THREE.Group();
   const places = [];
   for (let i = 8; i < samples.length; i += LAMP_SPACING) {
@@ -87,21 +86,21 @@ export function createLamps({ samples }) {
   repeat(new THREE.CylinderGeometry(0.07, 0.11, LAMP_HEIGHT, 8), metal, 0, LAMP_HEIGHT / 2);
   repeat(new THREE.BoxGeometry(ARM, 0.09, 0.09), metal, ARM / 2, LAMP_HEIGHT);
   repeat(
-    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: LAMP_COLOR }), ARM, LAMP_HEIGHT - 0.06,
+    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: lampColor }), ARM, LAMP_HEIGHT - 0.06,
   );
 
   const glowTexture = createGlowTexture();
   repeat(new THREE.PlaneGeometry(22, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-    map: glowTexture, color: LAMP_COLOR, transparent: true, opacity: 0.2, fog: false,
+    map: glowTexture, color: lampColor, transparent: true, opacity: 0.2, fog: false,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }), ARM + 1.9, 0.08);
   const beam = repeat(
-    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
+    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(lampColor), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
   );
   beam.renderOrder = 1;
 
   const glow = new THREE.SpriteMaterial({
-    map: glowTexture, color: LAMP_COLOR, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
+    map: glowTexture, color: lampColor, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
   });
   const heads = places.map((matrix) => {
     const halo = new THREE.Sprite(glow);
@@ -115,14 +114,14 @@ export function createLamps({ samples }) {
   });
 
   const lights = Array.from({ length: REAL_LIGHTS }, () => {
-    const light = new THREE.SpotLight(LAMP_COLOR, 0, 32, 1.15, 0.8, 2);
+    const light = new THREE.SpotLight(lampColor, 0, 32, 1.15, 0.8, 2);
     group.add(light, light.target);
     return light;
   });
   const byDistance = (x, z) => heads
     .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))
     .sort((a, b) => a.distance - b.distance);
-  const reflectionColor = new THREE.Color(LAMP_COLOR).multiplyScalar(LAMP_BRIGHTNESS);
+  const reflectionColor = new THREE.Color(lampColor).multiplyScalar(LAMP_BRIGHTNESS);
 
   return {
     object: group,

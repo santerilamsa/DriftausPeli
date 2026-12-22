@@ -6,15 +6,20 @@ export const MAX_REFLECTIONS = 8;
  * Märät pinnat. Valojen heijastukset lasketaan suoraan varjostimessa mikropintamallilla,
  * joten koko maisemaa ei tarvitse piirtää toiseen kertaan peilikuvana.
  */
-export function createWetSurfaces(noise, skyColor) {
+export function createWetSurfaces(noise) {
   const uniforms = {
     wetNoise: { value: noise },
-    wetSky: { value: new THREE.Color(skyColor) },
+    wetSky: { value: new THREE.Color() },
     reflectPosition: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Vector3(0, -100, 0)) },
     reflectColor: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Color(0, 0, 0)) },
   };
 
   return {
+    /** Taivaan väri, joka heijastuu loivassa kulmassa. */
+    setSky(color) {
+      uniforms.wetSky.value.set(color);
+    },
+
     /** Asettaa heijastuvat valot: [{ position, color }]. */
     setLights(lights) {
       for (let i = 0; i < MAX_REFLECTIONS; i++) {
@@ -28,8 +33,8 @@ export function createWetSurfaces(noise, skyColor) {
       }
     },
 
-    /** Lisää materiaaliin rakeisuuden ja märkyyden. wetness 0 = kuiva, 1 = märkä. */
-    apply(material, { wetness, grain }) {
+    /** Lisää materiaaliin rakeisuuden ja märkyyden. wetness 0 = kuiva, 1 = märkä; snow 1 = lumiläiskiä. */
+    apply(material, { wetness, grain, snow = 0 }) {
       const wet = wetness > 0;
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
@@ -50,6 +55,8 @@ export function createWetSurfaces(noise, skyColor) {
             float puddle = ${wet ? 'smoothstep(0.47, 0.60, patches)' : '0.0'};
             diffuseColor.rgb *= 1.0 + ${grain.toFixed(2)} * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5);
             diffuseColor.rgb *= 1.0 - 0.5 * puddle;
+            float snowCover = ${snow.toFixed(1)} * smoothstep(0.44, 0.34, patches + 0.16 * (fineNoise.r - 0.5));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.38, 0.43) * (0.8 + 0.4 * fineNoise.r), snowCover);
           `)
           .replace('#include <opaque_fragment>', /* glsl */ `
             ${wet ? /* glsl */ `
@@ -73,12 +80,12 @@ export function createWetSurfaces(noise, skyColor) {
                 mirrored += reflectColor[i] * lobe * fresnel * 0.25 / (lh * lh + 0.1) * max(l.y, 0.0) / d2;
               }
               float skyFresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
-              outgoingLight += ${wetness.toFixed(2)} * (0.4 + 0.6 * puddle) * (mirrored + wetSky * skyFresnel);
+              outgoingLight += (1.0 - snowCover) * ${wetness.toFixed(2)} * (0.4 + 0.6 * puddle) * (mirrored + wetSky * skyFresnel);
             ` : ''}
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}`;
       return material;
     },
   };

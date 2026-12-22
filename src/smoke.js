@@ -73,7 +73,7 @@ const fragmentShader = /* glsl */ `
  * Luisuvien takarenkaiden savu yhtenä piirtokutsuna.
  * brightnessAt(x, z) kertoo katuvalojen kirkkauden välillä 0–1.
  */
-export function createSmoke(fogColor, brightnessAt) {
+export function createSmoke(brightnessAt) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = quad.index;
@@ -90,7 +90,7 @@ export function createSmoke(fogColor, brightnessAt) {
     fragmentShader,
     uniforms: {
       map: { value: createPuffTexture() },
-      fogColor: { value: new THREE.Color(fogColor) },
+      fogColor: { value: new THREE.Color() },
     },
     transparent: true,
     depthWrite: false,
@@ -123,6 +123,9 @@ export function createSmoke(fogColor, brightnessAt) {
 
   return {
     object: mesh,
+    setFog(color) {
+      mesh.material.uniforms.fogColor.value.set(color);
+    },
     clear() {
       puffs = [];
       geometry.instanceCount = 0;
