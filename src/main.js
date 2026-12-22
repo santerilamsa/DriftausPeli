@@ -1,20 +1,19 @@
 import * as THREE from 'three';
-import { FOG_COLOR, createSky, installHeightFog } from './atmosphere.js';
-import { createBarriers } from './barriers.js';
+import { FOG_COLOR, installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
-import { createForest } from './forest.js';
-import { createLamps } from './lamps.js';
+import { LEVELS } from './levels.js';
+import { createMenu } from './menu.js';
 import { createResolutionControl } from './resolution.js';
-import { RAIL_OFFSET, createGround, createRoad, createTrack } from './road.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
 import { createNoiseTexture } from './textures.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
+import { createWorld } from './world.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const adjustResolution = createResolutionControl(
@@ -28,20 +27,11 @@ const scene = new THREE.Scene();
 installHeightFog(scene);
 scene.add(new THREE.HemisphereLight(0x6f8fc0, 0x1a2015, 1.6));
 
-const track = createTrack();
-const lamps = createLamps(track);
 const surfaces = createWetSurfaces(createNoiseTexture(), FOG_COLOR);
-scene.add(createSky(), createGround(surfaces), createRoad(track, surfaces), createForest(track), lamps.object);
-
-// Auto lähtee oikealta kaistalta tien suuntaan
-const start = track.samples[0];
-const createAtStart = () => createVehicle({
-  x: start.position.x + start.right.x * 2.6,
-  z: start.position.z + start.right.z * 2.6,
-  heading: Math.atan2(-start.tangent.x, -start.tangent.z),
-});
-let vehicle = createAtStart();
-const barriers = createBarriers(track.samples, RAIL_OFFSET);
+let level = LEVELS[0];
+let world = createWorld(level, surfaces);
+let vehicle = createVehicle(world.start);
+scene.add(world.object);
 const car = await createCar(renderer);
 scene.add(car.object);
 
@@ -56,25 +46,73 @@ moon.shadow.normalBias = 0.03;
 scene.add(moon);
 
 const skidMarks = createSkidMarks();
-const smoke = createSmoke(FOG_COLOR, lamps.brightnessAt);
+const smoke = createSmoke(FOG_COLOR, (x, z) => world.lamps.brightnessAt(x, z));
 scene.add(skidMarks.object, smoke.object);
 
 const chase = createChaseCamera();
 const { camera } = chase;
-chase.snap(vehicle);
 
 const sound = createSound();
 let engine = createDrivetrain();
 
+/** Tila on 'menu', 'driving' tai 'paused'. */
+let mode;
+
 function restart() {
-  vehicle = createAtStart();
+  vehicle = createVehicle(world.start);
   engine = createDrivetrain();
-  barriers.reset();
+  world.barriers.reset();
   skidMarks.clear();
   smoke.clear();
   chase.snap(vehicle);
 }
-const controls = createControls({ onKey: sound.start, onReset: restart, onMute: sound.toggleMute });
+
+function setMode(next) {
+  mode = next;
+  controls.setEnabled(mode === 'driving');
+  sound.setPlaying(mode === 'driving');
+  menu.show({ menu: 'main', paused: 'pause', driving: null }[mode], level.id);
+}
+
+function selectLevel(id) {
+  if (id === level.id) return;
+  level = LEVELS.find((candidate) => candidate.id === id);
+  scene.remove(world.object);
+  world.dispose();
+  world = createWorld(level, surfaces);
+  scene.add(world.object);
+  restart();
+}
+
+function play() {
+  restart();
+  setMode('driving');
+}
+
+const controls = createControls({
+  onReset: restart,
+  onMute: sound.toggleMute,
+  onPause() {
+    if (mode === 'driving') setMode('paused');
+    else if (mode === 'paused') setMode('driving');
+  },
+});
+const menu = createMenu({
+  levels: LEVELS,
+  onSelect: selectLevel,
+  onPlay: play,
+  onResume: () => setMode('driving'),
+  onRestart: play,
+  onQuit() {
+    restart();
+    setMode('menu');
+  },
+});
+setMode('menu');
+// Ikkunasta poistuminen pysäyttää pelin.
+window.addEventListener('blur', () => {
+  if (mode === 'driving') setMode('paused');
+});
 
 function resize() {
   const { clientWidth: width, clientHeight: height } = document.documentElement;
@@ -90,23 +128,24 @@ let previous = performance.now();
 renderer.setAnimationLoop((now) => {
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
   const elapsed = Math.max(now - previous, 0) / 1000;
-  const dt = Math.min(elapsed, 0.1);
+  const dt = mode === 'driving' ? Math.min(elapsed, 0.1) : 0;
   previous = now;
   adjustResolution(elapsed);
 
   if (dt > 0) {
     const input = controls.read();
-    updateVehicle(vehicle, input, dt, barriers);
+    updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);
     sound.update(vehicle, engine, dt);
   }
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
-  lamps.update(vehicle);
+  world.lamps.update(vehicle);
   const tailLights = car.tailLights();
-  surfaces.setLights([...tailLights, ...lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
+  surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
   smoke.update(vehicle, dt);
-  chase.update(vehicle, dt);
+  if (mode === 'menu') chase.showcase(vehicle, now / 1000);
+  else if (mode === 'driving') chase.update(vehicle, dt);
   renderer.render(scene, camera);
 });

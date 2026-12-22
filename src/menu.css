@@ -1,0 +1,141 @@
+.menu {
+  --line: #e2a52f;
+  --text: #eef2f6;
+  --quiet: #a9b6c4;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow-y: auto;
+  color: var(--text);
+  font: 16px/1.4 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  background: linear-gradient(90deg, rgb(4 8 14 / 0.88) 0, rgb(4 8 14 / 0.7) 26rem, transparent 46rem);
+}
+.menu[hidden],
+.menu [hidden] {
+  display: none;
+}
+.menu-panel {
+  box-sizing: border-box;
+  width: min(27rem, 100%);
+  margin: auto 0;
+  padding: 2rem 1.5rem 2rem clamp(1.5rem, 5vw, 4.5rem);
+  display: grid;
+  gap: 0.75rem;
+}
+.menu h1,
+.menu h2 {
+  margin: 0 0 0.75rem;
+  font-size: 3.1rem;
+  font-stretch: condensed;
+  font-weight: 700;
+  line-height: 1;
+}
+.menu h1 span {
+  color: var(--line);
+}
+.menu fieldset {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.menu legend {
+  padding: 0 0 0.5rem;
+  color: var(--quiet);
+}
+.level {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.7rem 0.9rem;
+  border-radius: 6px;
+  background: rgb(150 180 215 / 0.09);
+  cursor: pointer;
+}
+.level:hover {
+  background: rgb(150 180 215 / 0.16);
+}
+.level:has(:checked) {
+  background: rgb(150 180 215 / 0.2);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.level:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.level input {
+  position: absolute;
+  opacity: 0;
+}
+.level svg {
+  width: 4rem;
+  height: 3.4rem;
+}
+.level polygon {
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.level :checked + svg polygon {
+  stroke: var(--line);
+}
+.level strong {
+  display: block;
+  font-size: 1.15rem;
+}
+.level small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.86rem;
+}
+.menu button {
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(150 180 215 / 0.14);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:hover {
+  background: rgb(150 180 215 / 0.26);
+}
+.menu button.primary {
+  background: var(--line);
+  color: #14100a;
+  font-weight: 700;
+}
+.menu button.primary:hover {
+  background: #f3ba4a;
+}
+.menu button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.5rem 0 0;
+  color: var(--quiet);
+  font-size: 0.88rem;
+}
+.keys div {
+  display: flex;
+  gap: 0.35rem;
+}
+.keys dt {
+  color: var(--text);
+  font-weight: 700;
+}
+.keys dd {
+  margin: 0;
+}
