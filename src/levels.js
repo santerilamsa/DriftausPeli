@@ -64,4 +64,26 @@ export const LEVELS = [
       ground: { color: 0x34343a, eastEdge: 36 },
     },
   },
+  {
+    id: 'kaupunki',
+    name: 'Kaupunki',
+    description: 'Neonvaloja ja märkiä katuja. Pitkiä suoria, kulmia ja tunneli.',
+    points: [
+      [0, 0], [0, -70], [0, -135], [-24, -172], [-80, -180], [-124, -160],
+      [-136, -112], [-160, -76], [-215, -68], [-250, -38], [-254, 20],
+      [-228, 58], [-170, 68], [-100, 68], [-38, 62],
+    ],
+    theme: {
+      scenery: 'city',
+      tunnel: [0.7, 0.83], // osuus kierroksesta
+      fog: 0x1b1728,
+      sky: { zenith: 0x090a18, hills: 0, aurora: 0, city: 1 },
+      ambient: { sky: 0x8a86b0, ground: 0x2a2230, intensity: 1.35 },
+      moonlight: 0.5,
+      lamps: 0xffd9b0,
+      lampPower: 0.8,
+      road: { asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0 },
+      ground: { color: 0x2c2c32 },
+    },
+  },
 ];

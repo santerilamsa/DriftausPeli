@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EDGE_OFFSET } from './road.js';
+import { tunnelRange } from './tunnel.js';
 
 const LAMP_SPACING = 28; // näytepisteitä lamppujen välissä
 const LAMP_HEIGHT = 7.5;
@@ -60,9 +61,12 @@ function createBeamMaterial(color) {
   });
 }
 
-export function createLamps({ samples }, lampColor) {
+/** Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
+export function createLamps({ samples }, lampColor, tunnel) {
   const group = new THREE.Group();
   const places = [];
+  const standing = [];
+  const [tunnelStart, tunnelEnd] = tunnelRange(tunnel, samples.length);
   for (let i = 8; i < samples.length; i += LAMP_SPACING) {
     const { position, right } = samples[i];
     const side = places.length % 2 === 0 ? 1 : -1;
@@ -72,12 +76,13 @@ export function createLamps({ samples }, lampColor) {
     lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);
     lamp.updateMatrix();
     places.push(lamp.matrix.clone());
+    if (i < tunnelStart - 6 || i > tunnelEnd + 6) standing.push(places.at(-1));
   }
 
   /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. */
   const repeat = (geometry, material, x, y) => {
-    const mesh = new THREE.InstancedMesh(geometry.translate(x, y, 0), material, places.length);
-    places.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    const mesh = new THREE.InstancedMesh(geometry.translate(x, y, 0), material, standing.length);
+    standing.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     group.add(mesh);
     return mesh;
   };
@@ -105,7 +110,7 @@ export function createLamps({ samples }, lampColor) {
     const halo = new THREE.Sprite(glow);
     halo.position.set(ARM, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
     halo.scale.setScalar(6.5);
-    group.add(halo);
+    if (standing.includes(matrix)) group.add(halo);
     return {
       light: new THREE.Vector3(ARM, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
       target: new THREE.Vector3(ARM + 1.9, 0, 0).applyMatrix4(matrix),

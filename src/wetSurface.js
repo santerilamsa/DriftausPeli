@@ -16,6 +16,8 @@ export function createWetSurfaces(noise, asphalt) {
   };
 
   return {
+    noise,
+
     /** Taivaan väri, joka heijastuu loivassa kulmassa. */
     setSky(color) {
       uniforms.wetSky.value.set(color);
