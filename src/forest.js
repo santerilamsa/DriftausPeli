@@ -7,6 +7,7 @@ import { MODELS, buildModel, createPropMaterial, repeatModel, roadside } from '.
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
+import { createSunShade } from './sunShade.js';
 import { DAY_SPRITES, createAutumnTreeTexture, createPlantTextures } from './textures.js';
 
 // Kasveja ja kiviä tien metriä kohti
@@ -22,8 +23,8 @@ const SHORE_TREES = 260; // järveä kohti
 const BIRCH_SHARE = 0.17;
 const PINE_SHARE = 0.24;
 const SAPLINGS = 0.4; // taimia ja pensaita tien metriä kohti
-const AUTUMN_SHORE = 320; // lisäpuita järveä kohti päivällä
-const AUTUMN_FILL = 2.6; // puita tien metriä kohti syvemmällä metsässä, jonne päivällä näkee
+const DAY_SHORE = 320; // lisäpuita järveä kohti päivällä
+const DAY_FILL = 2.6; // puita tien metriä kohti syvemmällä metsässä, jonne päivällä näkee
 const BANK = 3; // auratun lumivallin leveys (m)
 const MODEL_HEIGHT = 13; // korkeus, jolle oksien kulmat on suunniteltu
 
@@ -357,14 +358,18 @@ export function createRockMaterial(noise) {
 /** Kasvien kirkkaus. Yöllä kuvat ovat kirkkaampia, jotta lamppujen ulkopuolelle jäävä metsä erottuu. */
 const NIGHT_LIGHT = { needles: 3.3, leaves: 1.75, grass: 1.6, bush: 2.2 };
 const DAY_LIGHT = { needles: 3.1, leaves: 3.4, grass: 1.9, bush: 2.6 };
+const SNOWY_NIGHT = { needles: 1.55, leaves: 1.2, grass: 1.6, bush: 2.2 };
+const SNOWY_DAY = { needles: 1.5, leaves: 1.35, grass: 1.5, bush: 2.2 };
 
-/** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset, ja foliage 'autumn' antaa päivälle ruskan ja puiden varjot. */
+/** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset, foliage 'autumn' antaa pilviselle päivälle ruskan, ja kirkkaalla (sun.clear) puut heittävät varjon. */
 export function createForest({ samples, length }, heightAt, surfaces, { lakes = [], cabins = [], moose, ground, foliage, sun }, snowy = false) {
   const autumn = foliage === 'autumn';
+  const clear = Boolean(sun?.clear);
+  const day = Boolean(sun);
   const random = createRandom(7);
   const textures = createPlantTextures(snowy);
-  const light = autumn ? DAY_LIGHT : NIGHT_LIGHT;
-  const brightness = snowy ? 1.55 : light.needles;
+  const light = snowy ? (day ? SNOWY_DAY : SNOWY_NIGHT) : day ? DAY_LIGHT : NIGHT_LIGHT;
+  const brightness = light.needles;
   const homes = cabins.map(([place, side, offset]) => {
     const spot = roadside(samples[Math.round(place * samples.length)], side, offset);
     const toRoad = [Math.cos(spot.turn), -Math.sin(spot.turn)];
@@ -389,7 +394,7 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     birchTrunk: { geometry: new THREE.CylinderGeometry(0.035, 0.17, 0.95, 7, 1, true).translate(0, 0.475, 0), material: createTrunkMaterial({ map: textures.bark }) },
     pineTrunk: { geometry: createPineTrunk(), material: createTrunkMaterial({ vertexColors: true }) },
     pine: { geometry: createPineCrown(random), material: createFoliageMaterial(textures.tuft, brightness) },
-    birch: { geometry: createBirchCrown(random), material: createFoliageMaterial(textures.leaves, snowy ? 1.2 : light.leaves) },
+    birch: { geometry: createBirchCrown(random), material: createFoliageMaterial(textures.leaves, light.leaves) },
     distant: { geometry: createCrossedCards(2, 2.5, 0.45), material: createFoliageMaterial(textures.distant, brightness, [0, 3, 4]) },
     distantPine: { geometry: createCrossedCards(2, 2.6, 0.75), material: createFoliageMaterial(textures.distant, brightness, [3, 1, 4]) },
     sapling: { geometry: createCrossedCards(2, 0.55, 0.4), material: createFoliageMaterial(textures.distant, brightness, [0, 3, 4]) },
@@ -403,6 +408,8 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     kinds.shrub = { geometry: createCrossedCards(3, 0.72, 0.45), material: createFoliageMaterial(map, 1.5, [2, 1, DAY_SPRITES]) };
     kinds.distantPine.geometry.dispose();
     kinds.distantPine = { geometry: createCrossedCards(2, 3, 0.75), material: createFoliageMaterial(map, light.needles, [3, 1, DAY_SPRITES]) };
+  }
+  if (day) {
     kinds.pine.geometry.dispose();
     kinds.pine.geometry = createFullPineCrown(createRandom(61));
   }
@@ -435,6 +442,7 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
   /** Päivän omat arvonnat: puut pysyvät samoilla paikoilla kuin yöllä. */
   const pick = createRandom(23);
   const shades = []; // puut, jotka varjostavat maata
+  const casters = []; // sama auringonpaisteessa
   const autumnLeaf = (deep) => tint(0.1 + pick() * 0.06, 0.12 + pick() * 0.3, (0.72 + pick() * 0.2) * deep);
 
   const density = snowy ? WINTER : 1;
@@ -458,7 +466,12 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
         return;
       }
     }
-    if (beyond < DETAILED_REACH && kind < BIRCH_SHARE) {
+    const near = beyond < DETAILED_REACH;
+    if (clear) {
+      const { x, z } = dummy.position;
+      casters.push({ x, z, height: dummy.scale.y, width, kind: near && kind < BIRCH_SHARE ? 'birch' : kind > 1 - PINE_SHARE ? 'pine' : 'spruce' });
+    }
+    if (near && kind < BIRCH_SHARE) {
       const night = tint(0.1 + random() * 0.07, snowy ? 0 : 0.22, (0.5 + random() * 0.35) * deep);
       if (!autumn) item.color = night;
       chunk.birch.push(item);
@@ -498,7 +511,7 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
       dummy.updateMatrix();
       shore.distant.push({ matrix: dummy.matrix.clone(), color: tint(0.3, 0.12, 0.8 + random() * 0.2) });
     }
-    for (let i = 0; autumn && i < AUTUMN_SHORE; i++) {
+    for (let i = 0; day && i < DAY_SHORE; i++) {
       const angle = pick() * Math.PI * 2;
       const reach = lake.radius + 7 + pick() * 46;
       const [x, z] = [lake.x + Math.cos(angle) * reach, lake.z + Math.sin(angle) * reach];
@@ -508,7 +521,7 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
       dummy.updateMatrix();
       const matrix = dummy.matrix.clone();
       const kind = pick();
-      if (kind < 0.3) shore.leafy.push({ matrix, color: autumnLeaf(0.9) });
+      if (autumn && kind < 0.3) shore.leafy.push({ matrix, color: autumnLeaf(0.9) });
       else shore[kind > 0.8 ? 'distantPine' : 'distant'].push({ matrix, color: tint(0.24 + pick() * 0.1, 0.12, 0.6 + pick() * 0.25) });
     }
     shores.push(shore);
@@ -549,16 +562,17 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     chunkAt(along % samples.length).bush.push({ matrix: dummy.matrix.clone(), color: tint(0.1 + random() * 0.12, 0.2, 0.34 + random() * 0.24) });
   }
 
-  if (autumn) {
+  if (day) {
     // Yöllä pimeään katoava metsän sisus täyttyy, jottei puiden välistä näy paljasta maata.
-    plant(length * AUTUMN_FILL, CLEARANCE + 30, 62, 3, (chunk, beyond) => {
+    plant(length * DAY_FILL, CLEARANCE + 30, 62, 3, (chunk, beyond) => {
       const width = 0.95 + pick() * 0.5;
       dummy.scale.set(width, 10 + pick() * 9, width);
       dummy.updateMatrix();
       const kind = pick();
       const matrix = dummy.matrix.clone();
-      if (kind < BIRCH_SHARE) chunk.leafy.push({ matrix, color: autumnLeaf(0.72) });
-      else chunk[kind > 1 - PINE_SHARE ? 'distantPine' : 'distant'].push({ matrix, color: tint(0.21 + pick() * 0.12, 0.12, 0.34 + pick() * 0.2) });
+      if (clear) casters.push({ x: dummy.position.x, z: dummy.position.z, height: dummy.scale.y, width, kind: 'spruce' });
+      if (autumn && kind < BIRCH_SHARE) chunk.leafy.push({ matrix, color: autumnLeaf(0.72) });
+      else chunk[kind > 1 - PINE_SHARE ? 'distantPine' : 'distant'].push({ matrix, color: tint(0.21 + pick() * 0.12, 0.12, (snowy ? 0.5 : 0.34) + pick() * 0.2) });
     });
   }
 
@@ -568,10 +582,18 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     surfaces.setCanopy(canopy);
     group.userData.canopy = canopy;
   }
-  if (homes.length) group.add(repeatModel(buildModel(MODELS.cabin(snowy, !autumn)), createPropMaterial(false, autumn ? surfaces.noise : null), homes));
+  if (clear) {
+    for (const { x, z } of homes) casters.push({ x, z, height: 5.4, kind: 'house' });
+    const shade = createSunShade(samples, casters, sun.from, heightAt);
+    surfaces.setCanopy(shade);
+    group.userData.sunShade = shade;
+  }
+  if (homes.length) group.add(repeatModel(buildModel(MODELS.cabin(snowy, !day)), createPropMaterial(false, day ? surfaces.noise : null), homes));
   if (snowy) {
     const snow = new THREE.MeshLambertMaterial({ color: ground.color });
-    group.add(new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4, look: 'snow' })));
+    const banks = new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4, look: 'snow' }));
+    banks.receiveShadow = day;
+    group.add(banks);
   }
   group.add(createRoadsigns({ samples }, { snowy, moose }));
   for (const chunk of [...chunks, ...shores]) {

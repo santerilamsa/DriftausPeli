@@ -89,7 +89,7 @@ function createHaloMaterial(map, color) {
   return material;
 }
 
-/** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). lit = false sammuttaa valot päiväksi. */
+/** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). lit = false sammuttaa valot päiväksi, mutta tunnelissa ne palavat aina. */
 export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null, lit = true) {
   const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
   const group = new THREE.Group();
@@ -164,6 +164,7 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
     halos.frustumCulled = false;
     group.add(halos);
   }
+  const indoors = places.filter((matrix) => !standing.includes(matrix));
   const heads = places.map((matrix) => ({
     light: lightOf(matrix),
     target: new THREE.Vector3(arm + aim, 0, 0).applyMatrix4(matrix),
@@ -180,6 +181,9 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
 
     /** Lamppujen paikat. */
     positions: heads.map(({ light }) => light),
+
+    /** Palavien lamppujen paikat. */
+    burning: (lit ? places : indoors).map(lightOf),
 
     /** Lamput, joiden heijastukset näkyvät auton edessä märässä tiessä. */
     reflections({ x, z, heading }, count) {

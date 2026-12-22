@@ -157,6 +157,8 @@ export const DAY_SKY_COLOR = /* glsl */ `
   uniform vec3 cloudShade;
   uniform float cover;
   uniform vec3 hills;
+  uniform vec3 hillPatch;
+  uniform vec2 cloudGrain;
   uniform vec3 sunDirection;
   uniform vec3 sunColor;
   uniform sampler2D clouds;
@@ -167,6 +169,7 @@ export const DAY_SKY_COLOR = /* glsl */ `
     return max(spike.x, spike.y);
   }
   float cloudLayer(vec2 at) {
+    at *= cloudGrain;
     return 0.54 * texture2D(clouds, at * 0.047).g + 0.30 * texture2D(clouds, at * 0.128 + 0.3).g + 0.16 * texture2D(clouds, at * 0.37 + 0.7).g;
   }
   vec3 skyColor(vec3 d) {
@@ -191,7 +194,7 @@ export const DAY_SKY_COLOR = /* glsl */ `
       float middle = 0.078 + 0.024 * sin(a * 3.0 + 1.0) + 0.016 * sin(a * 7.0 + 4.0) + 0.004 * sin(a * 23.0) + 0.006 * treetops(a * 130.0, 17.0);
       float near = 0.036 + 0.012 * sin(a * 4.0 + 5.0) + 0.008 * sin(a * 11.0) + 0.011 * treetops(a * 74.0, 41.0);
       float stand = texture2D(clouds, vec2(a * 1.3, d.y * 5.0)).g;
-      vec3 wood = hills * (0.75 + 0.5 * stand) + vec3(0.10, 0.065, 0.0) * smoothstep(0.52, 0.66, stand);
+      vec3 wood = hills * (0.75 + 0.5 * stand) + hillPatch * smoothstep(0.52, 0.66, stand);
       color = mix(mix(horizon, wood, 0.24), color, smoothstep(far - 0.0016, far + 0.0016, d.y));
       color = mix(mix(horizon, wood, 0.42 * smoothstep(-0.03, 0.09, d.y)), color, smoothstep(middle - 0.0016, middle + 0.0016, d.y));
       color = mix(mix(horizon, wood, 0.62 * smoothstep(-0.03, 0.05, d.y)), color, smoothstep(near - 0.0016, near + 0.0016, d.y));
@@ -200,7 +203,11 @@ export const DAY_SKY_COLOR = /* glsl */ `
   }
 `;
 
-function daySky({ fog, sky: { zenith, cloud, shade, cover, hills }, sun }, noise) {
+/** Avoimella paikalla maisema tekee taivaanrannan itse, joten harjanteita ei lasketa. */
+const OPEN_DAY_SKY_COLOR = DAY_SKY_COLOR.replace(/ {4}\/\/ Metsäiset harjanteet[^]*?\n {4}}\n/, '');
+
+/** patch on harjanteiden vaaleampien läiskien lisäväri, oletuksena ruska, ja grain venyttää pilviä [x, z]. */
+function daySky({ fog, sky: { zenith, cloud, shade, cover, hills, patch = [0.1, 0.065, 0], grain = [1, 1] }, sun }, noise) {
   return {
     clouds: { value: noise },
     horizon: { value: new THREE.Color(fog) },
@@ -208,7 +215,9 @@ function daySky({ fog, sky: { zenith, cloud, shade, cover, hills }, sun }, noise
     cloudLit: { value: new THREE.Color(cloud) },
     cloudShade: { value: new THREE.Color(shade) },
     cover: { value: cover },
-    hills: { value: new THREE.Color(hills) },
+    hills: { value: new THREE.Color(hills ?? 0) },
+    hillPatch: { value: new THREE.Vector3(...patch) },
+    cloudGrain: { value: new THREE.Vector2(...grain) },
     sunDirection: { value: new THREE.Vector3(...sun.from).normalize() },
     sunColor: { value: new THREE.Color(sun.color).multiplyScalar(sun.glow) },
   };
@@ -243,7 +252,7 @@ export function createSky(theme, noise) {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${theme.sun ? DAY_SKY_COLOR : SKY_COLOR}
+      ${!theme.sun ? SKY_COLOR : theme.sky.hills === null ? OPEN_DAY_SKY_COLOR : DAY_SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

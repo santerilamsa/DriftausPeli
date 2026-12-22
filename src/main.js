@@ -7,6 +7,7 @@ import { CARS, carOf, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
+import { createDaylight } from './daylight.js';
 import { atTime, createTimeChoice } from './daytime.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
@@ -72,15 +73,20 @@ const skidMarks = createSkidMarks();
 const smoke = createSmoke(lampLighting.uniforms);
 scene.add(skidMarks.object, smoke.object);
 
+const daylight = createDaylight(surroundings.setPaint, (exposure) => {
+  renderer.toneMappingExposure = exposure;
+});
+
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lampPower, lampStyle }) {
-  // Päivällä katuvalot eivät pala, joten kentän varjostimista jää pois niiden ja ajovalojen laskenta.
-  lampLighting.setLamps(world.lamps.positions, world.day ? 0x000000 : lamps, lampPower, lampStyle === 'flood');
-  if (!world.day) lampLighting.apply(world.object);
+function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lampPower, lampStyle, smokeShade }) {
+  // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
+  const { burning, positions } = world.lamps;
+  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood');
+  for (const part of world.day ? world.indoors : [world.object]) lampLighting.apply(part);
   scene.fog.color.set(fog);
   scene.fog.density = haze;
   surfaces.setSky(fog);
-  smoke.setTheme(fog, light, haze);
+  smoke.setTheme(fog, light, haze, smokeShade);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
@@ -93,6 +99,7 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lamp
   car.setDaylight(world.day);
   surroundings.setDaylight(world.day);
   surroundings.begin(world.track);
+  daylight.update(world.shadeAt(vehicle), Infinity);
 }
 applyTheme(atTime(level, timeChoice.get()).theme);
 
@@ -128,6 +135,7 @@ function restart() {
   skidMarks.clear();
   smoke.clear();
   chase.snap(vehicle);
+  daylight.update(world.shadeAt(vehicle), Infinity);
 }
 
 // Kameran linssin tummuvat reunat
@@ -280,6 +288,7 @@ renderer.setAnimationLoop((now) => {
     surfaces.update(Math.min(elapsed, 0.1));
   }
   surroundings.update(vehicle);
+  if (mode !== 'paused') daylight.update(world.shadeAt(vehicle), Math.min(elapsed, 0.1));
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);

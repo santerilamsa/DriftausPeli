@@ -3,9 +3,9 @@ import { DAY_SKY_COLOR, FOG_AMOUNT, SKY_COLOR } from './atmosphere.js';
 
 export const WATER_LEVEL = -0.45;
 
-/** Järven pinta, joka heijastaa taivaan, kuun ja revontulet. ice 1 = jäässä ja osin lumen peitossa. Päivällä (day) haze on sumun määrä. */
-export function createLake({ x, z, radius }, skyUniforms, noise, ice, { day = false, haze = 1 } = {}) {
-  const uniforms = { ...skyUniforms, noise: { value: noise }, time: { value: 0 }, ice: { value: ice }, haze: { value: haze } };
+/** Järven pinta, joka heijastaa taivaan, kuun ja revontulet. ice 1 = jäässä ja osin lumen peitossa. Päivällä (day) haze on sumun määrä ja snow auringon valaiseman lumen väri. */
+export function createLake({ x, z, radius }, skyUniforms, noise, ice, { day = false, haze = 1, snow = null } = {}) {
+  const uniforms = { ...skyUniforms, noise: { value: noise }, time: { value: 0 }, ice: { value: ice }, haze: { value: haze }, ...(snow && { snowLit: { value: snow } }) };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -22,6 +22,7 @@ export function createLake({ x, z, radius }, skyUniforms, noise, ice, { day = fa
       uniform float ice;
       uniform float haze;
       varying vec3 vWorld;
+      ${snow ? 'uniform vec3 snowLit;' : ''}
       ${day ? DAY_SKY_COLOR : SKY_COLOR}
       ${FOG_AMOUNT}
       void main() {
@@ -39,7 +40,7 @@ export function createLake({ x, z, radius }, skyUniforms, noise, ice, { day = fa
         float angle = atan(bounce.x, bounce.z);
         float trees = 0.15 + 0.035 * sin(angle * 9.0) + 0.03 * abs(sin(angle * 57.0)) + 0.02 * abs(sin(angle * 131.0));
         ${day ? /* glsl */ `
-        vec3 shore = hills * 0.55 + vec3(0.07, 0.045, 0.0) * smoothstep(0.5, 0.66, texture2D(noise, vec2(angle * 0.9, 0.3)).g);
+        vec3 shore = hills * 0.55 + 0.7 * hillPatch * smoothstep(0.5, 0.66, texture2D(noise, vec2(angle * 0.9, 0.3)).g);
         vec3 mirrored = mix(shore, skyColor(bounce), smoothstep(trees + 0.01, trees + 0.09, bounce.y));
         float sparkle = smoothstep(0.42, 0.72, 0.5 + 1.4 * (a.x + b.y));
         mirrored = mix(mirrored, horizon, 0.04 + 0.16 * sparkle);
@@ -55,8 +56,17 @@ export function createLake({ x, z, radius }, skyUniforms, noise, ice, { day = fa
         if (ice > 0.0) {
           float drift = smoothstep(0.47, 0.60, texture2D(noise, vWorld.xz * 0.017).g + 0.12 * (texture2D(noise, vWorld.xz * 0.31).r - 0.5));
           float crack = 1.0 - smoothstep(0.0, 0.012, abs(texture2D(noise, vWorld.zx * 0.026).g - 0.5));
+          ${snow ? /* glsl */ `
+          // Päivällä jää on vaalea ja sinertävä, ja sen päällä on tuulen kasaamaa lunta.
+          float frost = texture2D(noise, vWorld.xz * 0.42).r;
+          vec3 pale = snowLit * mix(vec3(0.42, 0.56, 0.66), vec3(0.66, 0.78, 0.86), smoothstep(0.35, 0.6, texture2D(noise, vWorld.zx * 0.041).g));
+          color = mix(pale * (0.92 + 0.16 * frost), mirrored, 0.10 + 0.5 * fresnel);
+          color = mix(color, snowLit * 0.95, 0.45 * crack);
+          color = mix(color, snowLit * (0.90 + 0.18 * frost), drift);
+          ` : /* glsl */ `
           color = mix(color * 1.15 + vec3(0.012, 0.024, 0.036), vec3(0.16, 0.2, 0.27), 0.25 * crack);
           color = mix(color, vec3(0.13, 0.18, 0.27) * (0.85 + 0.3 * texture2D(noise, vWorld.xz * 0.42).r), drift);
+          `}
         }
         gl_FragColor = vec4(mix(color, horizon, fogAmount(dist * haze, vWorld.y) * 0.8), 1.0);
         #include <tonemapping_fragment>

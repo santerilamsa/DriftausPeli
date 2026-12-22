@@ -5,7 +5,7 @@ import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
  * ja theme määrää yön värit, valon ja maiseman. Jos kentällä on myös päivä, day kertoo, mikä siinä
  * on toisin: haze on sumun määrä yöhön verrattuna, sun auringon suunta, valo ja näkyvyys taivaalla
- * ja cover pilvien määrä 0…1. Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan
+ * ja cover pilvien määrä 0…1. Kun aurinko paistaa suoraan (clear), puut ja rinteet heittävät varjon. Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan
  * kulmina [x, z, säde], jotka roundCorners pyöristää.
  */
 export const LEVELS = [
@@ -70,6 +70,17 @@ export const LEVELS = [
       lampPower: 0.45, // valkoinen lumi heijastaa paljon valoa
       road: { asphalt: 0x42454a, verge: 0x8c9aac, wetness: 0.8, snow: 1 },
       ground: { color: 0x9aa5b4, look: 'snow' },
+    },
+    /** Kirkas pakkaspäivä: matala talviaurinko ja pitkät siniset varjot. */
+    day: {
+      fog: 0xbfd6ea,
+      haze: 0.34,
+      sky: { zenith: 0x2a70c4, cloud: 0xf4f6f8, shade: 0xb9c8d8, cover: 0.5, hills: 0x8197ab, patch: [0.09, 0.1, 0.11], grain: [0.45, 1.7] },
+      sun: { from: [-17, 7.9, -16], color: 0xffe3c2, light: 6.2, glow: 0.7, softness: 1.5, clear: true },
+      smokeShade: 0.62,
+      ambient: { sky: 0x9cc2f4, ground: 0xa8b4c4, intensity: 1.45 },
+      road: { asphalt: 0x5a5d62, verge: 0xc8d0da, wetness: 0.35, snow: 1 },
+      ground: { color: 0xe4e9ef, look: 'snow' },
     },
   },
   {
@@ -182,6 +193,16 @@ export const LEVELS = [
       lampPower: 1.1,
       road: { asphalt: 0x414244, verge: 0x45423a, wetness: 0.55, snow: 0 },
       ground: { color: 0x565740, look: 'litter' },
+    },
+    /** Kirkas syyskesän päivä. Tunnelin valot palavat myös päivällä. */
+    day: {
+      fog: 0xb5cde0,
+      haze: 0.24,
+      sky: { zenith: 0x1f66bd, cloud: 0xffffff, shade: 0xa9b8c8, cover: 0.42, hills: null },
+      sun: { from: [18, 16.5, -9], color: 0xffedd2, light: 4.6, glow: 0.8, softness: 1.5, clear: true },
+      ambient: { sky: 0xb4d0f2, ground: 0x6f6c52, intensity: 1.5 },
+      road: { asphalt: 0x5a5b5c, verge: 0x6a6555, wetness: 0, snow: 0 },
+      ground: { color: 0x84894f, look: 'litter' },
     },
   },
 ];
