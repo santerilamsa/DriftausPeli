@@ -20,6 +20,11 @@ test('kaiku kuuluu tunnelissa ja vain siellä', () => {
   }
 });
 
+test('Kaupungin ja Vuoriston tunnelit kaikuvat', () => {
+  const echoing = LEVELS.filter(({ echo, theme }) => echo ?? theme.tunnel).map(({ id }) => id);
+  assert.deepEqual(echoing, ['kaupunki', 'vuoristo']);
+});
+
 test('kenttä voi antaa kaikuvan osuuden erikseen', () => {
   const track = trackOf(LEVELS[0]);
   const zone = createEchoZone(track, { echo: [0.4, 0.5], theme: {} });
