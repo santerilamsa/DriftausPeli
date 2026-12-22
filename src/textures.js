@@ -32,7 +32,7 @@ function drawBough(random, snowy) {
         const reach = 8 + random() * 7;
         const light = 24 + random() * 20;
         const covered = snowy && random() < 0.6;
-        context.strokeStyle = covered ? `hsl(212 22% ${62 + random() * 28}%)` : `hsl(${100 + random() * 45} ${12 + random() * 12}% ${light}%)`;
+        context.strokeStyle = covered ? `hsl(212 22% ${62 + random() * 28}%)` : `hsl(${78 + random() * 42} ${12 + random() * 12}% ${light}%)`;
         context.lineWidth = 1.8 + random() * 1.2;
         context.beginPath();
         context.moveTo(x, y);
@@ -114,6 +114,16 @@ export function createPlantTextures(snowy) {
   };
 }
 
+function toRepeating(texture, anisotropy) {
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = anisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Saumaton kohina: R = hieno rae, G = laajat läiskät, BA = pinnan kaltevuus. */
 export function createNoiseTexture(size = 256) {
   const random = createRandom(5);
@@ -152,11 +162,42 @@ export function createNoiseTexture(size = 256) {
     }
   }
   const texture = new THREE.DataTexture(data, size, size);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
+  return toRepeating(texture, 4);
+}
+
+/** Asfaltin kiviaines, saumaton: R = kivien vaaleus, GB = pinnan kaltevuus. */
+export function createAsphaltTexture(size = 512) {
+  const random = createRandom(17);
+  const { canvas, context } = createCanvas(size, size);
+  context.fillStyle = '#4a4a4a';
+  context.fillRect(0, 0, size, size);
+  for (let i = 0; i < 15000; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const radius = 1.2 + random() ** 2 * 3.6;
+    const shade = Math.round(45 + random() ** 1.4 * 190);
+    context.fillStyle = `rgb(${shade} ${shade} ${shade})`;
+    const [angle, flatness] = [random() * Math.PI, 0.6 + random() * 0.4];
+    // Reunan yli menevä kivi piirretään myös vastakkaiselle puolelle.
+    for (const dx of x < 6 ? [0, size] : x > size - 6 ? [0, -size] : [0]) {
+      for (const dy of y < 6 ? [0, size] : y > size - 6 ? [0, -size] : [0]) {
+        context.beginPath();
+        context.ellipse(x + dx, y + dy, radius, radius * flatness, angle, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+  }
+  const source = context.getImageData(0, 0, size, size).data;
+  const at = (x, y) => source[(((y + size) % size) * size + ((x + size) % size)) * 4];
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      data[i] = at(x, y);
+      data[i + 1] = 127.5 + (at(x + 1, y) - at(x - 1, y)) * 0.35;
+      data[i + 2] = 127.5 + (at(x, y + 1) - at(x, y - 1)) * 0.35;
+      data[i + 3] = 255;
+    }
+  }
+  return toRepeating(new THREE.DataTexture(data, size, size), 4);
 }

@@ -151,7 +151,7 @@ function createRock(random) {
 }
 
 /** Kuusimetsä. snowy tekee siitä talvisen. */
-export function createForest({ samples }, snowy = false) {
+export function createForest({ samples }, heightAt, snowy = false) {
   const random = createRandom(7);
   const textures = createPlantTextures(snowy);
   const brightness = snowy ? 1.5 : 2.6;
@@ -160,7 +160,7 @@ export function createForest({ samples }, snowy = false) {
 
   const kinds = {
     trunk: {
-      geometry: new THREE.CylinderGeometry(0.03, 0.2, 1, 6, 1, true).translate(0, 0.5, 0),
+      geometry: new THREE.CylinderGeometry(0.03, 0.2, 0.9, 6, 1, true).translate(0, 0.45, 0),
       material: createTrunkMaterial(),
     },
     detailed: { geometry: createDetailedSpruce(random), material: createFoliageMaterial(textures.bough, brightness) },
@@ -181,7 +181,7 @@ export function createForest({ samples }, snowy = false) {
       const x = position.x + right.x * offset;
       const z = position.z + right.z * offset;
       if (!isClear(x, z, clearance - 0.05)) continue;
-      dummy.position.set(x, 0, z);
+      dummy.position.set(x, heightAt(x, z) - 0.08, z);
       dummy.rotation.y = random() * Math.PI * 2;
       place(chunks[Math.floor((index / samples.length) * CHUNKS)], beyond);
       planted++;

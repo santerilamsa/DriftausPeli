@@ -54,3 +54,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 14. Kaiteiden tilalle hidastava piennar ja kiviä
 - [x] 15. Uudet kentät: Talvitie ja Satama
 - [x] 16. Kaksi uutta autoa ja autovalinta
+- [x] 17. Aidompi kuva: katuvalot, karkea asfaltti, rinteet ja valojen hehku

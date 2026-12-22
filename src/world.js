@@ -7,6 +7,7 @@ import { createHarbour } from './harbour.js';
 import { createLamps } from './lamps.js';
 import { createGround, createRoad, createTrack } from './road.js';
 import { createSnowfall } from './snowfall.js';
+import { createHeightField, createTerrainGeometry } from './terrain.js';
 
 const LANE = 2.6; // oikean kaistan keskikohta
 
@@ -15,13 +16,15 @@ export function createWorld({ points, theme }, surfaces) {
   const track = createTrack(points);
   const lamps = createLamps(track, theme.lamps);
   const snowy = theme.scenery === 'winter';
+  const heightAt = theme.scenery === 'harbour' ? null : createHeightField(track.samples);
+  const terrain = heightAt && createTerrainGeometry(track.samples, heightAt);
   const scenery = theme.scenery === 'harbour'
     ? createHarbour(track, surfaces, theme.ground.eastEdge)
-    : createForest(track, snowy);
+    : createForest(track, heightAt, snowy);
   const snowfall = snowy ? createSnowfall() : null;
   const object = new THREE.Group();
   object.add(
-    createSky(theme), createGround(surfaces, { ...theme.ground, snowy }), createRoad(track, surfaces, theme.road),
+    createSky(theme), createGround(surfaces, { ...theme.ground, snowy }, terrain), createRoad(track, surfaces, theme.road),
     scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);

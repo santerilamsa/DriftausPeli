@@ -25,12 +25,15 @@ export function createTrack(points) {
 /** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. */
 function ribbon(samples, from, to, material) {
   const vertices = [];
+  const uvs = []; // sivusiirtymä ja matka metreinä
   const indices = [];
   const count = samples.length;
+  const spacing = samples[0].position.distanceTo(samples[1].position);
 
   samples.forEach(({ position, right }, i) => {
     for (const [offset, height] of [from, to]) {
       vertices.push(position.x + right.x * offset, height, position.z + right.z * offset);
+      uvs.push(offset, i * spacing);
     }
     const a = i * 2;
     const c = ((i + 1) % count) * 2;
@@ -39,6 +42,7 @@ function ribbon(samples, from, to, material) {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
@@ -53,9 +57,10 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
 
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   const gravel = ground(verge, { wetness: 0, grain: snow ? 0.4 : 1.4 });
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.9 });
-  const white = ground(0xb9bdc2, { wetness, snow, grain: 0.7 });
-  const yellow = ground(0xb98724, { wetness, snow, grain: 0.7 });
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true });
+  const paint = { wetness, snow, grain: 0.3, asphalt: true, paintedOn: asphaltColor };
+  const white = ground(0xc2c4c4, paint);
+  const yellow = ground(0xb88a30, paint);
 
   const line = (center, width, material) =>
     ribbon(samples, [center - width / 2, 0.06], [center + width / 2, 0.06], material);
@@ -71,14 +76,12 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
   return group;
 }
 
-/** Maa tien ympärillä. eastEdge katkaisee maan itäreunasta, esimerkiksi laituriin. */
-export function createGround(surfaces, { color, snowy, eastEdge }) {
+/** Maa tien ympärillä. Ilman maastoa se on tasainen, ja eastEdge katkaisee sen itäreunasta, esimerkiksi laituriin. */
+export function createGround(surfaces, { color, snowy, eastEdge = 480 }, terrain) {
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1200, 1200),
+    terrain ?? new THREE.PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2).translate(eastEdge - 600, 0, -50),
     surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: snowy ? 0.4 : 1.6 }),
   );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(eastEdge === undefined ? -120 : eastEdge - 600, 0, -50);
   ground.receiveShadow = true;
   return ground;
 }
