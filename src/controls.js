@@ -3,6 +3,7 @@ const KEYS = {
   brake: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
+  handbrake: ['Space'],
 };
 const USED = new Set(Object.values(KEYS).flat());
 
@@ -26,6 +27,7 @@ export function createControls(onReset) {
       throttle: isDown('throttle'),
       brake: isDown('brake'),
       steer: isDown('left') - isDown('right'),
+      handbrake: isDown('handbrake'),
     }),
   };
 }

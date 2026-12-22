@@ -17,7 +17,11 @@ npm run dev
 | W / ↑ | Kaasu |
 | S / ↓ | Jarru ja peruutus |
 | A D / ← → | Ohjaus |
+| Välilyönti | Käsijarru |
 | R | Takaisin lähtöpaikalle |
+
+Drifti: ota vauhtia, käännä mutkaan ja nykäise käsijarrusta. Pidä drifti yllä kaasulla ja ohjauksella,
+ja oikaise auto nostamalla kaasu.
 
 ## Auton malli
 
@@ -34,7 +38,7 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 3. CI: automaattinen build jokaisella pushilla
 - [x] 4. Auto Blender-mallina
 - [x] 5. Auton ajaminen (kaasu, jarru, ohjaus) ja seuraava kamera
-- [ ] 6. Driftausfysiikka ja käsijarru
+- [x] 6. Driftausfysiikka ja käsijarru
 - [ ] 7. Rengassavu ja jarrutusjäljet
 - [ ] 8. Törmäykset kaiteisiin
 - [ ] 9. Äänet
