@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export const ROAD_WIDTH = 12;
+export const RAIL_OFFSET = ROAD_WIDTH / 2 + 1.6; // kaiteen etäisyys keskilinjasta
 const SAMPLES = 800;
 
 // Tien keskilinja ylhäältä katsottuna (x, z). Suljettu lenkki.
@@ -77,17 +78,16 @@ export function createRoad({ samples }) {
   );
 
   // Kaiteet ja niiden tolpat
-  const railOffset = half + 1.6;
   const posts = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.12, 0.75, 0.12), steel, Math.ceil(samples.length / 3) * 2,
   );
   const matrix = new THREE.Matrix4();
   let index = 0;
   for (const side of [-1, 1]) {
-    group.add(ribbon(samples, [side * railOffset, 0.42], [side * railOffset, 0.76], steel));
+    group.add(ribbon(samples, [side * RAIL_OFFSET, 0.42], [side * RAIL_OFFSET, 0.76], steel));
     for (let i = 0; i < samples.length; i += 3) {
       const { position, right } = samples[i];
-      const offset = side * (railOffset + 0.1);
+      const offset = side * (RAIL_OFFSET + 0.1);
       matrix.makeTranslation(position.x + right.x * offset, 0.375, position.z + right.z * offset);
       posts.setMatrixAt(index++, matrix);
     }

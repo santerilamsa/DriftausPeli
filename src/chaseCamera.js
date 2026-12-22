@@ -12,6 +12,7 @@ export function createChaseCamera() {
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 600);
   let heading = 0;
   let pull = 0;
+  let time = 0;
 
   function place({ x, z }) {
     const distance = DISTANCE + pull;
@@ -35,6 +36,12 @@ export function createChaseCamera() {
       camera.fov = BASE_FOV + speed * 14;
       camera.updateProjectionMatrix();
       place(vehicle);
+
+      // Törmäyksen tärähdys
+      time += dt;
+      const shake = Math.min(vehicle.impact * 0.014, 0.16);
+      camera.position.x += Math.sin(time * 71) * shake;
+      camera.position.y += Math.sin(time * 93) * shake;
     },
   };
 }

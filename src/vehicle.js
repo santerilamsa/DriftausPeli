@@ -9,7 +9,7 @@ export const TOP_SPEED = 52;
 const WHEELBASE = 2.7;
 const AXLE = WHEELBASE / 2;
 const TRACK = 0.775; // pyörän etäisyys keskilinjasta
-const YAW_INERTIA = 1.9; // hitausmomentti massaa kohti (m²)
+export const YAW_INERTIA = 1.9; // hitausmomentti massaa kohti (m²)
 
 const ENGINE = 8.5;
 const BRAKE = 12;
@@ -39,6 +39,7 @@ const DRIFT_SPRING = 9;
 const DRIFT_DAMPING = 5;
 const DRIFT_FADE = 1.2; // kuinka nopeasti vakautus hellittää, kun renkaat taas pitävät (1/s)
 
+const IMPACT_FADE = 7; // 1/s
 const MAX_STEP = 1 / 120;
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -70,6 +71,7 @@ export function createVehicle({ x = 0, z = 0, heading = 0 } = {}) {
     rearSpin: 0,
     acceleration: 0,
     lateral: 0,
+    impact: 0, // viimeisimmän törmäyksen voima (m/s), hiipuu nopeasti
   };
 }
 
@@ -199,7 +201,11 @@ export function velocityOf({ heading, speed, sideSpeed }) {
 }
 
 /** Edistää ajomallia lyhyin askelin, jotta ajotuntuma ei riipu ruudunpäivityksestä. */
-export function updateVehicle(car, controls, dt) {
+export function updateVehicle(car, controls, dt, barriers = null) {
   const steps = Math.ceil(dt / MAX_STEP);
-  for (let i = 0; i < steps; i++) step(car, controls, dt / steps);
+  for (let i = 0; i < steps; i++) {
+    step(car, controls, dt / steps);
+    car.impact *= Math.exp((-IMPACT_FADE * dt) / steps);
+    barriers?.collide(car);
+  }
 }

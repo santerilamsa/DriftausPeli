@@ -7,12 +7,14 @@ const KEYS = {
 };
 const USED = new Set(Object.values(KEYS).flat());
 
-/** Näppäimistöohjaus. onReset kutsutaan R-näppäimestä. */
-export function createControls(onReset) {
+/** Näppäimistöohjaus. onKey kutsutaan jokaisesta painalluksesta, onReset R:stä ja onMute M:stä. */
+export function createControls({ onKey, onReset, onMute }) {
   const pressed = new Set();
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    onKey();
     if (event.code === 'KeyR' && !event.repeat) onReset();
+    if (event.code === 'KeyM' && !event.repeat) onMute();
     if (!USED.has(event.code)) return;
     event.preventDefault();
     pressed.add(event.code);

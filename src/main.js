@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import { createTrack, createRoad } from './road.js';
+import { createBarriers } from './barriers.js';
+import { RAIL_OFFSET, createTrack, createRoad } from './road.js';
 import { createForest, createGround, createLamps } from './scenery.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
+import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
+import { createSound } from './sound.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -31,6 +34,7 @@ const createAtStart = () => createVehicle({
   heading: Math.atan2(-start.tangent.x, -start.tangent.z),
 });
 let vehicle = createAtStart();
+const barriers = createBarriers(track.samples, RAIL_OFFSET);
 const car = await createCar(renderer);
 scene.add(car.object);
 
@@ -52,12 +56,18 @@ const chase = createChaseCamera();
 const { camera } = chase;
 chase.snap(vehicle);
 
-const controls = createControls(() => {
+const sound = createSound();
+let engine = createDrivetrain();
+
+function restart() {
   vehicle = createAtStart();
+  engine = createDrivetrain();
+  barriers.reset();
   skidMarks.clear();
   smoke.clear();
   chase.snap(vehicle);
-});
+}
+const controls = createControls({ onKey: sound.start, onReset: restart, onMute: sound.toggleMute });
 
 function resize() {
   const { clientWidth: width, clientHeight: height } = document.documentElement;
@@ -75,7 +85,12 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(Math.max(now - previous, 0) / 1000, 0.1);
   previous = now;
 
-  if (dt > 0) updateVehicle(vehicle, controls.read(), dt);
+  if (dt > 0) {
+    const input = controls.read();
+    updateVehicle(vehicle, input, dt, barriers);
+    updateDrivetrain(engine, vehicle, input, dt);
+    sound.update(vehicle, engine, dt);
+  }
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
   lamps.update(vehicle);
