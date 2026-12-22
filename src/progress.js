@@ -1,6 +1,5 @@
-import { isFaster, readLap, toLap } from './lapTimes.js';
 import { cleanProgress, isScore, mergeProgress, totalPoints } from './progressData.js';
-import { recordKey, trackKey } from './records.js';
+import { recordKey } from './records.js';
 
 const GUEST = 'driftauspeli.edistyminen';
 const ACTIVE = 'driftauspeli.tili';
@@ -84,14 +83,9 @@ export function createProgress(getStorage = () => localStorage) {
     wasSynced: (uid) => read(uid).synced,
     total: () => totalPoints(read(activeUid())),
     readRecord: (level) => read(activeUid()).records[recordKey(level)] ?? 0,
-    /** Paras aika kentällä millisekunteina, tai 0. */
-    readTime(level) {
-      const lap = read(activeUid()).times[trackKey(level)];
-      return lap ? readLap(lap).time : 0;
-    },
     nickname: () => read(activeUid()).nick.name,
 
-    /** Tyhjä nimi poistaa nimimerkin ja samalla ajat tulostaululta. */
+    /** Tyhjä nimi poistaa nimimerkin ja samalla pelaajan rivit tulostaululta. */
     setNickname(name) {
       const uid = activeUid();
       if (!uid) return;
@@ -99,26 +93,17 @@ export function createProgress(getStorage = () => localStorage) {
       write(uid, { ...saved, nick: { name, changed: Math.max(Date.now(), saved.nick.changed + 1) } });
     },
 
-    /** Tallentaa maaliin ajetun kierroksen ajan (s) ja kertoo, onko se kentän uusi paras aika. */
-    finishTime(level, car, seconds) {
-      const lap = toLap(seconds, car);
-      const uid = activeUid();
-      const saved = read(uid);
-      const best = saved.times[trackKey(level)];
-      if (!lap || (best && !isFaster(lap, best))) return false;
-      saved.times[trackKey(level)] = lap;
-      write(uid, saved);
-      return !best || readLap(lap).time < readLap(best).time;
-    },
-
     /** Tallentaa maaliin ajetun kierroksen pisteet ja kertoo, onko se uusi ennätys. */
-    finishLap(level, score) {
+    finishLap(level, score, car) {
       if (!isScore(score)) return false;
       const uid = activeUid();
       const saved = read(uid);
       const key = recordKey(level);
       const isRecord = score > (saved.records[key] ?? 0);
-      if (isRecord) saved.records[key] = score;
+      if (isRecord) {
+        saved.records[key] = score;
+        saved.cars[key] = car;
+      }
       saved.counters[saved.counter] = (saved.counters[saved.counter] ?? 0) + score;
       write(uid, saved);
       return isRecord;
