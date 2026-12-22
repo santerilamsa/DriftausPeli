@@ -65,18 +65,19 @@ export async function createCar(renderer) {
   tailGlow.target.position.set(0, 0, 3.4);
   car.add(tailGlow, tailGlow.target);
 
+  const frontSpin = new THREE.Quaternion();
+  const rearSpin = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
   const body = model.getObjectByName('Body');
   const parts = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
     const object = model.getObjectByName(name);
     return {
       object,
       rest: object.quaternion.clone(),
-      spins: WHEELS.includes(name),
+      spin: WHEELS.includes(name) ? (name.startsWith('WheelF') ? frontSpin : rearSpin) : null,
       steers: FRONT_PARTS.includes(name),
     };
   });
-  const spin = new THREE.Quaternion();
-  const turn = new THREE.Quaternion();
 
   /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
   function applyVehicle(vehicle) {
@@ -85,12 +86,13 @@ export async function createCar(renderer) {
     body.rotation.x = THREE.MathUtils.clamp(vehicle.acceleration * 0.0022, -0.03, 0.03);
     body.rotation.z = THREE.MathUtils.clamp(-vehicle.lateral * 0.0035, -0.04, 0.04);
 
-    spin.setFromAxisAngle(AXIS_X, vehicle.wheelSpin);
+    frontSpin.setFromAxisAngle(AXIS_X, vehicle.frontSpin);
+    rearSpin.setFromAxisAngle(AXIS_X, vehicle.rearSpin);
     turn.setFromAxisAngle(AXIS_Y, vehicle.steer);
-    for (const { object, rest, spins, steers } of parts) {
+    for (const { object, rest, spin, steers } of parts) {
       object.quaternion.identity();
       if (steers) object.quaternion.multiply(turn);
-      if (spins) object.quaternion.multiply(spin);
+      if (spin) object.quaternion.multiply(spin);
       object.quaternion.multiply(rest);
     }
   }

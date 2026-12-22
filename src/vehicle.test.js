@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { TOP_SPEED, createVehicle, updateVehicle } from './vehicle.js';
 
 function drive(car, controls, seconds, fps = 60) {
-  const input = { throttle: 0, brake: 0, steer: 0, ...controls };
+  const input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, ...controls };
   for (let i = 0; i < seconds * fps; i++) updateVehicle(car, input, 1 / fps);
   return car;
 }
@@ -33,11 +33,59 @@ test('ohjaus vasemmalle vie vasemmalle ja oikealle oikealle', () => {
 });
 
 test('paikallaan oleva auto ei käänny', () => {
-  assert.equal(drive(createVehicle(), { steer: 1 }, 2).heading, 0);
+  const car = drive(createVehicle(), { steer: 1 }, 2);
+  assert.ok(Math.abs(car.heading) < 1e-9 && Math.hypot(car.x, car.z) < 1e-9);
 });
 
 test('ajotuntuma on sama eri ruudunpäivitysnopeuksilla', () => {
   const slow = drive(createVehicle(), { throttle: 1, steer: 0.5 }, 4, 30);
   const fast = drive(createVehicle(), { throttle: 1, steer: 0.5 }, 4, 120);
   assert.ok(Math.hypot(slow.x - fast.x, slow.z - fast.z) < 0.1);
+});
+
+const degrees = (radians) => (radians * 180) / Math.PI;
+
+/** Vauhtia, käsijarrunykäys vasemmalle ja kaasu pohjaan. */
+function startDrift() {
+  const car = drive(createVehicle(), { throttle: 1 }, 3);
+  drive(car, { handbrake: 1, steer: 1 }, 0.6);
+  return drive(car, { throttle: 1, steer: 1 }, 1.5);
+}
+
+test('ilman käsijarrua auto pitää kiinni tiestä', () => {
+  const car = drive(createVehicle(), { throttle: 1 }, 3);
+  drive(car, { throttle: 1, steer: 1 }, 2);
+  assert.ok(Math.abs(degrees(car.driftAngle)) < 10);
+});
+
+test('käsijarru aloittaa driftin, ja kaasu pitää sen yllä pyörähtämättä', () => {
+  const car = startDrift();
+  for (let i = 0; i < 8; i++) {
+    drive(car, { throttle: 1, steer: 1 }, 0.5);
+    const angle = degrees(-car.driftAngle);
+    assert.ok(angle > 25 && angle < 60, `luisukulma ${angle}`);
+  }
+  assert.ok(car.speed > 8);
+});
+
+test('etupyörät vastaohjaavat driftissä', () => {
+  assert.ok(startDrift().steer < -0.1);
+});
+
+test('kaasun nosto oikaisee auton', () => {
+  const car = drive(startDrift(), {}, 2.5);
+  assert.ok(Math.abs(degrees(car.driftAngle)) < 3);
+});
+
+test('vastakkainen ohjaus vaihtaa driftin suunnan', () => {
+  const car = drive(startDrift(), { throttle: 1, steer: -1 }, 2);
+  assert.ok(degrees(car.driftAngle) > 25);
+});
+
+test('pelkkä kaasu ei heilauta autoa vastakkaiseen driftiin', () => {
+  const car = startDrift();
+  for (let i = 0; i < 60; i++) {
+    drive(car, { throttle: 1 }, 0.1);
+    assert.ok(degrees(car.driftAngle) < 10);
+  }
 });
