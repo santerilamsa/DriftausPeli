@@ -192,16 +192,6 @@
 .result-advice {
   margin: 0;
 }
-.menu .levels {
-  position: relative;
-}
-.menu .board-button {
-  position: absolute;
-  top: -2rem;
-  right: 0;
-  padding: 0.2rem 0.8rem;
-  font-size: 1rem;
-}
 .board {
   width: min(33rem, 100%);
 }
@@ -264,7 +254,13 @@
   justify-content: space-between;
   gap: 1rem;
 }
-.menu .account-button {
+.header-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.menu .header-buttons button {
   padding: 0.35rem 0.8rem;
   font-size: 1rem;
 }
