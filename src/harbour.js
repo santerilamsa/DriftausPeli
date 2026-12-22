@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
 import { onlyNear } from './detail.js';
 import { distanceToRoad } from './proximity.js';
-import { MODELS, assemble, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
+import { MODELS, assemble, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
@@ -12,7 +12,6 @@ const CONTAINER_COLORS = [0x7f3a2b, 0x35536f, 0x47624f, 0x9a6d35, 0x84888c, 0x5e
 const YARD_RIGHT = 15; // konttien raja laiturin puolella
 const YARD_MARGIN = 62; // konttikenttä jatkuu näin kauas radan ulkopuolelle
 const TYRE_STACKS = 0.77; // tien metriä kohti
-const TYRE_CHUNK = 48; // pinoja yhdessä piirtokutsussa
 const WATER_LEVEL = -1.8;
 const MAST_GAP = 82; // valonheitinmastojen väli (m)
 const CRANES = [-205, -110, -20, 72, 142]; // nosturien paikat laiturilla (z)
@@ -300,38 +299,14 @@ function createContainers(samples, masts, taken, trucks, random, noise) {
 }
 
 /** Rengaspinot merkitsevät ajettavan alueen reunan. */
-function createTyreStacks({ samples, length }) {
-  const profile = [];
-  for (let tyre = 0; tyre < 3; tyre++) {
-    for (const [radius, height] of [[0.4, 0], [0.5, 0.07], [0.5, 0.2], [0.4, 0.27]]) {
-      profile.push(new THREE.Vector2(radius, tyre * 0.28 + height));
-    }
-  }
-  profile.push(new THREE.Vector2(0.2, 0.83));
-  const geometry = new THREE.LatheGeometry(profile, 10);
-  const plain = new THREE.CylinderGeometry(0.48, 0.48, 0.83, 6).translate(0, 0.415, 0);
-  const material = new THREE.MeshLambertMaterial();
-  const group = new THREE.Group();
-  const matrix = new THREE.Matrix4();
-  const colors = [0x242527, 0x2c2c2d, 0x8f908c, 0x272829, 0x303031, 0x74312a].map((hex) => new THREE.Color(hex));
+function placeTyreStacks({ samples, length }) {
+  const colors = [0x242527, 0x2c2c2d, 0x8f908c, 0x272829, 0x303031, 0x74312a];
   const stacks = Math.round(length * TYRE_STACKS);
-
-  for (let first = 0; first < stacks; first += TYRE_CHUNK) {
-    const count = Math.min(TYRE_CHUNK, stacks - first);
-    const [mesh, simple] = [geometry, plain].map((shape) => new THREE.InstancedMesh(shape, material, count));
-    for (let i = 0; i < count; i++) {
-      const n = first + i;
-      const { position, right } = samples[Math.floor((n / stacks) * samples.length)];
-      const offset = (n % 2 ? 1 : -1) * (EDGE_OFFSET + 0.5);
-      matrix.makeTranslation(position.x + right.x * offset, 0, position.z + right.z * offset);
-      for (const part of [mesh, simple]) {
-        part.setMatrixAt(i, matrix);
-        part.setColorAt(i, colors[Math.floor(n / 2) % colors.length]);
-      }
-    }
-    group.add(onlyNear([mesh], 50, simple));
-  }
-  return group;
+  return Array.from({ length: stacks }, (_, n) => {
+    const { position, right } = samples[Math.floor((n / stacks) * samples.length)];
+    const offset = (n % 2 ? 1 : -1) * (EDGE_OFFSET + 0.5);
+    return { x: position.x + right.x * offset, z: position.z + right.z * offset, color: colors[Math.floor(n / 2) % colors.length] };
+  });
 }
 
 /** Laiturin konttinosturi. Puomi osoittaa merelle (+x). */
@@ -438,7 +413,7 @@ export function createHarbour(track, surfaces, quay) {
     createFloodlight(masts), createRoadsigns({ samples }, { posts: false }),
     water,
     createContainers(samples, masts, taken, yard.truck, random, surfaces.noise),
-    createTyreStacks(track),
+    createTyreStacks(placeTyreStacks(track)),
     assemble([
       [[1.2, 2.4, 1200], [quay - 0.6, -0.95, -50], 0x8a8a86], // laiturin reuna
       ...CRANES.flatMap(craneParts),

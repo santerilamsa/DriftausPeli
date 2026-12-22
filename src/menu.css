@@ -185,7 +185,7 @@
   margin-bottom: 0.75rem;
 }
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
-@media (max-height: 940px) {
+@media (max-height: 1050px) {
   .menu-panel {
     gap: 0.5rem;
     padding-block: 1rem;
@@ -204,5 +204,29 @@
   .car small,
   .level small:not([data-record]) {
     display: none;
+  }
+}
+@media (max-height: 690px) {
+  .menu-panel {
+    gap: 0.35rem;
+    padding-block: 0.5rem;
+  }
+  .menu fieldset {
+    gap: 0.35rem;
+  }
+  .menu legend {
+    padding-bottom: 0.2rem;
+  }
+  .level {
+    padding-block: 0.1rem;
+  }
+  .level svg {
+    height: 2.1rem;
+  }
+  .car {
+    padding-block: 0.35rem;
+  }
+  .menu button {
+    padding-block: 0.5rem;
   }
 }
