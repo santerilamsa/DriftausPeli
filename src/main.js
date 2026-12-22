@@ -17,7 +17,7 @@ import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
 import { createSpeedBlur } from './speedBlur.js';
 import { createSurroundings } from './surroundings.js';
-import { createAsphaltTexture, createNoiseTexture } from './textures.js';
+import { createAsphaltTexture, createLitterTexture, createNoiseTexture, createWearTexture } from './textures.js';
 import { installToneMapping } from './toneMapping.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
@@ -37,7 +37,7 @@ const ambient = new THREE.HemisphereLight();
 scene.add(ambient);
 
 const noise = createNoiseTexture();
-const surfaces = createWetSurfaces(noise, createAsphaltTexture());
+const surfaces = createWetSurfaces(noise, createAsphaltTexture(), createWearTexture(), createLitterTexture());
 const lampLighting = createLampLighting();
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);

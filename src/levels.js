@@ -19,13 +19,13 @@ export const LEVELS = [
       lakes: [{ x: 66, z: -62, radius: 46 }, { x: -335, z: 95, radius: 40 }],
       cabins: [[0.12, 1, 21], [0.24, -1, 19], [0.36, 1, 20], [0.43, -1, 19], [0.54, 1, 21], [0.66, 1, 19], [0.78, -1, 20], [0.9, 1, 19]], // osuus kierroksesta, puoli ja etäisyys tiestä
       moose: [0.09, 0.22, 0.39, 0.57, 0.71, 0.93],
-      fog: 0x121a22,
+      fog: 0x17212b,
       sky: { zenith: 0x060f1d, hills: 1, aurora: 0, city: 0 },
-      ambient: { sky: 0x7f90a8, ground: 0x1c1f18, intensity: 1.45 },
+      ambient: { sky: 0x8495ab, ground: 0x23261f, intensity: 1.7 },
       moonlight: 0.7,
       lamps: 0xdce9ff,
       road: { asphalt: 0x3d3e40, verge: 0x3b382f, wetness: 1, snow: 0 },
-      ground: { color: 0x23261a },
+      ground: { color: 0x4a4a35, look: 'litter' },
     },
   },
   {
@@ -50,7 +50,7 @@ export const LEVELS = [
       lamps: 0xffe2b8,
       lampPower: 0.45, // valkoinen lumi heijastaa paljon valoa
       road: { asphalt: 0x42454a, verge: 0x8c9aac, wetness: 0.8, snow: 1 },
-      ground: { color: 0x93a2b6 },
+      ground: { color: 0x9aa5b4, look: 'snow' },
     },
   },
   {
@@ -73,7 +73,7 @@ export const LEVELS = [
       moonlight: 0.6,
       lamps: 0xffb468,
       road: { asphalt: 0x3a3a3b, verge: 0x3f3f3f, wetness: 1, snow: 0 },
-      ground: { color: 0x3c3b3f, eastEdge: 36 },
+      ground: { color: 0x48474a, look: 'concrete', eastEdge: 36 },
     },
   },
   {

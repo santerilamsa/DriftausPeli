@@ -29,20 +29,40 @@ function createInteriors() {
     draw();
     c.restore();
   };
+  /** Ihminen: pää on noin kahdeksasosa pituudesta, ja asento vaihtelee. Hieman epätarkka kuten lasin takana. */
   const person = (x, base, size, coat) => {
-    c.fillStyle = coat;
+    c.save();
+    c.filter = 'blur(0.8px)';
+    c.translate(x, base);
+    c.scale((random() < 0.5 ? -1 : 1) * size, size);
+    const part = (color, points) => {
+      c.fillStyle = color;
+      c.beginPath();
+      for (const [px, py] of points) c.lineTo(px, -py);
+      c.fill();
+    };
+    const step = 0.02 + random() * 0.05;
+    const legs = pick(['#1d2028', '#2b2a2c', '#38332e', '#232c3a']);
+    part(legs, [[-0.085, 0.5], [0.01, 0.5], [-0.01 - step, 0.02], [-0.075 - step, 0.02]]);
+    part(legs, [[-0.01, 0.5], [0.085, 0.5], [0.075 + step, 0.02], [0.01 + step, 0.02]]);
+    part('#141210', [[-0.08 - step, 0.03], [0.02 - step, 0.03], [0.03 - step, 0], [-0.08 - step, 0]]);
+    part('#141210', [[0.005 + step, 0.03], [0.09 + step, 0.03], [0.11 + step, 0], [0.005 + step, 0]]);
+    // Takki ja hartiat, käsivarret hieman varjossa
+    part(coat, [[-0.045, 0.85], [0.045, 0.85], [0.115, 0.81], [0.1, 0.62], [0.11, 0.42], [-0.11, 0.42], [-0.1, 0.62], [-0.115, 0.81]]);
+    c.globalAlpha = 0.75;
+    part('#0d0c0d', [[-0.115, 0.81], [-0.15, 0.62], [-0.125, 0.46], [-0.1, 0.46], [-0.112, 0.62], [-0.085, 0.76]]);
+    part('#0d0c0d', [[0.115, 0.81], [0.155, 0.64], [0.09, 0.53], [0.08, 0.56], [0.115, 0.64], [0.085, 0.76]]);
+    c.globalAlpha = 1;
+    c.fillStyle = pick(['#8a6a56', '#6b4a3a', '#a07e68']);
     c.beginPath();
-    c.ellipse(x, base - size * 0.42, size * 0.17, size * 0.3, 0, 0, Math.PI * 2);
+    c.ellipse(0.008, -0.915, 0.042, 0.056, 0, 0, Math.PI * 2);
     c.fill();
-    c.fillRect(x - size * 0.12, base - size * 0.42, size * 0.24, size * 0.42);
-    c.fillStyle = '#7a5a48';
+    c.fillRect(-0.02, -0.875, 0.04, 0.04);
+    c.fillStyle = pick(['#17110e', '#2e2018', '#4a3a28', '#20232a']);
     c.beginPath();
-    c.arc(x, base - size * 0.84, size * 0.095, 0, Math.PI * 2);
+    c.ellipse(-0.006, -0.94, 0.05, 0.045, 0.2, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = '#1b1512';
-    c.beginPath();
-    c.arc(x, base - size * 0.875, size * 0.1, Math.PI * 0.95, Math.PI * 2.1);
-    c.fill();
+    c.restore();
   };
 
   // 0: ruokakauppa, hyllyt täynnä tavaraa ja kylmäkaapit

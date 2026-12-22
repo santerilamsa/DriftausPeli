@@ -20,6 +20,7 @@ const PAINTS = [0xa7abb0, 0x1c1e22, 0x7a1d1a, 0x1f3556, 0xd2d0c8, 0x2f4a3c, 0x54
 const UMBRELLAS = [0x9a2c30, 0x2c5c8c, 0xcfc9bd, 0x3a3a42, 0xb8862c, 0x3d7a62];
 const PARKED = EDGE_OFFSET + 1.8; // pysäköidyn auton keskikohta
 const FLOOR = 4.6; // ensimmäinen asuinkerros
+const NEON_POWER = 1.9; // kylttien valo seinissä
 
 /** Kahden kierretyn suorakulmion törmäys ylhäältä katsottuna. */
 export function overlaps(a, b) {
@@ -96,12 +97,21 @@ export function planBuildings(samples, tunnel, random) {
 }
 
 /** Julkisivu: ikkunat lasketaan varjostimessa, joten jokainen talo on vain yksi laatikko. */
-function createFacadeMaterial() {
+function createFacadeMaterial(noise) {
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.grimeNoise = { value: noise };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute vec4 building; // leveys, korkeus, syvyys, siemen
+        attribute vec4 signA; // kyltin paikka seinällä, puolikas leveys ja korkeus
+        attribute vec4 signB;
+        attribute vec3 glowA;
+        attribute vec3 glowB;
+        varying vec4 vSignA;
+        varying vec4 vSignB;
+        varying vec3 vGlowA;
+        varying vec3 vGlowB;
         varying vec3 vWall; // paikka seinällä ja kattomerkki
         varying float vSeed;
         varying float vHeight;
@@ -110,6 +120,11 @@ function createFacadeMaterial() {
         vec3 metres = position * building.xyz;
         vWall = vec3(abs(normal.x) > 0.5 ? metres.z + 40.0 : metres.x, metres.y, abs(normal.y));
         vHeight = building.y;
+        vSignA = signA;
+        vSignB = signB;
+        // Kyltti valaisee vain julkisivun, jossa se on.
+        vGlowA = glowA * step(0.5, normal.z);
+        vGlowB = glowB * step(0.5, normal.z);
         vSeed = building.w + (normal.x + normal.z) * 3.0;
       `);
     shader.fragmentShader = shader.fragmentShader
@@ -117,6 +132,17 @@ function createFacadeMaterial() {
         varying vec3 vWall;
         varying float vSeed;
         varying float vHeight;
+        varying vec4 vSignA;
+        varying vec4 vSignB;
+        varying vec3 vGlowA;
+        varying vec3 vGlowB;
+        uniform sampler2D grimeNoise;
+        /** Kyltin valo seinässä: hiipuu etäisyyden mukaan kyltin reunasta. */
+        float neonFall(vec4 sign_) {
+          vec2 away = max(abs(vWall.xy - sign_.xy) - sign_.zw, 0.0);
+          float d2 = dot(away, away);
+          return exp(-0.055 * d2) / (1.0 + 0.55 * d2);
+        }
         float pick(vec2 p) {
           vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
           q += dot(q, q.yzx + 33.33);
@@ -141,6 +167,9 @@ function createFacadeMaterial() {
           float wall = pick(floor(vWall.xy * vec2(3.2, 11.0) + vec2(0.5 * mod(floor(vWall.y * 11.0), 2.0), 0.0)));
           float bricks = step(fract(vSeed * 3.7), 0.5) * (1.0 - smoothstep(0.02, 0.09, fwidth(vWall.y)));
           diffuseColor.rgb *= 1.0 + 0.45 * (wall - 0.5) * bricks;
+          // Sateen valuttama lika: raitoja räystäältä alas ja laikkuja
+          vec2 grime = texture2D(grimeNoise, vec2(vWall.x * 0.045 + vSeed, vWall.y * 0.011)).rg;
+          diffuseColor.rgb *= (0.82 + 0.36 * grime.x) * (0.55 + 0.9 * grime.y) * (0.75 + 0.25 * smoothstep(0.0, 7.0, vHeight - vWall.y));
           diffuseColor.rgb *= 0.82 + 0.36 * pick(floor(vWall.xy / vec2(4.6, 3.1)) + floor(vSeed * 31.0)) * (1.0 - far);
           // Vaalea karmi ja ikkunapenkki
           vec2 trim = 1.0 - smoothstep(0.5 - margin + 0.03 - soft, 0.5 - margin + 0.03 + soft, inside);
@@ -153,20 +182,22 @@ function createFacadeMaterial() {
           float drape = pick(id + 5.0 + floor(vSeed * 23.0));
           float curtain = step(0.45, drape) * step(0.5 - 0.42 * drape, abs(at.x - 0.5)) * (0.75 + 0.25 * sin(at.x * 90.0));
           float blind = step(drape, 0.22) * step(0.35 + drape * 2.0, at.y);
-          float lit = mix(max(step(0.68, luck), floorLit * step(0.15, luck)), 0.36, far);
+          float asleep = vHeight > 33.0 ? 0.80 : 0.70;
+          float lit = mix(max(step(asleep, luck), floorLit * step(0.15, luck)), 0.27, far);
           window = mix(window, 0.3 * step(4.6, vWall.y), far);
           float tone = pick(id.yx + 17.0 + floor(vSeed * 13.0));
           vec3 warm = mix(vec3(1.0, 0.56, 0.24), vec3(0.62, 0.80, 1.0), step(0.74, tone));
           float shade = 0.35 + 0.65 * smoothstep(0.1, 0.9, fract(grid.y)) * (0.5 + 0.5 * tone);
           float ceiling = smoothstep(0.35, 0.0, length((at - vec2(0.5, 0.95)) * vec2(1.0, 1.6)));
           float room = shade * (1.0 - 0.55 * curtain) * (1.0 - 0.6 * blind) + 0.7 * ceiling;
-          totalEmissiveRadiance += warm * window * lit * mix(room, 0.6, far) * 0.75;
+          totalEmissiveRadiance += warm * window * lit * mix(room, 0.6, far) * (0.35 + 0.5 * fract(tone * 7.0 + luck * 3.0));
           // Pimeistä ikkunoista heijastuu kaupungin kajo.
           totalEmissiveRadiance += vec3(0.016, 0.014, 0.026) * window * (1.0 - lit) * (0.4 + at.y) * (1.0 - far);
           diffuseColor.rgb *= 1.0 - 0.75 * window;
           // Kerrosten listat ja tummempi kivijalka
           diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - far) * (1.0 - smoothstep(0.0, 0.07, fract(grid.y))) * step(4.6, vWall.y);
           diffuseColor.rgb *= vWall.y < 4.4 ? 0.45 : 1.0;
+          if (vGlowA.r + vGlowA.g + vGlowA.b + vGlowB.r + vGlowB.g + vGlowB.b > 0.0) totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + 0.006) * (vGlowA * neonFall(vSignA) + vGlowB * neonFall(vSignB));
         }
       `);
   };
@@ -174,8 +205,8 @@ function createFacadeMaterial() {
   return material;
 }
 
-function createBuildings(plan, random) {
-  const material = createFacadeMaterial();
+function createBuildings(plan, random, noise) {
+  const material = createFacadeMaterial(noise);
   const group = new THREE.Group();
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -183,8 +214,14 @@ function createBuildings(plan, random) {
   for (const area of byArea(plan, 60)) {
     const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const data = new Float32Array(area.length * 4);
+    const places = [new Float32Array(area.length * 4), new Float32Array(area.length * 4)];
+    const glows = [new Float32Array(area.length * 3), new Float32Array(area.length * 3)];
     const mesh = new THREE.InstancedMesh(geometry, material, area.length);
-    area.forEach(({ x, z, width, height, depth, angle, seed }, i) => {
+    area.forEach(({ x, z, width, height, depth, angle, seed, neon = [] }, i) => {
+      neon.forEach((light, n) => {
+        places[n].set(light.place, i * 4);
+        color.set(light.color).toArray(glows[n], i * 3);
+      });
       dummy.position.set(x, 0, z);
       dummy.rotation.y = angle;
       dummy.scale.set(width, height, depth);
@@ -194,6 +231,10 @@ function createBuildings(plan, random) {
       data.set([width, height, depth, seed], i * 4);
     });
     geometry.setAttribute('building', new THREE.InstancedBufferAttribute(data, 4));
+    ['A', 'B'].forEach((name, n) => {
+      geometry.setAttribute(`sign${name}`, new THREE.InstancedBufferAttribute(places[n], 4));
+      geometry.setAttribute(`glow${name}`, new THREE.InstancedBufferAttribute(glows[n].map((value) => value * NEON_POWER), 3));
+    });
     group.add(mesh);
   }
   return group;
@@ -203,7 +244,6 @@ function createBuildings(plan, random) {
 function planSigns(plan, random) {
   const signs = [];
   const pools = [];
-  const washes = [];
   const shops = [];
   const house = new THREE.Object3D();
   const local = new THREE.Object3D();
@@ -222,6 +262,7 @@ function planSigns(plan, random) {
     };
     const face = depth / 2 + 0.12;
     const word = () => Math.floor(random() * NEON.words);
+    building.neon = []; // seinää valaisevat kyltit: paikka, puolikkaat mitat ja väri
     if (!street) {
       if (random() < 0.4) {
         const color = pickColor();
@@ -249,28 +290,26 @@ function planSigns(plan, random) {
     if (shop && random() < 0.85) {
       const color = pickColor();
       const wide = Math.min(width * 0.7, 9);
-      add([(random() - 0.5) * (width - wide), 5, face + 0.1], 0, 0, [wide, wide / 4], words[Math.floor(random() * words.length)], color, 1.35);
+      const along = (random() - 0.5) * (width - wide);
+      add([along, 5, face + 0.1], 0, 0, [wide, wide / 4], words[Math.floor(random() * words.length)], color, 1.35);
       pools.push({ position: new THREE.Vector3(0, 0, depth / 2 + 3.4).applyMatrix4(house.matrix), color });
-      washes.push({ matrix: signs.at(-1).matrix, size: [wide * 2.1, 9], color });
+      building.neon.push({ place: [along, 5, wide / 2 - 0.3, wide / 8], color });
     }
     // Seinästä ulkoneva pystykyltti näkyy kauas katua pitkin.
     if (random() < 0.5 && height > 14) {
       const tall = 5 + random() * 3;
-      add([(random() < 0.5 ? -1 : 1) * (width / 2 - 0.8), 6.6 + tall / 2, depth / 2 + 1.1], Math.PI / 2, Math.PI / 2, [tall, tall / 4], word(), pickColor(), 1.4);
-      const { matrix, color } = signs.at(-1);
-      local.position.setFromMatrixPosition(matrix.clone().premultiply(house.matrix.clone().invert())).setZ(face - 0.04);
-      local.rotation.set(0, 0, 0);
-      local.updateMatrix();
-      washes.push({ matrix: house.matrix.clone().multiply(local.matrix), size: [9, tall * 1.9], color });
+      const along = (random() < 0.5 ? -1 : 1) * (width / 2 - 0.8);
+      add([along, 6.6 + tall / 2, depth / 2 + 1.1], Math.PI / 2, Math.PI / 2, [tall, tall / 4], word(), pickColor(), 1.4);
+      building.neon.push({ place: [along, 6.6 + tall / 2, 0.1, tall / 2 - 0.3], color: signs.at(-1).color });
     }
     // Valomainos katolla
     if (random() < 0.16 && height < 26) add([0, height + 2.3, depth / 2 - 0.6], 0, 0, [Math.min(width * 0.9, 12), Math.min(width * 0.9, 12) / 4], word(), pickColor(), 1.3);
   }
-  return { signs, pools, washes, shops };
+  return { signs, pools, shops };
 }
 
-/** Kylttien ja lamppujen hehku pinnoilla: pools maassa ja washes seinillä. */
-function createPools(pools, washes) {
+/** Kylttien hehku jalkakäytävällä. */
+function createPools(pools) {
   const material = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
       varying vec2 vAt;
@@ -292,27 +331,19 @@ function createPools(pools, washes) {
       varying float vFog;
       void main() {
         float fall = max(1.0 - dot(vAt, vAt), 0.0);
-        gl_FragColor = vec4(vColor * fall * fall * 0.11 * (1.0 - vFog), 1.0);
+        gl_FragColor = vec4(vColor * fall * fall * 0.055 * (1.0 - vFog), 1.0);
         #include <colorspace_fragment>
       }
     `,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), material, pools.length + washes.length);
+  const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), material, pools.length);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   pools.forEach(({ position, color: hex }, i) => {
-    matrix.makeScale(17, 1, 17).setPosition(position.x, 0.072, position.z);
+    matrix.makeScale(12, 1, 12).setPosition(position.x, 0.072, position.z);
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, color.set(hex));
-  });
-  const turned = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-  washes.forEach(({ matrix: place, size: [w, h], color: hex }, i) => {
-    const [position, spin, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
-    place.decompose(position, spin, scale);
-    matrix.compose(position, spin, scale.set(w, h, 1)).multiply(turned);
-    mesh.setMatrixAt(pools.length + i, matrix);
-    mesh.setColorAt(pools.length + i, color.set(hex).multiplyScalar(0.9));
   });
   mesh.frustumCulled = false;
   return mesh;
@@ -496,15 +527,15 @@ export function createCity({ samples }, noise, { tunnel, road: { crossings } }) 
   const random = createRandom(57);
   const range = tunnelRange(tunnel, samples.length);
   const plan = planBuildings(samples, range, random).map((building) => ({ ...building, seed: random() }));
-  const { signs, pools, washes, shops } = planSigns(plan, random);
+  const { signs, pools, shops } = planSigns(plan, random);
   const passage = createTunnel(samples, range);
   const life = planStreetLife(samples, range, crossings, random);
   const neon = createNeon([...signs, ...passage.signs, ...signalGlow(life.signals)], noise, random);
   const shopfronts = createShopfronts(shops);
   const object = new THREE.Group();
   object.add(
-    createBuildings(plan, random), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
-    passage.object, shopfronts.object, createPools(pools, washes), neon.object,
+    createBuildings(plan, random, noise), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
+    passage.object, shopfronts.object, createPools(pools), neon.object,
   );
   return {
     object,

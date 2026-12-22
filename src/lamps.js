@@ -49,7 +49,8 @@ function createBeamMaterial(color) {
       void main() {
         float dist = length(vToEye);
         float edge = abs(dot(normalize(vNormalView), vToEye / dist));
-        float strength = 0.075 * edge * edge * vFade * vFade * exp(-dist * 0.012) * smoothstep(2.0, 9.0, dist);
+        // Valo on kirkkainta kuvun alla ja häviää sumuun ennen maata. Reunat ovat pehmeät.
+        float strength = (0.05 * pow(vFade, 5.0) + 0.022 * vFade * vFade) * edge * edge * edge * exp(-dist * 0.012) * smoothstep(2.0, 9.0, dist);
         gl_FragColor = vec4(color * strength, 1.0);
         #include <colorspace_fragment>
       }
@@ -110,12 +111,8 @@ export function createLamps({ samples }, lampColor, tunnel) {
   );
 
   const glowTexture = createGlowTexture();
-  repeat(new THREE.PlaneGeometry(22, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-    map: glowTexture, color: lampColor, transparent: true, opacity: 0.2, fog: false,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  }), ARM + 1.9, 0.08);
   const beam = repeat(
-    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(lampColor), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
+    new THREE.CylinderGeometry(0.3, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(lampColor), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
   );
   beam.renderOrder = 1;
 

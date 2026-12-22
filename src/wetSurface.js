@@ -2,14 +2,55 @@ import * as THREE from 'three';
 
 export const MAX_REFLECTIONS = 6;
 
+const glslColor = (hex) => `vec3(${new THREE.Color(hex).toArray().map((c) => c.toFixed(4)).join()})`;
+
+/** Maan pinnat: funktio saa perusvärin ja palauttaa pinnan värin kohdassa vGround. */
+const LOOKS = {
+  /** Metsänpohja: neulasia, lehtiä ja risuja, välissä sammalmättäitä. Kaksi mittakaavaa peittää kuvion toiston. */
+  litter: /* glsl */ `
+    vec3 litterLook(vec3 base) {
+      vec3 near = texture2D(litterMap, vGround.xz * 0.21).rgb;
+      vec3 wide = texture2D(litterMap, vGround.zx * 0.057 + 0.37).rgb;
+      float moss = smoothstep(0.42, 0.62, patches + 0.5 * (wide.g - 0.4));
+      return base * mix(vec3(1.25, 1.0, 0.8), vec3(0.62, 1.05, 0.5), moss) * near * (0.55 + 2.2 * wide.g) * 3.4;
+    }`,
+  /** Betonikenttä: valulaatat saumoineen, halkeamia, öljyläiskiä ja renkaiden jälkiä. */
+  concrete: /* glsl */ `
+    vec3 concreteLook(vec3 base) {
+      vec2 slab = vGround.xz / vec2(6.0, 4.5);
+      vec2 joint = abs(fract(slab) - 0.5) * vec2(6.0, 4.5);
+      float soft = max(fwidth(vGround.x), fwidth(vGround.z)) + 0.02;
+      float seam = max(smoothstep(3.0 - 0.03 - soft, 3.0, joint.x), smoothstep(2.25 - 0.03 - soft, 2.25, joint.y)) * min(0.06 / soft, 1.0);
+      float tone = fract(sin(dot(floor(slab), vec2(12.99, 78.23))) * 437.5);
+      vec4 worn = texture2D(wearMap, vGround.zx / vec2(15.0, 45.0));
+      vec3 color = base * (0.86 + 0.24 * tone) * (0.62 + 0.6 * smoothstep(0.66, 0.4, patches)) * (0.7 + 0.6 * worn.g) * mix(1.0, worn.r, 0.8);
+      return color * (1.0 - 0.6 * seam);
+    }`,
+  /** Tuulen kasaama lumi. Muodot tulevat pinnan kaltevuudesta. */
+  snow: /* glsl */ `
+    vec3 snowLook(vec3 base) {
+      dunes = texture2D(wetNoise, vGround.xz * vec2(0.037, 0.062));
+      return base * (0.86 + 0.28 * smoothstep(0.35, 0.65, dunes.g));
+    }`,
+  /** Pientareen sora, jossa on kivien varjot. */
+  gravel: /* glsl */ `
+    vec3 gravelLook(vec3 base) {
+      float stone = texture2D(asphaltMap, vGround.xz * 0.27).r;
+      float sand = texture2D(asphaltMap, vGround.zx * 0.71).r;
+      return base * (0.35 + 1.0 * stone + 0.75 * sand);
+    }`,
+};
+
 /**
  * Märät pinnat. Valojen heijastukset lasketaan suoraan varjostimessa mikropintamallilla,
  * joten koko maisemaa ei tarvitse piirtää toiseen kertaan peilikuvana.
  */
-export function createWetSurfaces(noise, asphalt) {
+export function createWetSurfaces(noise, asphalt, wear, litter) {
   const uniforms = {
     wetNoise: { value: noise },
     asphaltMap: { value: asphalt },
+    wearMap: { value: wear },
+    litterMap: { value: litter },
     wetSky: { value: new THREE.Color() },
     reflectPosition: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Vector3(0, -100, 0)) },
     reflectColor: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Color(0, 0, 0)) },
@@ -39,10 +80,14 @@ export function createWetSurfaces(noise, asphalt) {
     /**
      * Lisää materiaaliin rakeisuuden ja märkyyden. wetness 0 = kuiva, 1 = märkä; snow 1 = lumiläiskiä.
      * asphalt tekee pinnasta karkean tien: uv on silloin (sivusiirtymä, matka) metreinä. paintedOn on väri,
-     * joka paljastuu kuluneen maalin alta. paving latoo pinnan kivilaatoista. */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, paving = false }) {
+     * joka paljastuu kuluneen maalin alta. edge on soran väri, johon tien reuna murenee, tai 'gutter' eli
+     * kadun likainen vesiuoma. paving latoo pinnan kivilaatoista. look on maan pinta (LOOKS), ja into on
+     * { color, look }, johon pientareen ulkoreuna sulautuu epätasaisesti.
+     */
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null }) {
+      material.userData.ground = true;
       const wet = wetness > 0;
-      const under = paintedOn === null ? null : new THREE.Color(paintedOn);
+      const looks = [...new Set([look, into?.look])].filter(Boolean);
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
@@ -54,32 +99,49 @@ export function createWetSurfaces(noise, asphalt) {
             varying vec2 vRoad;
             uniform sampler2D wetNoise;
             uniform sampler2D asphaltMap;
+            uniform sampler2D wearMap;
+            uniform sampler2D litterMap;
             uniform vec3 wetSky;
             uniform vec3 reflectPosition[${MAX_REFLECTIONS}];
             uniform vec3 reflectColor[${MAX_REFLECTIONS}];
+            float patches;
+            vec4 dunes;
+            ${looks.map((name) => LOOKS[name]).join('\n')}
           `)
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
             vec4 fineNoise = texture2D(wetNoise, vGround.xz * 0.42);
-            float patches = texture2D(wetNoise, vGround.xz * 0.021).g;
-            float puddle = ${wet ? 'smoothstep(0.53, 0.64, patches)' : '0.0'};
+            patches = texture2D(wetNoise, vGround.xz * 0.021).g;
+            ${asphalt ? /* glsl */ `
+              // Renkaiden kiillottamat ajourat kummallakin kaistalla. Vesi kerääntyy uriin ja tien reunoille.
+              float track = abs(abs(abs(vRoad.x) - 3.0) - 0.8);
+              float polished = exp(-track * track * 9.0);
+              float rim = smoothstep(4.4, 6.0, abs(vRoad.x));
+              float hollow = patches + 0.035 * polished + 0.05 * rim + 0.05 * (fineNoise.r - 0.5);
+            ` : 'float hollow = patches;'}
+            float puddle = ${wet ? 'smoothstep(0.53, 0.64, hollow)' : '0.0'};
             diffuseColor.rgb *= 1.0 + ${grain.toFixed(2)} * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5);
+            ${look ? `diffuseColor.rgb = ${look}Look(diffuseColor.rgb);` : ''}
+            ${into ? /* glsl */ `
+              float outer = smoothstep(7.1, 8.3, abs(vRoad.x) + 1.3 * (fineNoise.r - 0.5) + 2.4 * (patches - 0.5));
+              diffuseColor.rgb = mix(diffuseColor.rgb, ${into.look}Look(${glslColor(into.color)}), max(outer, smoothstep(8.2, 8.5, abs(vRoad.x))));
+            ` : ''}
             ${asphalt ? /* glsl */ `
               vec4 stones = texture2D(asphaltMap, vGround.xz * 0.62);
               float grit = 0.62 * stones.r + 0.38 * texture2D(asphaltMap, vGround.zx * 0.117).r;
-              float blotch = texture2D(wetNoise, vGround.zx * 0.055).g;
-              ${under ? /* glsl */ `
-                float worn = smoothstep(0.30, 0.44, grit + 0.9 * (blotch - 0.5));
-                diffuseColor.rgb = mix(vec3(${under.toArray().map((c) => c.toFixed(4)).join()}), diffuseColor.rgb, 0.15 + 0.85 * worn);
+              // Paikat, halkeamat ja saumat: r = tummuus, g = päällysteen sävy, b = sileys
+              vec4 wear = texture2D(wearMap, vec2(vRoad.x / 12.0 + 0.5, vRoad.y / 36.0));
+              ${paintedOn !== null ? /* glsl */ `
+                float worn = smoothstep(0.30, 0.44, grit + 0.9 * (texture2D(wetNoise, vGround.zx * 0.055).g - 0.5));
+                diffuseColor.rgb = mix(${glslColor(paintedOn)}, diffuseColor.rgb, 0.15 + 0.85 * worn);
               ` : ''}
-              diffuseColor.rgb *= 0.42 + 1.35 * grit;
-              // Renkaiden kiillottamat ajourat kummallakin kaistalla
-              float track = abs(abs(abs(vRoad.x) - 3.0) - 0.8);
-              float polished = exp(-track * track * 9.0);
-              diffuseColor.rgb *= 1.0 - 0.16 * polished;
-              // Halkeamat kulkevat kohinan korkeuskäyrää pitkin
-              float line = abs(blotch - 0.5);
-              float crack = (1.0 - smoothstep(0.0, 0.006 + fwidth(blotch), line)) * smoothstep(0.45, 0.6, texture2D(wetNoise, vGround.xz * 0.013).g);
-              diffuseColor.rgb *= 1.0 - 0.6 * crack;
+              diffuseColor.rgb *= 0.42 + 1.35 * mix(grit, 0.42, 0.55 * wear.b);
+              diffuseColor.rgb *= (1.0 - 0.16 * polished) * mix(1.0, wear.r, 0.45 + 0.55 * smoothstep(0.38, 0.55, patches)) * (0.4 + 1.2 * wear.g);
+              ${edge === 'gutter' ? 'diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(5.2, 6.0, abs(vRoad.x) + 0.7 * (fineNoise.r - 0.5));' : ''}
+              ${edge !== null && edge !== 'gutter' ? /* glsl */ `
+                float broken = smoothstep(5.72, 5.86, abs(vRoad.x) + 0.34 * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5) + 0.25 * (stones.r - 0.4));
+                diffuseColor.rgb = mix(diffuseColor.rgb, ${glslColor(edge)} * (0.35 + 1.0 * stones.r + 0.75 * grit), broken);
+                puddle *= 1.0 - broken;
+              ` : ''}
             ` : ''}
             ${paving ? /* glsl */ `
               vec2 slab = vRoad / vec2(0.6, 0.9);
@@ -92,14 +154,25 @@ export function createWetSurfaces(noise, asphalt) {
               diffuseColor.rgb *= 1.0 + near * (0.4 * (tone - 0.5) - 0.6 * seam);
             ` : ''}
             diffuseColor.rgb *= 1.0 - 0.5 * puddle;
-            float snowCover = ${snow.toFixed(1)} * smoothstep(0.44, 0.34, patches + 0.16 * (fineNoise.r - 0.5));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.38, 0.43) * (0.8 + 0.4 * fineNoise.r), snowCover);
+            float snowCover = 0.0;
+            ${snow && asphalt ? /* glsl */ `
+              // Renkaat ovat kuluttaneet ajourat paljaiksi. Lunta on jäänyt urien väliin ja aurauksen reunoille.
+              float between = 0.42 * smoothstep(0.15, 0.75, track) + 0.55 * smoothstep(4.9, 5.9, abs(vRoad.x)) + 0.12 * smoothstep(1.6, 0.6, abs(vRoad.x));
+              float packed = between + 2.1 * (0.5 - patches) + 0.42 * (fineNoise.r - 0.5) + 0.3 * (0.42 - stones.r);
+              snowCover = smoothstep(0.34, 0.62, packed);
+              float dirty = smoothstep(0.95, 0.4, packed);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.36, 0.40) * (0.85 + 0.3 * fineNoise.r) * (1.0 - 0.45 * dirty), snowCover * (1.0 - 0.3 * dirty));
+            ` : ''}
           `)
           .replace('#include <normal_fragment_maps>', /* glsl */ `
             #include <normal_fragment_maps>
             ${asphalt ? /* glsl */ `
-              vec2 relief = (stones.gb - 0.5) * 1.1 * (1.0 - 0.9 * puddle) * (1.0 - 0.7 * snowCover);
+              vec2 relief = (stones.gb - 0.5) * 1.1 * (1.0 - 0.9 * puddle) * (1.0 - 0.7 * snowCover) * (1.0 - 0.5 * wear.b);
               normal = normalize((viewMatrix * vec4(-relief.x, 1.0, -relief.y, 0.0)).xyz);
+            ` : ''}
+            ${look === 'snow' ? /* glsl */ `
+              vec2 bumps = (dunes.ba - 0.5) * 1.5 + (fineNoise.ba - 0.5) * 0.7;
+              normal = normalize(normal + (viewMatrix * vec4(-bumps.x, 0.0, -bumps.y, 0.0)).xyz);
             ` : ''}
           `)
           .replace('#include <opaque_fragment>', /* glsl */ `
@@ -108,17 +181,19 @@ export function createWetSurfaces(noise, asphalt) {
               vec2 slope = (fineNoise.ba - 0.5) * mix(0.16, 0.012, puddle)${asphalt ? ' + (stones.gb - 0.5) * 0.34 * (1.0 - puddle)' : ''};
               vec3 wetNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
               float facing = max(dot(wetNormal, toEye), 0.02);
-              float roughness = mix(${asphalt ? '0.34 - 0.06 * polished' : '0.26'}, 0.09, puddle);
+              float roughness = mix(${asphalt ? '0.34 - 0.06 * polished - 0.05 * wear.b' : '0.26'}, 0.09, puddle);
               float a2 = roughness * roughness * roughness * roughness;
               vec3 mirrored = vec3(0.0);
               for (int i = 0; i < ${MAX_REFLECTIONS}; i++) {
                 vec3 toLight = reflectPosition[i] - vGround;
                 float d2 = dot(toLight, toLight);
                 vec3 l = toLight * inversesqrt(d2);
-                vec3 h = normalize(toEye + l);
-                float nh = max(dot(wetNormal, h), 0.0);
-                float lh = max(dot(l, h), 0.05);
-                float spread = nh * nh * (a2 - 1.0) + 1.0;
+                vec3 h = toEye + l;
+                float up = max(dot(wetNormal, h), 0.0);
+                float nh2 = up * up / dot(h, h);
+                if (nh2 < 0.72) continue; // kaukana peilisuunnasta valoa ei näy
+                float lh = max(dot(l, normalize(h)), 0.05);
+                float spread = nh2 * (a2 - 1.0) + 1.0;
                 float graze = (1.0 - lh) * (1.0 - lh);
                 float fresnel = 0.03 + 0.97 * graze * graze * (1.0 - lh);
                 float lobe = min(a2 / (3.14159 * spread * spread), 60.0);
@@ -127,10 +202,16 @@ export function createWetSurfaces(noise, asphalt) {
               float skyFresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
               outgoingLight += (1.0 - snowCover) * ${wetness.toFixed(2)} * (0.4 + 0.6 * puddle) * (mirrored + wetSky * skyFresnel);
             ` : ''}
+            ${look === 'concrete' ? /* glsl */ `
+              // Kentän lätäköistä heijastuu taivaan kajo.
+              float glance = 1.0 - max(normalize(cameraPosition - vGround).y, 0.0);
+              float pool = smoothstep(0.52, 0.60, patches + 0.06 * (fineNoise.r - 0.5));
+              outgoingLight = mix(outgoingLight, outgoingLight * 0.45 + wetSky * (0.06 + 1.5 * glance * glance * glance * glance), pool);
+            ` : ''}
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${paving}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}`;
       return material;
     },
   };

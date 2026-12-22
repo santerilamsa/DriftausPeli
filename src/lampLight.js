@@ -9,7 +9,8 @@ const SPILL = 0.2; // kuvun ohi joka suuntaan karkaava valo
 
 /**
  * Kaikkien katuvalojen valaistus yhdellä tekstuurihaulla. Karttaan on tallennettu ylhäältä katsottuna
- * lähimmän lampun paikka, joten varjostin laskee valon tarkasti ilman erillisiä valonlähteitä.
+ * kahden lähimmän lampun paikat, joten varjostin laskee valon tarkasti ilman erillisiä valonlähteitä
+ * eikä lamppujen väliin jää valon rajaa.
  */
 export function createLampLighting() {
   const uniforms = {
@@ -19,7 +20,8 @@ export function createLampLighting() {
     lampHeight: { value: 0 },
   };
 
-  function light(shader) {
+  /** count: montako lähintä lamppua lasketaan. */
+  function light(shader, count) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -31,21 +33,24 @@ export function createLampLighting() {
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-          vec2 across = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z).rg - place.xz;
-          vec3 toLamp = vec3(across.x, lampHeight - place.y, across.y);
-          float d2 = dot(toLamp, toLamp);
-          float fade = clamp(1.0 - d2 * d2 / ${(REACH ** 4).toFixed(1)}, 0.0, 1.0);
-          if (fade > 0.0) {
-            fade *= fade;
-            vec3 direction = toLamp * inversesqrt(d2);
-            IncidentLight lamp;
-            lamp.color = lampColor * (${BRIGHTNESS.toFixed(1)} * smoothstep(0.40, 0.95, direction.y) * fade / d2);
-            lamp.direction = (viewMatrix * vec4(direction, 0.0)).xyz;
-            lamp.visible = true;
-            RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-            float wrap = 0.55 + 0.45 * dot(geometryNormal, lamp.direction);
-            reflectedLight.indirectDiffuse += lampColor * (${(BRIGHTNESS * SPILL).toFixed(1)} * wrap * fade / (d2 + 8.0))
-              * BRDF_Lambert(material.diffuseColor);
+          vec4 lamps = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z) - place.xzxz;
+          for (int i = 0; i < ${count}; i++) {
+            vec2 across = i == 0 ? lamps.rg : lamps.ba;
+            vec3 toLamp = vec3(across.x, lampHeight - place.y, across.y);
+            float d2 = dot(toLamp, toLamp);
+            float fade = clamp(1.0 - d2 * d2 / ${(REACH ** 4).toFixed(1)}, 0.0, 1.0);
+            if (fade > 0.0) {
+              fade *= fade;
+              vec3 direction = toLamp * inversesqrt(d2);
+              IncidentLight lamp;
+              lamp.color = lampColor * (${BRIGHTNESS.toFixed(1)} * smoothstep(0.40, 0.95, direction.y) * fade / d2);
+              lamp.direction = (viewMatrix * vec4(direction, 0.0)).xyz;
+              lamp.visible = true;
+              RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+              float wrap = 0.55 + 0.45 * dot(geometryNormal, lamp.direction);
+              reflectedLight.indirectDiffuse += lampColor * (${(BRIGHTNESS * SPILL).toFixed(1)} * wrap * fade / (d2 + 8.0))
+                * BRDF_Lambert(material.diffuseColor);
+            }
           }
         }
       `);
@@ -62,8 +67,8 @@ export function createLampLighting() {
       const width = Math.max(Math.max(...xs) - left, Math.max(...zs) - top) + MARGIN;
       const size = Math.ceil(width / TEXEL);
       const texel = width / size;
-      const data = new Uint16Array(size * size * 2).fill(NOWHERE);
-      const best = new Float32Array(size * size).fill(Infinity);
+      const data = new Uint16Array(size * size * 4).fill(NOWHERE);
+      const best = new Float32Array(size * size * 2).fill(Infinity); // lähimmän ja toiseksi lähimmän etäisyys
       const around = Math.ceil(REACH / texel) + 1;
       // Jokainen lamppu merkitään vain niihin ruutuihin, joihin sen valo yltää.
       for (const lamp of lamps) {
@@ -73,15 +78,22 @@ export function createLampLighting() {
           for (let column = Math.max(middle - around, 0); column <= Math.min(middle + around, size - 1); column++) {
             const i = row * size + column;
             const distance = (left + (column + 0.5) * texel - lamp.x) ** 2 + (top + (row + 0.5) * texel - lamp.z) ** 2;
-            if (distance >= best[i]) continue;
-            best[i] = distance;
-            data[i * 2] = x;
-            data[i * 2 + 1] = z;
+            if (distance >= best[i * 2 + 1]) continue;
+            const nearest = distance < best[i * 2];
+            if (nearest) {
+              best[i * 2 + 1] = best[i * 2];
+              data[i * 4 + 2] = data[i * 4];
+              data[i * 4 + 3] = data[i * 4 + 1];
+            }
+            const slot = nearest ? 0 : 1;
+            best[i * 2 + slot] = distance;
+            data[i * 4 + slot * 2] = x;
+            data[i * 4 + slot * 2 + 1] = z;
           }
         }
       }
       uniforms.lampMap.value?.dispose();
-      const map = new THREE.DataTexture(data, size, size, THREE.RGFormat, THREE.HalfFloatType);
+      const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.HalfFloatType);
       map.magFilter = map.minFilter = THREE.NearestFilter;
       map.needsUpdate = true;
       uniforms.lampMap.value = map;
@@ -97,10 +109,12 @@ export function createLampLighting() {
         if (!material.isMeshLambertMaterial && !material.isMeshStandardMaterial) return;
         material.userData.lampLit = true;
         const { onBeforeCompile } = material;
-        const key = `${material.customProgramCacheKey()}-lamps`;
+        // Valon raja lamppujen välissä näkyy vain maassa, joten muualla riittää lähin lamppu.
+        const count = material.userData.ground ? 2 : 1;
+        const key = `${material.customProgramCacheKey()}-lamps-${count}`;
         material.onBeforeCompile = (shader, renderer) => {
           onBeforeCompile.call(material, shader, renderer);
-          light(shader);
+          light(shader, count);
         };
         material.customProgramCacheKey = () => key;
       });
