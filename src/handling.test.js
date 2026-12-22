@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { CARS, handlingOf } from './cars.js';
+import { HANDLING, TOP_SPEED, createVehicle, updateVehicle } from './vehicle.js';
+
+const degrees = (radians) => (radians * 180) / Math.PI;
+
+/** Ajaa autoa ja kutsuu each-funktiota jokaisen ruudun jälkeen. */
+function drive(car, controls, seconds, each = () => {}, fps = 60) {
+  const input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, ...controls };
+  for (let i = 1; i <= Math.round(seconds * fps); i++) {
+    updateVehicle(car, input, 1 / fps);
+    each(car, i / fps);
+  }
+  return car;
+}
+
+const rolling = (id, seconds = 3) => drive(createVehicle({}, handlingOf(id)), { throttle: 1 }, seconds);
+/** Luisukulma asteina; vasempaan kääntyvässä driftissä positiivinen. */
+const angleOf = (car) => -degrees(car.driftAngle);
+const drifting = (id) => drive(drive(rolling(id), { handbrake: 1, steer: 1 }, 0.6), { throttle: 1, steer: 1 }, 2.5);
+const forEachCar = (name, check) => CARS.forEach(({ id }) => test(`${name}: ${id}`, () => check(id)));
+
+test('paino siirtyy kiihdytyksessä taakse, jarrutuksessa eteen ja mutkassa ulos', () => {
+  const car = rolling('viima', 1);
+  assert.ok(car.pitch > 4);
+  drive(car, { throttle: 1 }, 2);
+  drive(car, { brake: 1 }, 0.5);
+  assert.ok(car.pitch < -6);
+  const left = drive(rolling('viima'), { steer: 1 }, 0.8).roll;
+  const right = drive(rolling('viima'), { steer: -1 }, 0.8).roll;
+  assert.ok(left > 2 && Math.abs(left + right) < 1e-9);
+});
+
+test('kori asettuu suoraksi, kun auto pysähtyy', () => {
+  const car = drive(rolling('karhu'), { brake: 1, handbrake: 1 }, 8);
+  assert.ok(Math.abs(car.pitch) < 0.05 && Math.abs(car.roll) < 0.05);
+});
+
+test('jarrutus keventää perää: auto kääntyy jyrkemmin ja lähtee hallittuun luisuun', () => {
+  const coasting = drive(rolling('viima', 4), { steer: 1 }, 1.2);
+  const braking = drive(rolling('viima', 4), { steer: 1, brake: 1 }, 1.2);
+  assert.ok(angleOf(braking) > angleOf(coasting) + 10, `${angleOf(coasting)} ja ${angleOf(braking)}`);
+});
+
+test('pito katoaa ja palaa vaiheittain', () => {
+  const car = rolling('viima');
+  let previous = car.bite;
+  const steps = [];
+  const watch = () => {
+    steps.push(Math.abs(car.bite - previous));
+    previous = car.bite;
+  };
+  drive(car, { handbrake: 1, steer: 1 }, 0.6, watch);
+  assert.ok(car.bite < 0.45);
+  drive(car, {}, 0.15, watch);
+  assert.ok(car.bite < 0.75, `pito palasi heti: ${car.bite}`);
+  drive(car, {}, 2, watch);
+  assert.ok(car.bite > 0.97);
+  assert.ok(Math.max(...steps) < 0.15, `suurin muutos ruudussa ${Math.max(...steps)}`);
+});
+
+forEachCar('kaasu ja ohjaus vievät luisuun, joka pysyy hallinnassa', (id) => {
+  const car = rolling(id);
+  drive(car, { throttle: 1, steer: 1 }, 1.6);
+  drive(car, { throttle: 1, steer: 1 }, 5, () => {
+    const angle = angleOf(car);
+    assert.ok(angle > 20 && angle < 60, `luisukulma ${angle}`);
+  });
+  assert.ok(car.speed > 8);
+});
+
+forEachCar('käsijarru tai jarru pohjassa ei pyöräytä autoa ympäri', (id) => {
+  for (const pedal of ['handbrake', 'brake']) {
+    drive(rolling(id, 4), { [pedal]: 1, steer: 1 }, 4, (car) => {
+      assert.ok(Math.abs(angleOf(car)) < 75, `${pedal}: ${angleOf(car)}`);
+    });
+  }
+});
+
+forEachCar('kaasun nosto oikaisee auton ilman heilahdusta toiselle puolelle', (id) => {
+  const car = drifting(id);
+  assert.ok(angleOf(car) > 25);
+  drive(car, {}, 3, () => assert.ok(angleOf(car) > -3, `heilahdus ${angleOf(car)}`));
+  assert.ok(angleOf(car) < 2 && Math.abs(car.yawRate) < 0.1);
+});
+
+forEachCar('kaasun ja vastaohjauksen naputtelu loiventaa luisua mutta pitää sen yllä', (id) => {
+  const full = angleOf(drifting(id));
+  const tapped = (tap) => {
+    const car = drifting(id);
+    const angles = [];
+    for (let i = 0; i < 8; i++) {
+      drive(car, tap, 0.12);
+      drive(car, { throttle: 1, steer: 1 }, 0.18, () => angles.push(angleOf(car)));
+    }
+    return angles.slice(-40).reduce((sum, angle) => sum + angle, 0) / 40;
+  };
+  for (const angle of [tapped({ steer: 1 }), tapped({ throttle: 1, steer: -1 })]) {
+    assert.ok(angle > 8 && angle < full - 3, `${angle}, täysi ${full}`);
+  }
+});
+
+forEachCar('ohjaus vastaa nopeasti hiljaa ja kovaa mutta ei nykäise', (id) => {
+  for (const speed of [8, 15, 30]) {
+    const car = createVehicle({}, handlingOf(id));
+    car.speed = speed;
+    let previous = 0;
+    drive(car, { steer: 1 }, 0.2, () => {
+      assert.ok(car.steer - previous < 0.12, 'ohjaus nykäisee');
+      previous = car.steer;
+    });
+    assert.ok(car.yawRate > 0.3, `${speed} m/s: kääntyy ${car.yawRate} rad/s`);
+  }
+});
+
+test('luisu on sama eri ruudunpäivitysnopeuksilla', () => {
+  const [slow, fast] = [30, 120].map((fps) => {
+    const car = createVehicle({}, handlingOf('jyry'));
+    drive(car, { throttle: 1 }, 3, undefined, fps);
+    return drive(car, { throttle: 1, steer: 1 }, 3, undefined, fps);
+  });
+  assert.ok(Math.abs(angleOf(slow) - angleOf(fast)) < 1);
+  assert.ok(Math.hypot(slow.x - fast.x, slow.z - fast.z) < 0.5);
+});
+
+test('autojen arvot ovat tunnettuja, ja huippunopeus pysyy rajassa', () => {
+  for (const { handling } of CARS) {
+    for (const key of Object.keys(handling)) assert.ok(key in HANDLING, key);
+    assert.ok(handling.topSpeed <= TOP_SPEED);
+  }
+});
+
+test('autot tuntuvat erilaisilta', () => {
+  const by = (measure) => Object.fromEntries(CARS.map(({ id }) => [id, measure(id)]));
+
+  const speed = by((id) => rolling(id).speed);
+  assert.ok(speed.jyry > speed.viima && speed.viima > speed.karhu && speed.karhu > speed.kulma);
+
+  const angle = by((id) => angleOf(drifting(id)));
+  assert.ok(angle.jyry > angle.viima + 3 && angle.jyry > angle.karhu + 5);
+
+  const turned = by((id) => {
+    const car = createVehicle({}, handlingOf(id));
+    car.speed = 15;
+    return drive(car, { steer: 1 }, 0.4).heading;
+  });
+  assert.ok(turned.kulma > turned.karhu * 1.1 && turned.varjo > turned.karhu * 1.1);
+
+  const lean = by((id) => drive(rolling(id), { steer: 1 }, 1).roll * (handlingOf(id).lean ?? HANDLING.lean));
+  assert.ok(lean.karhu > lean.varjo * 1.5);
+
+  // Turbo herää viiveellä, V8 heti.
+  const throttle = by((id) => rolling(id, 0.15).throttle);
+  assert.ok(throttle.jyry > throttle.varjo * 2);
+});

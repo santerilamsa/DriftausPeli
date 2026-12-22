@@ -23,7 +23,7 @@ npm run dev
 | Esc | Tauko |
 
 Drifti: ota vauhtia ja pidä kaasu ja ohjaus pohjassa mutkaan. Käsijarru irrottaa takapään nopeammin.
-Oikaise auto nostamalla kaasu.
+Myös jarrutus mutkaan keventää perää ja kääntää autoa. Oikaise auto nostamalla kaasu.
 
 Pisteitä kertyy driftatusta matkasta: jyrkempi luisukulma antaa enemmän. Törmäys vie käynnissä olevan driftin pisteet.
 Ajon aikana ruudulla ei ole tekstejä: pisteet näkyvät maalissa.
@@ -66,3 +66,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 25. Vauhdin tuntu: elävä kamera ja reunojen sumennus
 - [x] 26. Autot heijastavat ympäristönsä valot
 - [x] 27. Hienommat kentät: järvet, mökit, sataman kalusto ja elävä kaupunki
+- [x] 28. Parempi ajotuntuma: painonsiirto, vaiheittainen pito ja viisi erilaista autoa
