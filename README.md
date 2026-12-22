@@ -19,6 +19,7 @@ npm run dev
 | A D / ← → | Ohjaus |
 | Välilyönti | Käsijarru |
 | R | Takaisin lähtöpaikalle |
+| M | Äänet pois ja päälle |
 
 Drifti: ota vauhtia, käännä mutkaan ja nykäise käsijarrusta. Pidä drifti yllä kaasulla ja ohjauksella,
 ja oikaise auto nostamalla kaasu.
@@ -41,4 +42,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 6. Driftausfysiikka ja käsijarru
 - [x] 7. Rengassavu ja jarrutusjäljet
 - [x] 8. Törmäykset kaiteisiin
-- [ ] 9. Äänet
+- [x] 9. Äänet
