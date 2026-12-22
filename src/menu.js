@@ -98,6 +98,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
 
   // Ohjaimen valinta piirretään omalla luokalla: selaimen :focus-visible ei näy hiiren jälkeen.
   let view = null;
+  let signedIn = false;
   function setGamepad(value) {
     root.classList.toggle('gamepad', value);
   }
@@ -167,7 +168,16 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       button.textContent = state.signedIn ? 'Tili' : 'Kirjaudu';
       const hadFocus = accountView.element.contains(document.activeElement);
       accountView.update(state);
+      const justSignedIn = state.signedIn && !signedIn;
+      signedIn = state.signedIn;
       if (view === 'main') showRecords();
+      if (view === 'account' && justSignedIn) {
+        // Kirjautumisen jälkeen pääsee suoraan valitsemaan kentän.
+        accountView.close();
+        display('main');
+        moveCursor(initial());
+        return;
+      }
       // Painettu painike voi kadota, jolloin valinta siirtyy näkyvään.
       if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
     },
