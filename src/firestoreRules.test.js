@@ -14,6 +14,10 @@ const valid = cleanProgress({
   looks: { viima: look, supra: look },
 });
 
+const signedInWith = (provider, verified = true, identities = {}) =>
+  ({ email_verified: verified, firebase: { sign_in_provider: provider, identities } });
+const google = signedInWith('google.com');
+
 let lib;
 let store;
 let env;
@@ -25,7 +29,7 @@ before(async () => {
   store = await import('firebase/firestore');
   const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
   env = await lib.initializeTestEnvironment({ projectId: 'demo-driftauspeli', firestore: { rules } });
-  own = env.authenticatedContext('a').firestore();
+  own = env.authenticatedContext('a', google).firestore();
   ref = store.doc(own, 'players/a');
 });
 beforeEach(() => env?.clearFirestore());
@@ -41,7 +45,7 @@ test('pelaaja luo, lukee, muuttaa ja poistaa omat tietonsa', { skip }, async () 
 
 test('muiden tietoihin, listaukseen ja muihin kokoelmiin ei pääse', { skip }, async () => {
   await store.setDoc(ref, valid);
-  for (const db of [env.authenticatedContext('b').firestore(), env.unauthenticatedContext().firestore()]) {
+  for (const db of [env.authenticatedContext('b', google).firestore(), env.unauthenticatedContext().firestore()]) {
     const other = store.doc(db, 'players/a');
     await lib.assertFails(store.getDoc(other));
     await lib.assertFails(store.setDoc(other, valid));
@@ -50,6 +54,22 @@ test('muiden tietoihin, listaukseen ja muihin kokoelmiin ei pääse', { skip }, 
   await lib.assertFails(store.getDocs(store.collection(own, 'players')));
   await lib.assertFails(store.setDoc(store.doc(own, 'muut/a'), valid));
   await lib.assertFails(store.setDoc(store.doc(own, 'players/a/lisaa/x'), valid));
+});
+
+test('salasanatili tarvitsee vahvistetun sähköpostin, ja Google syrjäyttää salasanan', { skip }, async () => {
+  const as = (token) => store.doc(env.authenticatedContext('a', token).firestore(), 'players/a');
+  await lib.assertSucceeds(store.setDoc(as(signedInWith('password')), valid));
+  await lib.assertSucceeds(store.getDoc(as(signedInWith('password', true, { email: ['a@example.com'] }))));
+  await lib.assertSucceeds(store.getDoc(as(signedInWith('google.com', false))));
+  for (const token of [
+    signedInWith('password', false), signedInWith('password', true, { 'google.com': ['1'], email: ['a@example.com'] }),
+    signedInWith('anonymous'), signedInWith('custom'),
+  ]) {
+    const own = as(token);
+    await lib.assertFails(store.getDoc(own));
+    await lib.assertFails(store.setDoc(own, valid));
+    await lib.assertFails(store.deleteDoc(own));
+  }
 });
 
 const many = (count, key, value) => Object.fromEntries(Array.from({ length: count }, (_, i) => [key(i), value]));

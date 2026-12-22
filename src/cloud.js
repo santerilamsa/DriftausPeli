@@ -1,9 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import {
-  GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, deleteUser,
-  indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut,
+  EmailAuthProvider, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator,
+  createUserWithEmailAndPassword, deleteUser, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
+  reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification, sendPasswordResetEmail,
+  signInWithEmailAndPassword, signInWithPopup, signOut,
 } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getFirestore, runTransaction } from 'firebase/firestore/lite';
+import { createEmailSignIn, createUserGate } from './emailSignIn.js';
+
+const describe = (user) => ({
+  uid: user.uid,
+  name: user.displayName || user.email,
+  google: user.providerData.some(({ providerId }) => providerId === GoogleAuthProvider.PROVIDER_ID),
+  verified: user.emailVerified,
+});
 
 /** Firebase-yhteys. Tämä tiedosto ladataan vasta, kun pelaaja avaa kirjautumisen tai on jo kirjautunut. */
 export async function connectCloud({ emulator, ...config }) {
@@ -23,13 +33,38 @@ export async function connectCloud({ emulator, ...config }) {
     return provider;
   };
 
-  return {
-    /** Kutsuu heti ja aina, kun kirjautunut pelaaja vaihtuu. Pelaajasta annetaan uid ja name, tai null. */
-    onUser: (callback) => onAuthStateChanged(auth, (user) => callback(user && { uid: user.uid, name: user.displayName })),
-    signIn: () => signInWithPopup(auth, google(), browserPopupRedirectResolver),
+  const backToGame = () => ({ url: `${location.origin}/` }); // viestin linkin jälkeen voi palata peliin
+  const email = createEmailSignIn({
+    signIn: async (address, password) => describe((await signInWithEmailAndPassword(auth, address, password)).user),
+    create: (address, password) => createUserWithEmailAndPassword(auth, address, password),
+    sendVerification: () => sendEmailVerification(auth.currentUser, backToGame()),
+    sendReset: (address) => sendPasswordResetEmail(auth, address, backToGame()),
     signOut: () => signOut(auth),
-    /** Firebase vaatii tuoreen kirjautumisen ennen tilin poistoa. */
-    confirmUser: () => reauthenticateWithPopup(auth.currentUser, google(), browserPopupRedirectResolver),
+  });
+
+  const gate = createUserGate({
+    current: () => auth.currentUser && describe(auth.currentUser),
+    provider: async () => (await auth.currentUser.getIdTokenResult()).signInProvider,
+    signOut: () => signOut(auth),
+  });
+
+  return {
+    /**
+     * Kutsuu heti ja aina, kun kirjautunut pelaaja vaihtuu. Pelaajasta annetaan uid, name ja google, tai null.
+     * Hylätystä istunnosta annetaan null ja syyn koodi.
+     */
+    onUser: (callback) => onAuthStateChanged(auth, () => gate.check(callback)),
+    signIn: () => signInWithPopup(auth, google(), browserPopupRedirectResolver),
+    email: {
+      signIn: (address, password) => gate.hold(() => email.signIn(address, password)),
+      create: (address, password) => gate.hold(() => email.create(address, password)),
+      reset: email.reset,
+    },
+    signOut: () => signOut(auth),
+    /** Firebase vaatii tuoreen kirjautumisen ennen tilin poistoa. Ilman salasanaa kysyy Googlelta. */
+    confirmUser: (password) => (password === undefined
+      ? reauthenticateWithPopup(auth.currentUser, google(), browserPopupRedirectResolver)
+      : reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, password))),
     deleteUser: () => deleteUser(auth.currentUser),
 
     /**

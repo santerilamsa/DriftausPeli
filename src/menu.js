@@ -2,6 +2,7 @@ import './menu.css';
 import { createAccountView } from './accountView.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
+import { isTyping } from './typing.js';
 
 const KEYS = [
   ['W', 'kaasu'], ['S', 'jarru'], ['A D', 'ohjaus'], ['Väli', 'käsijarru'],
@@ -80,7 +81,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
   document.body.append(root);
-  const accountView = createAccountView(account, () => moveCursor(initial()));
+  const accountView = createAccountView(account, (element) => moveCursor(element ?? initial()));
   root.append(accountView.element);
 
   const form = root.querySelector('form');
@@ -146,15 +147,16 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     moveCursor(initial());
   }
   function closeAccount() {
+    accountView.close();
     display('main');
     moveCursor(find('.account-button'));
   }
-  /** Poiston vahvistuksesta palataan ensin tilin näkymään. */
+  /** Lomakkeesta ja poiston vahvistuksesta palataan ensin tilin näkymään. */
   function leaveAccount() {
     if (!accountView.cancel()) closeAccount();
   }
-  window.addEventListener('keydown', ({ code }) => {
-    if (code === 'Escape' && view === 'account') leaveAccount();
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && view === 'account' && !isTyping(event)) leaveAccount();
   });
 
   return {

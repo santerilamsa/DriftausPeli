@@ -1,3 +1,5 @@
+import { MIN_PASSWORD } from './emailSignIn.js';
+
 const SAVE_TEXTS = {
   idle: '',
   saving: 'Tallennetaan pilveen…',
@@ -5,7 +7,19 @@ const SAVE_TEXTS = {
   failed: 'Pilveen tallennus ei onnistunut juuri nyt. Tulokset ovat tallessa tässä selaimessa, ja peli yrittää uudelleen.',
 };
 
-/** Valikon näkymä kirjautumiselle, uloskirjautumiselle ja pilvitietojen poistolle. onPartChange siirtää valinnan näkyvään osaan. */
+const emailField = `
+  <label class="field">Sähköposti
+    <input type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+  </label>`;
+const passwordField = (autocomplete, extra = '') => `
+  <label class="field">Salasana
+    <input type="password" name="password" autocomplete="${autocomplete}" maxlength="4096" required ${extra}>
+  </label>`;
+
+/**
+ * Valikon näkymä kirjautumiselle, uloskirjautumiselle ja pilvitietojen poistolle.
+ * onPartChange siirtää valinnan annettuun kohtaan tai näkyvän osan päätoimintoon.
+ */
 export function createAccountView(account, onPartChange) {
   const element = document.createElement('div');
   element.className = 'menu-panel account';
@@ -17,71 +31,136 @@ export function createAccountView(account, onPartChange) {
     <h2>Tili</h2>
     <section data-part="out">
       <p>Kirjaudu, niin ennätykset ja pisteet säilyvät pilvessä ja näkyvät muillakin laitteillasi. Pelata voi myös kirjautumatta.</p>
-      <p class="quiet">Pelin tietokantaan tallentuvat vain tulokset ja tunniste. Kirjautumispalvelu (Google Firebase) säilyttää nimesi ja sähköpostiosoitteesi.</p>
       <button class="primary" type="button" data-do="signIn">Kirjaudu Google-tilillä</button>
+      <button type="button" data-part-button="email">Kirjaudu sähköpostilla</button>
       <button type="button" data-action="closeAccount">Takaisin</button>
     </section>
+    <form data-part="email" method="post">
+      ${emailField}
+      ${passwordField('current-password')}
+      <button class="primary" type="submit">Kirjaudu</button>
+      <div class="pair">
+        <button type="button" data-part-button="create">Luo uusi tili</button>
+        <button type="button" data-part-button="reset">Salasana unohtui</button>
+      </div>
+      <button type="button" data-part-button="out">Takaisin</button>
+    </form>
+    <form data-part="create" method="post">
+      <p>Luo tili sähköpostilla. Saat viestin, jonka linkistä osoite vahvistetaan ennen ensimmäistä kirjautumista.</p>
+      ${emailField}
+      ${passwordField('new-password', `minlength="${MIN_PASSWORD}" aria-describedby="password-hint"`)}
+      <p class="quiet" id="password-hint">Vähintään ${MIN_PASSWORD} merkkiä. Käytä salasanaa, jota sinulla ei ole muualla.</p>
+      <button class="primary" type="submit">Luo tili</button>
+      <button type="button" data-part-button="email">Takaisin</button>
+    </form>
+    <form data-part="reset" method="post">
+      <p>Saat sähköpostiisi linkin, josta voit vaihtaa salasanan.</p>
+      ${emailField}
+      <button class="primary" type="submit">Lähetä linkki</button>
+      <button type="button" data-part-button="email">Takaisin</button>
+    </form>
     <section data-part="in">
-      <p data-text="who"></p>
+      <p class="account-name" data-text="who"></p>
       <p data-text="total"></p>
       <p class="quiet" data-text="save"></p>
       <button class="primary" type="button" data-action="closeAccount">Takaisin</button>
       <button type="button" data-do="signOut">Kirjaudu ulos</button>
-      <button type="button" data-do="ask">Poista pilvitiedot</button>
+      <button type="button" data-part-button="confirm">Poista pilvitiedot</button>
     </section>
-    <section data-part="confirm">
-      <p>Tulokset ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. Google pyytää vielä vahvistamaan tilisi.</p>
-      <button class="primary" type="button" data-do="cancel">Peru</button>
-      <button type="button" data-do="remove">Poista pysyvästi</button>
-    </section>
+    <form data-part="confirm" method="post">
+      <p>Tulokset ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. <span data-text="confirm"></span></p>
+      ${passwordField('current-password')}
+      <button class="primary" type="button" data-part-button="in">Peru</button>
+      <button type="submit">Poista pysyvästi</button>
+    </form>
     <p class="account-message" role="status"></p>`;
 
+  const PARENT = { email: 'out', create: 'email', reset: 'email', confirm: 'in' };
   let state = account.state();
-  let confirming = false;
+  let part = 'out';
+  const find = (selector) => element.querySelector(selector);
+  const partOf = (name) => find(`[data-part="${name}"]`);
   const text = (name, value) => {
-    element.querySelector(`[data-text="${name}"]`).textContent = value;
+    find(`[data-text="${name}"]`).textContent = value;
   };
+  function clearPasswords() {
+    for (const input of element.querySelectorAll('[type="password"]')) input.value = '';
+  }
 
   function render() {
-    if (!state.signedIn) confirming = false;
-    const part = !state.signedIn ? 'out' : confirming ? 'confirm' : 'in';
+    // Kirjautuminen tai sen päättyminen vaihtaa näkymän puolta.
+    const inside = part === 'in' || part === 'confirm';
+    if (state.signedIn !== inside) {
+      part = state.signedIn ? 'in' : 'out';
+      clearPasswords();
+    }
     for (const section of element.querySelectorAll('[data-part]')) section.hidden = section.dataset.part !== part;
     text('who', state.name ? `Kirjautunut: ${state.name}` : 'Kirjautunut');
     text('total', `Pisteitä yhteensä ${state.total.toLocaleString('fi-FI')}`);
     text('save', SAVE_TEXTS[state.save]);
-    element.querySelector('.account-message').textContent = state.busy ? 'Odota hetki…' : state.error;
+    text('confirm', state.google ? 'Google pyytää vielä vahvistamaan tilisi.' : 'Vahvista poisto salasanallasi.');
+    const password = partOf('confirm').password;
+    password.closest('label').hidden = password.disabled = state.google;
+    find('.account-message').textContent = state.busy ? 'Odota hetki…' : state.error || state.notice;
   }
 
-  function setConfirming(value) {
-    confirming = value;
+  function show(next) {
+    // Osoitetta ei tarvitse kirjoittaa uudelleen lomakkeesta toiseen, salasana ei siirry.
+    const email = partOf(part).email?.value;
+    const { email: field, password } = partOf(next);
+    if (field && email) field.value = email;
+    clearPasswords();
+    part = next;
     render();
-    onPartChange();
+    onPartChange([field, password].find((input) => input && !input.disabled && !input.value));
   }
-  const actions = {
-    signIn: account.signIn,
-    signOut: account.signOut,
-    ask: () => setConfirming(true),
-    cancel: () => setConfirming(false),
-    async remove() {
-      await account.remove();
-      if (confirming) setConfirming(false);
+  function open(next) {
+    account.clearMessage();
+    show(next);
+  }
+
+  const submits = {
+    email: ({ email, password }) => account.signInWithEmail(email.value.trim(), password.value),
+    async create({ email, password }) {
+      if (await account.createWithEmail(email.value.trim(), password.value)) show('email');
+    },
+    async reset({ email }) {
+      if (await account.resetPassword(email.value.trim())) show('email');
+    },
+    async confirm({ password }) {
+      const removed = await account.remove(state.google ? undefined : password.value);
+      if (!removed || !state.signedIn) return;
+      show('in'); // vahvistus peruttiin Googlen ikkunassa
     },
   };
+  element.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (state.busy) return;
+    try {
+      await submits[event.target.dataset.part](event.target);
+    } finally {
+      clearPasswords();
+    }
+  });
+  const actions = { signIn: account.signIn, signOut: account.signOut };
   element.addEventListener('click', ({ target }) => {
-    if (!state.busy) actions[target.dataset.do]?.();
+    if (state.busy) return;
+    if (target.dataset.partButton) open(target.dataset.partButton);
+    else actions[target.dataset.do]?.();
   });
 
   return {
     element,
     open() {
-      confirming = false;
+      part = state.signedIn ? 'in' : 'out';
       render();
       account.prepare();
     },
-    /** Peruu poiston, jos sitä vasta kysytään, ja kertoo peruiko. */
+    close: clearPasswords,
+    /** Palaa lomakkeesta edelliseen näkymään ja kertoo, palasiko. */
     cancel() {
-      if (!confirming) return false;
-      setConfirming(false);
+      if (!PARENT[part]) return false;
+      if (!state.busy) open(PARENT[part]);
       return true;
     },
     update(next) {
