@@ -35,12 +35,15 @@ function driveLap(track, limits, handling) {
   const barriers = createBarriers(samples, track.room);
   const race = createRace(track);
   let index = 0;
+  let tilt = 0; // suurin kaltevuus kierroksella
+  let jolt = 0; // suurin kaltevuuden muutos yhdellä kuvalla
   while (!race.finished && race.time < 180) {
     index = nearestSample(samples, car.x, car.z, index, 10);
     const speed = Math.hypot(car.speed, car.sideSpeed);
     const target = samples[(index + Math.round((4 + speed * 0.75) / spacing)) % samples.length].position;
     const wanted = Math.atan2(car.x - target.x, car.z - target.z) - (car.heading + car.driftAngle);
     const error = Math.atan2(Math.sin(wanted), Math.cos(wanted));
+    const { climb } = car;
     updateVehicle(car, {
       throttle: speed < limits[index] ? 1 : 0,
       brake: speed > limits[index] + 2 ? 1 : 0,
@@ -48,8 +51,10 @@ function driveLap(track, limits, handling) {
       handbrake: 0,
     }, DT, barriers);
     race.update(car, DT);
+    jolt = Math.max(jolt, Math.abs(car.climb - climb));
+    tilt = Math.max(tilt, Math.abs(car.climb), Math.abs(car.bank), Math.abs(car.y));
   }
-  return race;
+  return { finished: race.finished, time: race.time, tilt, jolt };
 }
 
 for (const level of LEVELS) {
@@ -58,10 +63,13 @@ for (const level of LEVELS) {
   const limits = speedLimits(track.samples, track.length / track.samples.length);
   test(`${name}: kierros kestää 1–2 minuuttia kaikilla autoilla`, (context) => {
     for (const { id, name: car } of CARS) {
-      const { finished, time } = driveLap(track, limits, handlingOf(id));
+      const { finished, time, tilt, jolt } = driveLap(track, limits, handlingOf(id));
       context.diagnostic(`${name}, ${car}: ${time.toFixed(0)} s`);
       assert.ok(finished, `${car} ei pääse maaliin`);
       assert.ok(time > 60 && time < 120, `${car}: ${time.toFixed(1)} s`);
+      // Tasaisella tiellä korkeus ja kaltevuus ovat täsmälleen nollia, joten mäet eivät muuta sen ajettavuutta.
+      if (level.heights) assert.ok(tilt > 1 && jolt < 0.01, `${car}: nytkähdys ${jolt}`);
+      else assert.equal(tilt, 0);
     }
   });
 }

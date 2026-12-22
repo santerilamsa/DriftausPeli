@@ -25,7 +25,7 @@ test('kuvakulma levenee ja kamera laskeutuu vauhdissa', () => {
 test('kamera pysyy auton takana eikä mene tien sisään', () => {
   for (const speed of [0, 20, TOP_SPEED]) {
     for (const impact of [0, 30]) {
-      const { x, y, z } = follow({ speed, impact, barriers: { roughAt: () => 0.9, keepInside() {} } }).position;
+      const { x, y, z } = follow({ speed, impact, barriers: { roughAt: () => 0.9, keepInside() {}, levelAt: () => 0 } }).position;
       assert.ok(z > 3.5 && z < 8 && Math.abs(x) < 0.5 && y > 1.2, `${x} ${y} ${z}`);
     }
   }

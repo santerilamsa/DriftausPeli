@@ -7,8 +7,8 @@ export const WHEEL_RADIUS = 0.33;
 export const TOP_SPEED = 52; // nopeimman auton huippunopeus
 
 const WHEELBASE = 2.7;
-const AXLE = WHEELBASE / 2;
-const TRACK = 0.775; // pyörän etäisyys keskilinjasta
+export const AXLE = WHEELBASE / 2;
+export const TRACK = 0.775; // pyörän etäisyys keskilinjasta
 
 /** Auton ajettavuus. Autot poikkeavat näistä perusarvoista tiedostossa cars.js. */
 export const HANDLING = {
@@ -34,6 +34,7 @@ const HANDBRAKE = 4.5;
 const REVERSE_ACCELERATION = 4;
 const REVERSE_SPEED = 9;
 const ROLLING_DRAG = 0.9;
+const GRAVITY = 9.81;
 
 const TYRE_STIFFNESS = 15;
 const TYRE_SHAPE = 1.4;
@@ -80,12 +81,15 @@ const approach = (value, target, amount) =>
 /** Renkaan sivuvoima: kasvaa sortokulman mukana huippuun ja laskee sen jälkeen loivasti. */
 const tyreForce = (slip, grip) => -grip * Math.sin(TYRE_SHAPE * Math.atan(TYRE_STIFFNESS * slip));
 
-export function createVehicle({ x = 0, z = 0, heading = 0 } = {}, handling = {}) {
+export function createVehicle({ x = 0, y = 0, z = 0, heading = 0 } = {}, handling = {}) {
   return {
     handling: { ...HANDLING, ...handling },
     x,
+    y, // tien pinnan korkeus auton kohdalla
     z,
     heading,
+    climb: 0, // tien nousu keulan suuntaan (metriä metrillä)
+    bank: 0, // tien nousu vasemmalle
     speed: 0, // nopeus keulan suuntaan
     sideSpeed: 0, // nopeus vasemmalle
     yawRate: 0,
@@ -212,8 +216,8 @@ function step(car, controls, dt) {
 
   const pull = driftPull(car, controls, total) * dynamic;
 
-  let nextSpeed = speed + (drive - scrub - front * Math.sin(steer) - pull * Math.sin(car.driftAngle) + yawRate * sideSpeed) * dt;
-  let nextSide = sideSpeed + (front * Math.cos(steer) + rear + across + pull * Math.cos(car.driftAngle) - yawRate * speed) * dt;
+  let nextSpeed = speed + (drive - scrub - front * Math.sin(steer) - pull * Math.sin(car.driftAngle) + yawRate * sideSpeed) * dt - GRAVITY * car.climb * dt;
+  let nextSide = sideSpeed + (front * Math.cos(steer) + rear + across + pull * Math.cos(car.driftAngle) - yawRate * speed) * dt - GRAVITY * car.bank * dt;
   let nextYaw = yawRate + ((AXLE * (front * Math.cos(steer) - rear)) / handling.yawInertia) * dt;
 
   const pathRate = (front + rear + pull) / Math.max(total, 3);
@@ -253,11 +257,12 @@ function step(car, controls, dt) {
 }
 
 /** Pyörien paikat maailmassa. */
-export function wheelPositions({ x, z, heading }) {
+export function wheelPositions({ x, y, z, heading, climb, bank }) {
   const sin = Math.sin(heading);
   const cos = Math.cos(heading);
   return [[AXLE, -TRACK], [AXLE, TRACK], [-AXLE, -TRACK], [-AXLE, TRACK]].map(([ahead, right]) => ({
     x: x - sin * ahead + cos * right,
+    y: y + climb * ahead - bank * right,
     z: z - cos * ahead - sin * right,
     front: ahead > 0,
   }));

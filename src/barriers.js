@@ -1,5 +1,6 @@
+import { heightAt } from './elevation.js';
 import { ROAD_ROOM } from './room.js';
-import { velocityOf } from './vehicle.js';
+import { AXLE, TRACK, velocityOf, wheelPositions } from './vehicle.js';
 
 // Auton kulmat keskipisteestä: [eteenpäin, oikealle]
 const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
@@ -49,6 +50,15 @@ export function edgeGap(samples, { x, z, heading }, from, room = ROAD_ROOM) {
 /** Tien reunat: hidastava piennar tai turva-alue ja sen takana seinä. room kertoo niiden mitat. */
 export function createBarriers(samples, room = ROAD_ROOM) {
   let current = null; // auton viimeisin kohta radalla
+  const hilly = samples.some(({ grade }) => grade);
+
+  /** Asettaa auton neljän pyörän varaan tien pinnalle. Tasaisella radalla korkeus ja kaltevuus pysyvät nollina. */
+  function rest(car) {
+    const [frontLeft, frontRight, rearLeft, rearRight] = wheelPositions(car).map(({ x, z }) => heightAt(samples, x, z, current));
+    car.y = (frontLeft + frontRight + rearLeft + rearRight) / 4;
+    car.climb = (frontLeft + frontRight - rearLeft - rearRight) / (4 * AXLE);
+    car.bank = (frontLeft + rearLeft - frontRight - rearRight) / (4 * TRACK);
+  }
 
   function slowDown(car, dt) {
     const { lateral, index } = lateralOffset(samples, car.x, car.z, current);
@@ -66,6 +76,9 @@ export function createBarriers(samples, room = ROAD_ROOM) {
     reset() {
       current = null;
     },
+
+    /** Tien pinnan korkeus auton lähellä olevassa pisteessä. */
+    levelAt: ({ x, z }) => (hilly && current !== null ? heightAt(samples, x, z, nearestSample(samples, x, z, current, 14)) : 0),
 
     /** Alustan epätasaisuus auton kohdalla: 0 = ajorata, 1 = pehmeä piennar. */
     roughAt({ x, z }) {
@@ -139,6 +152,7 @@ export function createBarriers(samples, room = ROAD_ROOM) {
         car.speed = -sin * velocity.x - cos * velocity.z;
         car.sideSpeed = -cos * velocity.x + sin * velocity.z;
       }
+      if (hilly) rest(car);
     },
   };
 }

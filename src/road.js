@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { elevate } from './elevation.js';
 
 export const ROAD_WIDTH = 12;
 export const EDGE_OFFSET = ROAD_WIDTH / 2 + 4.4; // ajettavan alueen reunan etäisyys keskilinjasta
@@ -8,8 +9,8 @@ const SPACING = 1.2; // näytepisteiden väli (m), sama kaikilla kentillä
 const ROAD_ORDER = 0.3;
 const GROUND_ORDER = 0.6;
 
-/** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. */
-export function createTrack(points) {
+/** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. heights on mäkisen radan korkeusprofiili (elevation.js). */
+export function createTrack(points, heights = null) {
   const curve = new THREE.CatmullRomCurve3(
     points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     true,
@@ -25,7 +26,9 @@ export function createTrack(points) {
     const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
     samples.push({ position, tangent, right });
   }
-  return { samples, length };
+  const track = { samples, length };
+  if (heights) elevate(track, heights);
+  return track;
 }
 
 /** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. Sivusiirtymä voi olla myös funktio näytepisteen numerosta. */
@@ -42,7 +45,7 @@ export function ribbon(samples, from, to, material, open = false) {
     const { position, right } = samples[i % count];
     for (const [place, height] of [from, to]) {
       const offset = typeof place === 'function' ? place(i % count) : place;
-      vertices.push(position.x + right.x * offset, height, position.z + right.z * offset);
+      vertices.push(position.x + right.x * offset, position.y + height, position.z + right.z * offset);
       uvs.push(offset, i * spacing);
     }
     if (i === last) break;

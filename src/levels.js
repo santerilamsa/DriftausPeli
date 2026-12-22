@@ -1,4 +1,5 @@
 import { roundCorners } from './corners.js';
+import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE } from './mountainPlan.js';
 
 /**
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
@@ -146,6 +147,24 @@ export const LEVELS = [
       lampPower: 6, // mastot ovat korkealla ja kaukana ajoradasta
       road: { asphalt: 0x3f4043, verge: 0x3f4043, wetness: 0, snow: 0 },
       ground: { color: 0x3c4f26, look: 'grass' },
+    },
+  },
+  {
+    id: 'vuoristo',
+    name: 'Vuoristo',
+    description: 'Solatie kuutamossa. Hiusneuloja, nousuja ja laskuja, tunneli ja näkymä laaksoon.',
+    points: MOUNTAIN_POINTS,
+    heights: MOUNTAIN_PROFILE,
+    theme: {
+      scenery: 'mountain',
+      fog: 0x1a2636,
+      sky: { zenith: 0x050c1a, hills: 0, aurora: 0, city: 0 },
+      ambient: { sky: 0x8a9cb8, ground: 0x24261f, intensity: 1.95 },
+      moonlight: 1.6,
+      lamps: 0xffc98c,
+      lampPower: 1.1,
+      road: { asphalt: 0x414244, verge: 0x45423a, wetness: 0.55, snow: 0 },
+      ground: { color: 0x565740, look: 'litter' },
     },
   },
 ];

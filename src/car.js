@@ -216,6 +216,7 @@ export function createCar(renderer, noise, surroundings, prepare) {
   }
 
   const car = new THREE.Group();
+  car.rotation.order = 'YXZ'; // ensin suunta, sitten tien kaltevuus
 
   // Molempien ajovalojen yhteinen valokeila
   const beam = new THREE.SpotLight(0xe8f0ff, BEAM, 70, 0.45, 0.7, 1.8);
@@ -245,8 +246,8 @@ export function createCar(renderer, noise, surroundings, prepare) {
 
   /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
   function applyVehicle(vehicle, braking = false) {
-    car.position.set(vehicle.x, ROAD_LEVEL, vehicle.z);
-    car.rotation.y = vehicle.heading;
+    car.position.set(vehicle.x, vehicle.y + ROAD_LEVEL, vehicle.z);
+    car.rotation.set(Math.atan(vehicle.climb), vehicle.heading, -Math.atan(vehicle.bank));
     if (!parts) return;
     const { body, wheels, tail, tailIntensity } = parts;
     brakeLight += ((braking ? 1 : 0) - brakeLight) * 0.35;

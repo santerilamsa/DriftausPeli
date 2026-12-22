@@ -3,13 +3,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EDGE_OFFSET } from './road.js';
 import { tunnelRange } from './tunnel.js';
 
+export const LAMP_ARM = EDGE_OFFSET - 4.9; // katuvalon varren pituus (m)
 /**
  * Valaisinten mitat (m): offset on tolpan etäisyys keskilinjasta, arm varren pituus tielle päin
  * aim valon keskikohta lampusta tielle päin
  * ja spacing näytepisteiden määrä valaisinten välissä.
  */
 const STYLES = {
-  street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: EDGE_OFFSET - 4.9, aim: 1.9, halo: 6.5, brightness: 420 },
+  street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: LAMP_ARM, aim: 1.9, halo: 6.5, brightness: 420 },
   /** Kilparadan valonheitinmasto. Paikat tulevat radan suunnitelmasta. */
   flood: { height: 16, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
 };
@@ -84,25 +85,26 @@ function createHaloMaterial(map, color) {
   return material;
 }
 
-/** spots antaa valaisinten paikat [{ i, side, offset }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
+/** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). */
 export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null) {
   const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
   const group = new THREE.Group();
   const places = [];
   const standing = [];
   const [tunnelStart, tunnelEnd] = tunnelRange(tunnel, samples.length);
-  const stand = (i, side, offset) => {
+  const stand = ({ i, side, offset: far = offset, drop = 0, inside = i >= tunnelStart - 6 && i <= tunnelEnd + 6 }) => {
     const { position, right } = samples[i];
     // Lampun paikallinen +x osoittaa tielle päin.
     const lamp = new THREE.Object3D();
-    lamp.position.copy(position).addScaledVector(right, side * offset);
+    lamp.position.copy(position).addScaledVector(right, side * far);
+    lamp.position.y -= drop;
     lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);
     lamp.updateMatrix();
     places.push(lamp.matrix.clone());
-    if (i < tunnelStart - 6 || i > tunnelEnd + 6) standing.push(places.at(-1));
+    if (!inside) standing.push(places.at(-1));
   };
-  if (spots) for (const { i, side, offset: far } of spots) stand(i, side, far);
-  else for (let i = 8; i < samples.length; i += spacing) stand(i, places.length % 2 === 0 ? 1 : -1, offset);
+  if (spots) spots.forEach(stand);
+  else for (let i = 8; i < samples.length; i += spacing) stand({ i, side: places.length % 2 === 0 ? 1 : -1 });
 
   /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. */
   const repeat = (geometry, material, x, y) => {

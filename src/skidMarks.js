@@ -37,7 +37,7 @@ export function createSkidMarks() {
 
   function addSegment(from, to) {
     const v = next * 4;
-    [from.left, from.right, to.left, to.right].forEach(([x, z], i) => position.setXYZ(v + i, x, HEIGHT, z));
+    [from.left, from.right, to.left, to.right].forEach(([x, z], i) => position.setXYZ(v + i, x, (i < 2 ? from.y : to.y) + HEIGHT, z));
     [from.alpha, from.alpha, to.alpha, to.alpha].forEach((alpha, i) => color.setW(v + i, alpha));
     position.addUpdateRange(v * 3, 12);
     color.addUpdateRange(v * 4, 16);
@@ -55,7 +55,7 @@ export function createSkidMarks() {
       geometry.setDrawRange(0, 0);
     },
     update(vehicle) {
-      wheelPositions(vehicle).forEach(({ x, z, front }, i) => {
+      wheelPositions(vehicle).forEach(({ x, y, z, front }, i) => {
         const slide = front ? vehicle.frontSlide : vehicle.rearSlide;
         const last = trails[i];
         if (slide < 0.08) {
@@ -63,7 +63,7 @@ export function createSkidMarks() {
           return;
         }
         if (!last) {
-          trails[i] = { x, z, edge: null };
+          trails[i] = { x, y, z, edge: null };
           return;
         }
         const dx = x - last.x;
@@ -73,12 +73,12 @@ export function createSkidMarks() {
 
         const sx = (-dz / distance) * HALF_WIDTH;
         const sz = (dx / distance) * HALF_WIDTH;
-        const edge = { left: [x - sx, z - sz], right: [x + sx, z + sz], alpha: slide * DARKNESS };
+        const edge = { y, left: [x - sx, z - sz], right: [x + sx, z + sz], alpha: slide * DARKNESS };
         // Jälki alkaa pehmeästi läpinäkyvästä.
         const from = last.edge
-          ?? { left: [last.x - sx, last.z - sz], right: [last.x + sx, last.z + sz], alpha: 0 };
+          ?? { y: last.y, left: [last.x - sx, last.z - sz], right: [last.x + sx, last.z + sz], alpha: 0 };
         addSegment(from, edge);
-        trails[i] = { x, z, edge };
+        trails[i] = { x, y, z, edge };
       });
     },
   };

@@ -12,10 +12,12 @@ const vertexShader = /* glsl */ `
   attribute vec3 center;
   attribute vec4 look; // koko, alfa, kierto, hajoaminen
   attribute float cloud;
+  attribute float ground; // tien pinnan korkeus savun kohdalla
   uniform sampler2D lampMap;
   uniform vec3 lampArea;
   uniform vec3 lampColor;
   uniform float lampHeight;
+  uniform bool lampLevels;
   uniform vec3 ambientColor;
   uniform vec3 tailPosition[2];
   uniform vec3 tailColor;
@@ -40,15 +42,16 @@ const vertexShader = /* glsl */ `
       return;
     }
     view.xy += corner;
-    vHeight = center.y + corner.y;
-    vFog = fogAmount(-view.z, vHeight);
+    vFog = fogAmount(-view.z, center.y + corner.y);
+    vHeight = center.y + corner.y - ground;
     vErosion = look.w;
     vTurn = vec2(c, s);
     vUv = (position.xy + 0.5 + vec2(mod(cloud, 2.0), floor(cloud * 0.5))) * 0.5;
 
     // Lähin katuvalo. Savu loistaa kirkkaimmin, kun valo tulee sen läpi kohti kameraa.
-    vec2 across = texture2D(lampMap, (center.xz - lampArea.xy) * lampArea.z).rg - center.xz;
-    vec3 toLamp = vec3(across.x, lampHeight - center.y, across.y);
+    vec3 nearest = texture2D(lampMap, (center.xz - lampArea.xy) * lampArea.z).rgb;
+    vec2 across = nearest.rg - center.xz;
+    vec3 toLamp = vec3(across.x, (lampLevels ? nearest.b : lampHeight) - center.y, across.y);
     float d2 = dot(toLamp, toLamp);
     vec3 direction = toLamp * inversesqrt(d2);
     float through = max(dot(direction, normalize(center - cameraPosition)), 0.0);
@@ -113,6 +116,7 @@ export function createSmoke(lampUniforms) {
   const center = attribute('center', 3);
   const look = attribute('look', 4);
   const cloud = attribute('cloud', 1);
+  const ground = attribute('ground', 1);
   geometry.instanceCount = 0;
 
   const uniforms = {
@@ -134,10 +138,11 @@ export function createSmoke(lampUniforms) {
   let previousRear = null;
   const spread = (amount) => (Math.random() - 0.5) * 2 * amount;
 
-  function spawn(x, z, velocity, strength) {
+  function spawn(x, y, z, velocity, strength) {
     if (puffs.length >= MAX_PUFFS) puffs.splice(puffs.reduce((oldest, puff, i) => (puff.age > puffs[oldest].age ? i : oldest), 0), 1);
     puffs.push({
       x: x + spread(0.12),
+      y,
       z: z + spread(0.12),
       vx: velocity.x * 0.3 + spread(0.9),
       vz: velocity.z * 0.3 + spread(0.9),
@@ -180,9 +185,9 @@ export function createSmoke(lampUniforms) {
         for (let i = 0; i < count; i++) {
           // Pilvet jaetaan kuljetulle matkalle, jotta vana pysyy yhtenäisenä kovassa vauhdissa.
           const t = (i + Math.random()) / count;
-          rear.forEach(({ x, z }, wheel) => {
-            const from = previousRear?.[wheel] ?? { x, z };
-            spawn(from.x + (x - from.x) * t, from.z + (z - from.z) * t, velocity, slide);
+          rear.forEach(({ x, y, z }, wheel) => {
+            const from = previousRear?.[wheel] ?? { x, y, z };
+            spawn(from.x + (x - from.x) * t, from.y + (y - from.y) * t, from.z + (z - from.z) * t, velocity, slide);
           });
         }
       }
@@ -208,12 +213,13 @@ export function createSmoke(lampUniforms) {
         const t = puff.age / puff.life;
         const size = puff.size + puff.growth * Math.sqrt(t);
         const alpha = OPACITY * puff.strength * Math.min(t / 0.05, 1) * (1 - t) ** 1.1;
-        center.setXYZ(i, puff.x, size * 0.3 + puff.lift, puff.z);
+        center.setXYZ(i, puff.x, puff.y + size * 0.3 + puff.lift, puff.z);
+        ground.setX(i, puff.y);
         look.setXYZW(i, size, alpha, puff.angle, 0.15 + 0.75 * t);
         cloud.setX(i, puff.cloud);
       });
       geometry.instanceCount = puffs.length;
-      center.needsUpdate = look.needsUpdate = cloud.needsUpdate = true;
+      center.needsUpdate = ground.needsUpdate = look.needsUpdate = cloud.needsUpdate = true;
     },
   };
 }
