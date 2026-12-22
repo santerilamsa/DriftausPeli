@@ -3,7 +3,7 @@ import { createTrack, createRoad } from './road.js';
 import { createForest, createGround, createLamps } from './scenery.js';
 import { createCar } from './car.js';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -19,7 +19,7 @@ scene.add(createGround(), createRoad(track), createForest(track), createLamps(tr
 
 // Auto lähtöpaikalle oikealle kaistalle, keula tien suuntaan
 const start = track.samples[0];
-const car = createCar(renderer);
+const car = await createCar(renderer);
 car.position.copy(start.position).addScaledVector(start.right, 2.6);
 car.position.y = 0.05;
 car.rotation.y = Math.atan2(-start.tangent.x, -start.tangent.z);
