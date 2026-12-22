@@ -62,8 +62,10 @@ export function createHud() {
   let sinceCount = 0;
   let shownRace;
   return {
-    setVisible(visible) {
+    /** day: tausta on vaalea. */
+    setVisible(visible, day = false) {
       root.hidden = !visible;
+      root.classList.toggle('day', day);
     },
     update(race, dt) {
       tally.update(race, dt);

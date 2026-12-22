@@ -7,6 +7,7 @@ import { CARS, carOf, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
+import { atTime, createTimeChoice } from './daytime.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
 import { createHeadlights } from './headlights.js';
@@ -43,8 +44,9 @@ const noise = createNoiseTexture();
 const surfaces = createWetSurfaces(noise, createAsphaltTexture(), createWearTexture(), createLitterTexture());
 const headlights = createHeadlights();
 const lampLighting = createLampLighting(headlights.uniforms);
+const timeChoice = createTimeChoice();
 let level = LEVELS[0];
-let world = createWorld(level, surfaces);
+let world = createWorld(atTime(level, timeChoice.get()), surfaces);
 let carId = CARS[0].id;
 let vehicle = createVehicle(world.start, handlingOf(carId));
 let race = createRace(world.track);
@@ -55,9 +57,10 @@ const car = createCar(renderer, noise, surroundings, lampLighting.apply);
 await car.show(carId);
 scene.add(car.object);
 
-// Kuunvalo, joka piirtää auton varjon
-const moon = new THREE.DirectionalLight(0x9db8e8, 0.7);
-const moonOffset = new THREE.Vector3(12, 22, 8);
+// Kuun tai auringon valo, joka piirtää auton varjon
+const MOON = { from: [12, 22, 8], color: 0x9db8e8, softness: 1 };
+const moon = new THREE.DirectionalLight();
+const moonOffset = new THREE.Vector3();
 moon.target = car.object;
 moon.castShadow = true;
 moon.shadow.mapSize.set(1024, 1024);
@@ -70,19 +73,28 @@ const smoke = createSmoke(lampLighting.uniforms);
 scene.add(skidMarks.object, smoke.object);
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower, lampStyle }) {
-  lampLighting.setLamps(world.lamps.positions, lamps, lampPower, lampStyle === 'flood');
-  lampLighting.apply(world.object);
+function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lampPower, lampStyle }) {
+  // Päivällä katuvalot eivät pala, joten kentän varjostimista jää pois niiden ja ajovalojen laskenta.
+  lampLighting.setLamps(world.lamps.positions, world.day ? 0x000000 : lamps, lampPower, lampStyle === 'flood');
+  if (!world.day) lampLighting.apply(world.object);
   scene.fog.color.set(fog);
+  scene.fog.density = haze;
   surfaces.setSky(fog);
-  smoke.setTheme(fog, light);
+  smoke.setTheme(fog, light, haze);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
-  moon.intensity = moonlight;
+  const { from, color, softness } = sun ?? MOON;
+  moon.color.set(color);
+  moon.intensity = sun?.light ?? moonlight;
+  moon.shadow.radius = softness;
+  moonOffset.fromArray(from);
+  headlights.setOn(!world.day);
+  car.setDaylight(world.day);
+  surroundings.setDaylight(world.day);
   surroundings.begin(world.track);
 }
-applyTheme(level.theme);
+applyTheme(atTime(level, timeChoice.get()).theme);
 
 const chase = createChaseCamera();
 const { camera } = chase;
@@ -96,7 +108,7 @@ let engine = createDrivetrain(engineOf(carId));
 function captureSurroundings(count) {
   surroundings.work((visible) => {
     car.setVisible(visible);
-    headlights.setOn(visible);
+    headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
   }, count);
 }
@@ -130,20 +142,31 @@ function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
-  hud.setVisible(mode === 'driving');
+  hud.setVisible(mode === 'driving', world.day);
   menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], {
-    level: level.id, car: carId, gamepad: controls.usingPad(),
+    level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(),
   });
 }
 
 function selectLevel(id) {
   if (id === level.id) return;
   level = LEVELS.find((candidate) => candidate.id === id);
+  buildLevel();
+}
+
+function selectTime(time) {
+  if (time === timeChoice.get()) return;
+  timeChoice.set(time);
+  if (level.day) buildLevel();
+}
+
+function buildLevel() {
+  const timed = atTime(level, timeChoice.get());
   scene.remove(world.object);
   world.dispose();
-  world = createWorld(level, surfaces);
+  world = createWorld(timed, surfaces);
   scene.add(world.object);
-  applyTheme(level.theme);
+  applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
 }
@@ -193,6 +216,7 @@ const menu = createMenu({
   account,
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
+  onSelectTime: selectTime,
   onSelectCar(id) {
     carId = carOf(id).id;
     car.show(carId);

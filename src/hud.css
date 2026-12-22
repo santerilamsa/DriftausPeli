@@ -31,6 +31,10 @@
   z-index: -1;
   background: radial-gradient(closest-side, rgb(2 9 14 / 0.5) 30%, transparent);
 }
+/* Vaalealla taivaalla tumma läiskä erottuisi itse: tekstien omat reunat riittävät. */
+.hud.day::before {
+  background: radial-gradient(closest-side, rgb(2 9 14 / 0.2), transparent);
+}
 .hud-bar {
   position: relative;
   height: 2.1em;

@@ -21,7 +21,7 @@ export const FOG_AMOUNT = /* glsl */ `
 
 /** Korvaa Three.js:n sumun korkeuden mukaan ohenevalla. Kutsuttava ennen materiaalien luontia. */
 export function installHeightFog(scene) {
-  scene.fog = new THREE.FogExp2(0x000000, FOG_DENSITY); // väri tulee kentästä
+  scene.fog = new THREE.FogExp2(0x000000, 1); // väri ja sumun määrä (1 = yö) tulevat kentästä
   THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
     #ifdef USE_FOG
       varying vec3 vFogView;
@@ -46,7 +46,7 @@ export function installHeightFog(scene) {
   `;
   THREE.ShaderChunk.fog_fragment = /* glsl */ `
     #ifdef USE_FOG
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogAmount(length(vFogView), vFogHeight));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogAmount(length(vFogView) * fogDensity, vFogHeight));
     #endif
   `;
 }
@@ -146,19 +146,94 @@ export const SKY_COLOR = /* glsl */ `
   }
 `;
 
-/** Yötaivas: tähdet ja kuu tai niiden edessä sadepilvi (overcast 0…1) sekä kentän mukaan mäet, revontulet tai kaupungin valot. */
-export function createSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0 } }, noise) {
+/**
+ * Päivätaivaan väri suunnassa d. Aurinko voi olla pilvien takana tai näkyvissä, korkealla tai matalalla.
+ * Pilvet ovat vaaleimpia auringon puolelta, ja niiden alla on metsäisiä harjanteita.
+ */
+export const DAY_SKY_COLOR = /* glsl */ `
+  uniform vec3 horizon;
+  uniform vec3 zenith;
+  uniform vec3 cloudLit;
+  uniform vec3 cloudShade;
+  uniform float cover;
+  uniform vec3 hills;
+  uniform vec3 sunDirection;
+  uniform vec3 sunColor;
+  uniform sampler2D clouds;
+  float treetops(float place, float seed) {
+    vec2 at = vec2(place, place * 0.71 + 0.37);
+    vec2 tall = fract(sin((floor(at) + seed) * 12.9898) * 43758.5453);
+    vec2 spike = tall * (1.0 - 2.0 * abs(fract(at) - 0.5));
+    return max(spike.x, spike.y);
+  }
+  float cloudLayer(vec2 at) {
+    return 0.54 * texture2D(clouds, at * 0.047).g + 0.30 * texture2D(clouds, at * 0.128 + 0.3).g + 0.16 * texture2D(clouds, at * 0.37 + 0.7).g;
+  }
+  vec3 skyColor(vec3 d) {
+    float up = max(d.y, 0.0);
+    float glow = max(dot(d, sunDirection), 0.0);
+    vec3 color = mix(horizon, zenith, 1.0 - exp(-up * 3.2));
+    color += sunColor * (0.55 * pow(glow, 24.0) + 14.0 * smoothstep(0.99985, 0.99995, glow));
+
+    // Pilvikerros loittonee taivaanrantaan. Paksut kohdat ovat tummempia, ja reuna on kirkas auringon puolella.
+    vec2 deck = d.xz / (up + 0.16);
+    float thick = cloudLayer(deck);
+    float behind = cloudLayer(deck + normalize(sunDirection.xz + 0.0001) * 0.9);
+    float veil = smoothstep(0.0, 0.16, thick - mix(0.72, 0.24, cover));
+    float lit = clamp(0.62 - 3.4 * (thick - 0.5) + 3.0 * (thick - behind), 0.0, 1.0);
+    vec3 cloud = mix(cloudShade, cloudLit, lit) + sunColor * (0.5 * pow(glow, 5.0) + 0.9 * pow(glow, 40.0) * (1.0 - veil * 0.6));
+    color = mix(color, mix(cloud, horizon, exp(-up * 9.0)), veil);
+
+    // Metsäiset harjanteet usvan takana, kaukaisin vaaleimpana
+    if (d.y < 0.24) {
+      float a = atan(d.x, d.z);
+      float far = 0.115 + 0.035 * sin(a * 2.0 + 2.2) + 0.022 * sin(a * 5.0 + 0.6) + 0.004 * sin(a * 31.0) + 0.003 * treetops(a * 210.0, 3.0);
+      float middle = 0.078 + 0.024 * sin(a * 3.0 + 1.0) + 0.016 * sin(a * 7.0 + 4.0) + 0.004 * sin(a * 23.0) + 0.006 * treetops(a * 130.0, 17.0);
+      float near = 0.036 + 0.012 * sin(a * 4.0 + 5.0) + 0.008 * sin(a * 11.0) + 0.011 * treetops(a * 74.0, 41.0);
+      float stand = texture2D(clouds, vec2(a * 1.3, d.y * 5.0)).g;
+      vec3 wood = hills * (0.75 + 0.5 * stand) + vec3(0.10, 0.065, 0.0) * smoothstep(0.52, 0.66, stand);
+      color = mix(mix(horizon, wood, 0.24), color, smoothstep(far - 0.0016, far + 0.0016, d.y));
+      color = mix(mix(horizon, wood, 0.42 * smoothstep(-0.03, 0.09, d.y)), color, smoothstep(middle - 0.0016, middle + 0.0016, d.y));
+      color = mix(mix(horizon, wood, 0.62 * smoothstep(-0.03, 0.05, d.y)), color, smoothstep(near - 0.0016, near + 0.0016, d.y));
+    }
+    return color;
+  }
+`;
+
+function daySky({ fog, sky: { zenith, cloud, shade, cover, hills }, sun }, noise) {
+  return {
+    clouds: { value: noise },
+    horizon: { value: new THREE.Color(fog) },
+    zenith: { value: new THREE.Color(zenith) },
+    cloudLit: { value: new THREE.Color(cloud) },
+    cloudShade: { value: new THREE.Color(shade) },
+    cover: { value: cover },
+    hills: { value: new THREE.Color(hills) },
+    sunDirection: { value: new THREE.Vector3(...sun.from).normalize() },
+    sunColor: { value: new THREE.Color(sun.color).multiplyScalar(sun.glow) },
+  };
+}
+
+function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0 } }, noise) {
+  return {
+    clouds: { value: noise },
+    horizon: { value: new THREE.Color(fog) },
+    zenith: { value: new THREE.Color(zenith) },
+    hills: { value: hills },
+    aurora: { value: aurora },
+    city: { value: city },
+    overcast: { value: overcast },
+    stars: { value: overcast > 0 ? 0 : 1 }, // sadepilvi peittää tähdet ja kuun
+  };
+}
+
+/**
+ * Yötaivas: tähdet ja kuu tai niiden edessä sadepilvi (overcast 0…1) sekä kentän mukaan mäet, revontulet tai
+ * kaupungin valot. Päivällä (theme.sun) taivaalla ovat aurinko ja pilvet.
+ */
+export function createSky(theme, noise) {
   const material = new THREE.ShaderMaterial({
-    uniforms: {
-      clouds: { value: noise },
-      horizon: { value: new THREE.Color(fog) },
-      zenith: { value: new THREE.Color(zenith) },
-      hills: { value: hills },
-      aurora: { value: aurora },
-      city: { value: city },
-      overcast: { value: overcast },
-      stars: { value: overcast > 0 ? 0 : 1 }, // sadepilvi peittää tähdet ja kuun
-    },
+    uniforms: theme.sun ? daySky(theme, noise) : nightSky(theme, noise),
     vertexShader: /* glsl */ `
       varying vec3 vDirection;
       void main() {
@@ -168,7 +243,7 @@ export function createSky({ fog, sky: { zenith, hills, aurora, city, overcast = 
       }
     `,
     fragmentShader: /* glsl */ `
-      ${SKY_COLOR}
+      ${theme.sun ? DAY_SKY_COLOR : SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

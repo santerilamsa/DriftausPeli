@@ -87,12 +87,27 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
     litterMap: { value: litter },
     wetSky: { value: new THREE.Color() },
     windTime: { value: 0 },
+    canopyMap: { value: null },
+    canopyArea: { value: new THREE.Vector3() },
     reflectPosition: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Vector3(0, -100, 0)) },
     reflectColor: { value: Array.from({ length: MAX_REFLECTIONS }, () => new THREE.Color(0, 0, 0)) },
   };
 
+  let daylight = false;
+
   return {
     noise,
+
+    /** Päivän pinnat: tie kuivuu paikoin, ja vesi peilaa kirkasta taivasta. Kutsuttava ennen kentän materiaalien luontia. */
+    setDaylight(on) {
+      daylight = on;
+    },
+
+    /** Puiden varjot ja pudonneet lehdet maassa (canopy.js). */
+    setCanopy({ map, area }) {
+      uniforms.canopyMap.value = map;
+      uniforms.canopyArea.value.copy(area);
+    },
 
     /** Ympäristökuvat (surroundings.js), jotka peilautuvat märkään pintaan. */
     setMirror(mirror) {
@@ -135,6 +150,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
       material.userData.ground = true;
       if (paintedOn !== null) material.userData.retro = 1.1; // maalissa on lasihelmiä
       const wet = wetness > 0;
+      const day = daylight;
       const looks = [...new Set([look, into?.look])].filter(Boolean);
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
@@ -152,6 +168,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             uniform sampler2D litterMap;
             uniform vec3 wetSky;
             uniform float windTime;
+            ${day ? 'uniform sampler2D canopyMap;\nuniform vec3 canopyArea;' : ''}
             ${wet || look === 'concrete' ? PROBES : ''}
             uniform vec3 reflectPosition[${MAX_REFLECTIONS}];
             uniform vec3 reflectColor[${MAX_REFLECTIONS}];
@@ -221,6 +238,19 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float tone = fract(sin(dot(floor(slab), vec2(12.99, 78.23))) * 437.5);
               diffuseColor.rgb *= 1.0 + near * (0.4 * (tone - 0.5) - 0.6 * seam);
             ` : ''}
+            ${day ? /* glsl */ `
+              vec2 canopy = texture2D(canopyMap, (vGround.xz - canopyArea.xy) * canopyArea.z).rg;
+              // Koivuista pudonneet lehdet peittävät maan ryppäinä.
+              vec3 shed = texture2D(litterMap, vGround.zx * 0.31 + 0.13).rgb;
+              float yellow = smoothstep(0.16, 0.30, shed.r + 0.20 * (canopy.g * (0.6 + 0.8 * patches) - 0.95)) * smoothstep(0.02, 0.2, canopy.g);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.40, 0.07) * (0.35 + 1.6 * shed.r), 0.8 * yellow);
+              diffuseColor.rgb *= 1.0 - 0.62 * canopy.r;
+            ` : ''}
+            ${day && wet && asphalt ? /* glsl */ `
+              // Ajourat ja kohoumat kuivuvat ensin. Kuiva asfaltti on vaaleampaa eikä peilaa.
+              float dry = (1.0 - puddle) * smoothstep(0.50, 0.40, patches + 0.10 * (fineNoise.r - 0.5) + 0.05 * rim - 0.035 * polished);
+              diffuseColor.rgb *= 1.0 + 0.75 * dry;
+            ` : ''}
             diffuseColor.rgb *= 1.0 - 0.5 * puddle;
             float snowCover = 0.0;
             ${snow && asphalt ? /* glsl */ `
@@ -261,7 +291,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float roughness = mix(${asphalt ? '0.34 - 0.06 * polished - 0.05 * wear.b' : '0.26'}, 0.14, puddle);
               float a2 = roughness * roughness * roughness * roughness;
               vec3 mirrored = vec3(0.0);
-              for (int i = ${paving ? 2 : 0}; i < ${MAX_REFLECTIONS}; i++) { // jalkakäytävällä vain katuvalot
+              for (int i = ${paving ? 2 : 0}; i < ${day ? 2 : MAX_REFLECTIONS}; i++) { // jalkakäytävällä vain katuvalot, päivällä vain takavalot
                 vec3 toLight = reflectPosition[i] - vGround;
                 float d2 = dot(toLight, toLight);
                 vec3 l = toLight * inversesqrt(d2);
@@ -280,8 +310,8 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float glance = 1.0 - max(toEye.y, 0.0);
               float skyFresnel = 0.03 + 0.97 * glance * glance * glance * glance * glance;
               vec3 bounce = reflect(-toEye, normalize(vec3(-slope.x * 0.3, 1.0, -slope.y * 0.3)));
-              vec3 around = min(surroundings(vGround, bounce, mix(3.6, 3.0, puddle), 2.0), vec3(0.22)); // lamput heijastuvat jo edellä
-              outgoingLight += (1.0 - snowCover) * ${wetness.toFixed(2)} * (0.4 + 0.6 * puddle) * (mirrored + around * skyFresnel * mix(0.8, 1.25, puddle));
+              vec3 around = min(surroundings(vGround, bounce, mix(3.6, 3.0, puddle), 2.0), vec3(${day ? '1.5' : '0.22'})); // lamput heijastuvat jo edellä
+              outgoingLight += (1.0 - snowCover) *${day && asphalt ? ' (1.0 - 0.85 * dry) *' : ''} ${wetness.toFixed(2)} * (0.4 + 0.6 * puddle) * (mirrored + around * skyFresnel * mix(0.8, 1.25, puddle));
             ` : ''}
             ${look === 'concrete' ? /* glsl */ `
               // Kentän lätäköistä heijastuu taivaan kajo.
@@ -297,7 +327,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${day ? '-day' : ''}`;
       return material;
     },
   };

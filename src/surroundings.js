@@ -55,6 +55,8 @@ export function createSurroundings(renderer, scene) {
     placeA: { value: new THREE.Vector3() },
     placeB: { value: new THREE.Vector3() },
     probeMix: { value: 0 },
+    lampGlare: { value: 1.6 },
+    baseTone: { value: 1 },
   };
   let samples = null;
   let places = [];
@@ -76,6 +78,12 @@ export function createSurroundings(renderer, scene) {
 
   return {
     uniforms,
+
+    /** Pimeässä kirkkaat valot korostuvat autossa. Päivällä kirkas taivas ei saa polttaa maalia puhki. */
+    setDaylight(on) {
+      uniforms.lampGlare.value = on ? -0.4 : 1.6;
+      uniforms.baseTone.value = on ? 0.66 : 1; // maalin oma väri pysyy syvänä taivaan heijastuksen alla
+    },
 
     /** Uusi kenttä: kuvat otetaan uudelleen work-kutsuilla. */
     begin(track) {
@@ -122,7 +130,7 @@ export function createSurroundings(renderer, scene) {
         compile.call(material, shader, ...rest);
         Object.assign(shader.uniforms, uniforms);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${PROBES}`)
+          .replace('#include <common>', `#include <common>\n${PROBES}\nuniform float lampGlare;\nuniform float baseTone;`)
           .replace('#include <opaque_fragment>', /* glsl */ `
             {
               vec3 eyeRay = normalize(vViewPosition);
@@ -130,11 +138,11 @@ export function createSurroundings(renderer, scene) {
               vec3 at = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
               vec3 mirrored = surroundings(at, bounce, 0.0, -1000.0);
               mirrored = min(mirrored, vec3(6.0));
-              mirrored *= 1.0 + 1.6 * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
+              mirrored *= 1.0 + lampGlare * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
               float grazing = pow(1.0 - clamp(dot(normal, eyeRay), 0.0, 1.0), 5.0);
               float amount = mix(${facing.toFixed(3)}, 1.0, grazing) * ${gloss.toFixed(2)};
               vec3 shine = mirrored * amount${dirty ? ' * (1.0 - dirt)' : ''};
-              outgoingLight += shine;
+              outgoingLight = outgoingLight * baseTone + shine;
               ${clear ? 'diffuseColor.a = max(diffuseColor.a, clamp(1.4 * max(shine.r, max(shine.g, shine.b)), 0.0, 1.0));' : ''}
             }
             #include <opaque_fragment>

@@ -24,11 +24,13 @@ const LANE = 2.6; // oikean kaistan keskikohta
 /** Rakentaa kentän: tien, maiseman, valot ja reunat. */
 export function createWorld(level, surfaces) {
   const { theme } = level;
+  const day = Boolean(theme.sun);
+  surfaces.setDaylight(day);
   const track = trackOf(level);
   const racing = theme.scenery === 'circuit';
   const plan = racing ? planCircuit(track, createRandom(9), theme) : null;
   const mountain = theme.scenery === 'mountain' ? planMountain(track) : null;
-  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps);
+  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -45,7 +47,7 @@ export function createWorld(level, surfaces) {
   const roofed = track.samples.slice(roofFrom, roofTo);
   const object = new THREE.Group();
   const sky = createSky(theme, surfaces.noise);
-  const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
+  const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0, { day, haze: theme.haze }));
   for (const lake of lakes) object.add(lake.object);
   object.add(
     sky, ...(mountain ? [] : [createGround(surfaces, theme.ground, terrain)]), createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground),
@@ -63,6 +65,7 @@ export function createWorld(level, surfaces) {
   return {
     object,
     track,
+    day,
     lamps,
     updateWeather(dt, { x, z }) {
       wind.value = (wind.value + dt) % 3600;
@@ -81,6 +84,7 @@ export function createWorld(level, surfaces) {
     },
     dispose() {
       city?.dispose();
+      scenery.userData.canopy?.dispose();
       object.traverse((part) => {
         part.geometry?.dispose();
         part.material?.map?.dispose();

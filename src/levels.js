@@ -3,7 +3,9 @@ import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 
 /**
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
- * ja theme määrää värit, valon ja maiseman. Sataman ja Kaupungin radat annetaan
+ * ja theme määrää yön värit, valon ja maiseman. Jos kentällä on myös päivä, day kertoo, mikä siinä
+ * on toisin: haze on sumun määrä yöhön verrattuna, sun auringon suunta, valo ja näkyvyys taivaalla
+ * ja cover pilvien määrä 0…1. Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan
  * kulmina [x, z, säde], jotka roundCorners pyöristää.
  */
 export const LEVELS = [
@@ -31,6 +33,18 @@ export const LEVELS = [
       rain: 0.35,
       road: { asphalt: 0x3d3e40, verge: 0x3b382f, wetness: 1, snow: 0 },
       ground: { color: 0x4a4a35, look: 'litter' },
+    },
+    /** Pilvinen syyspäivä heti sateen jälkeen. */
+    day: {
+      fog: 0xb4bec2,
+      haze: 0.62,
+      sky: { zenith: 0x7f95a6, cloud: 0xdde3e6, shade: 0x82909a, cover: 0.84, hills: 0x39463c },
+      sun: { from: [12, 22, 8], color: 0xfff1dc, light: 1.5, glow: 0.3, softness: 5 },
+      ambient: { sky: 0xd3dde4, ground: 0x6d6552, intensity: 2.8 },
+      rain: 0,
+      road: { asphalt: 0x4c4d4e, verge: 0x57503f, wetness: 1, snow: 0 },
+      ground: { color: 0x7d7049, look: 'litter' },
+      foliage: 'autumn',
     },
   },
   {

@@ -283,6 +283,96 @@ function drawBark(random) {
   return canvas;
 }
 
+export const DAY_SPRITES = 4; // kaksi koivua, pensas ja mänty
+
+/** Syksyn puita sivulta: kaksi kellastunutta koivua ja mänty kauas metsään sekä monirunkoinen pensas tien varteen. */
+export function createAutumnTreeTexture() {
+  const random = createRandom(83);
+  const { canvas, context } = createCanvas(320 * DAY_SPRITES, 512);
+  context.lineCap = 'round';
+  const line = (x, y, ex, ey, width, color) => {
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.quadraticCurveTo(x + (ex - x) * 0.4, y + (ey - y) * 0.65, ex, ey);
+    context.stroke();
+  };
+  /** Lehtiryväs, jonka yläreuna on valossa ja alareuna varjossa. */
+  const cluster = (x, y, reach, count, size, hue) => {
+    for (let n = 0; n < count; n++) {
+      const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * reach];
+      const down = Math.sin(a) * r;
+      const light = 30 - (down / reach) * 13 + random() * 15;
+      context.fillStyle = `hsl(${hue + (random() - 0.5) * 16} ${48 + random() * 24}% ${light}%)`;
+      context.beginPath();
+      context.ellipse(x + Math.cos(a) * r, y + down * 1.25, size * (0.7 + random() * 0.6), size * (0.4 + random() * 0.35), random() * Math.PI, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+  for (let sprite = 0; sprite < DAY_SPRITES; sprite++) {
+    context.save();
+    context.beginPath();
+    context.rect(sprite * 320 + 2, 0, 316, 512);
+    context.clip();
+    context.translate(sprite * 320 + 160, 0);
+    if (sprite < 2) {
+      const lean = [10, -16][sprite];
+      line(0, 512, lean, 40, 6, '#aaa598');
+      // Haarat ovat eri korkeuksilla ja eri pituisia, joten latvuksessa on aukkoja.
+      for (let i = 0; i < 34; i++) {
+        const t = i / 33;
+        const y = 400 - 330 * t;
+        const side = random() < 0.5 ? -1 : 1;
+        const reach = [118, 96][sprite] * Math.sin(Math.PI * (0.2 + 0.72 * t)) ** 0.8 * (0.35 + random() * 0.75);
+        const [ex, ey] = [lean * t + side * reach, y - 34 - random() * 30];
+        line(lean * t, y, ex, ey, 2, '#40342b');
+        for (let n = 1; n <= 3; n++) {
+          const along = 0.35 + 0.22 * n;
+          cluster(lean * t + (ex - lean * t) * along, y + (ey - y) * along + 9, 11 + random() * 13, 46, 4.2, [45, 41][sprite]);
+        }
+      }
+    } else if (sprite === 3) {
+      const trunk = context.createLinearGradient(0, 512, 0, 60);
+      trunk.addColorStop(0, '#3a3028');
+      trunk.addColorStop(0.5, '#6a452e');
+      trunk.addColorStop(1, '#8a5836');
+      line(0, 512, 6, 36, 7, trunk);
+      for (let i = 0; i < 30; i++) {
+        const t = i / 29;
+        const y = 236 - 196 * t;
+        const side = i % 2 ? 1 : -1;
+        const reach = side * 104 * Math.sin(Math.PI * (0.22 + 0.7 * t)) * (0.35 + random() * 0.7);
+        line(4, y + 16, 4 + reach, y, 2.4, '#5a4030');
+        // Neulastupsut lepäävät oksan päällä litteinä pilvinä.
+        for (let n = 0; n < 5; n++) {
+          const [cx, cy] = [4 + reach * (0.3 + 0.18 * n), y + (random() - 0.6) * 14];
+          for (let k = 0; k < 60; k++) {
+            const a = random() * Math.PI * 2;
+            const r = 15 * Math.sqrt(random());
+            const [nx, ny] = [cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 0.62];
+            const up = -Math.PI / 2 + (random() - 0.5) * 2.4;
+            line(nx, ny, nx + Math.cos(up) * 6, ny + Math.sin(up) * 6, 1.5, `hsl(${74 + random() * 34} ${16 + random() * 12}% ${15 - Math.sin(a) * 7 + random() * 13}%)`);
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < 30; i++) {
+        const spread = (random() - 0.5) * 2;
+        const [ex, ey] = [spread * 138, 512 - (150 + random() * 320) * (1 - 0.45 * spread * spread)];
+        const foot = spread * 26;
+        line(foot, 512, ex, ey, 3.2, `hsl(24 16% ${17 + random() * 12}%)`);
+        for (let n = 0; n < 9; n++) {
+          const along = 0.35 + 0.65 * random();
+          cluster(foot + (ex - foot) * along + (random() - 0.5) * 36, 512 + (ey - 512) * along + (random() - 0.5) * 30, 13, 9, 6.4, 40);
+        }
+      }
+    }
+    context.restore();
+  }
+  return toTexture(canvas);
+}
+
 export function createPlantTextures(snowy) {
   const random = createRandom(11);
   const bough = drawBough(random, snowy);
