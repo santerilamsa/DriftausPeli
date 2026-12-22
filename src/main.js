@@ -6,6 +6,7 @@ import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { createHud } from './hud.js';
+import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
 import { createRace } from './race.js';
@@ -14,7 +15,8 @@ import { createResolutionControl } from './resolution.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
-import { createNoiseTexture } from './textures.js';
+import { createAsphaltTexture, createNoiseTexture } from './textures.js';
+import { installToneMapping } from './toneMapping.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
 import { createWorld } from './world.js';
@@ -24,7 +26,7 @@ const adjustResolution = createResolutionControl(
   Math.min(window.devicePixelRatio, 1), (scale) => renderer.setPixelRatio(scale),
 );
 renderer.shadowMap.enabled = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+installToneMapping(renderer);
 document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -32,13 +34,14 @@ installHeightFog(scene);
 const ambient = new THREE.HemisphereLight();
 scene.add(ambient);
 
-const surfaces = createWetSurfaces(createNoiseTexture());
+const surfaces = createWetSurfaces(createNoiseTexture(), createAsphaltTexture());
+const lampLighting = createLampLighting();
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
 let race = createRace(world.track);
 scene.add(world.object);
-const car = createCar(renderer);
+const car = createCar(renderer, lampLighting.apply);
 let carId = CARS[0].id;
 await car.show(carId);
 scene.add(car.object);
@@ -58,7 +61,9 @@ const smoke = createSmoke((x, z) => world.lamps.brightnessAt(x, z));
 scene.add(skidMarks.object, smoke.object);
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, ambient: light, moonlight }) {
+function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower }) {
+  lampLighting.setLamps(world.lamps.positions, lamps, lampPower);
+  lampLighting.apply(world.object);
   scene.fog.color.set(fog);
   surfaces.setSky(fog);
   smoke.setFog(fog);
@@ -88,6 +93,10 @@ function restart() {
   chase.snap(vehicle);
 }
 
+// Kameran linssin tummuvat reunat
+const vignette = document.createElement('div');
+vignette.className = 'vignette';
+document.body.append(vignette);
 const hud = createHud();
 // Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
 const isMoving = () => mode === 'driving' || mode === 'finished';
@@ -163,6 +172,7 @@ resize();
 
 const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
 
+let braking = false;
 let previous = performance.now();
 renderer.setAnimationLoop((now) => {
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
@@ -173,6 +183,7 @@ renderer.setAnimationLoop((now) => {
 
   if (dt > 0) {
     const input = mode === 'driving' ? controls.read() : stopping(vehicle);
+    braking = input.brake > 0 || input.handbrake > 0;
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);
     sound.update(vehicle, engine, dt);
@@ -180,9 +191,8 @@ renderer.setAnimationLoop((now) => {
     hud.update(race);
     if (race.finished && mode === 'driving') finish();
   }
-  car.applyVehicle(vehicle);
+  car.applyVehicle(vehicle, braking);
   moon.position.copy(car.object.position).add(moonOffset);
-  world.lamps.update(vehicle);
   if (mode !== 'paused') world.updateWeather(Math.min(elapsed, 0.1));
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);

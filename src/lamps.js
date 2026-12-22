@@ -6,7 +6,6 @@ const LAMP_HEIGHT = 7.5;
 const POLE_OFFSET = EDGE_OFFSET + 0.6; // tolppa ajettavan alueen ulkopuolella
 const ARM = POLE_OFFSET - 5.5; // varsi, joka tuo lampun tien reunan ylle
 const LAMP_BRIGHTNESS = 420;
-const REAL_LIGHTS = 2; // oikeat valot seuraavat autoa, muut lamput ovat kevyitä valeita
 const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
 
 function createGlowTexture() {
@@ -113,11 +112,6 @@ export function createLamps({ samples }, lampColor) {
     };
   });
 
-  const lights = Array.from({ length: REAL_LIGHTS }, () => {
-    const light = new THREE.SpotLight(lampColor, 0, 32, 1.15, 0.8, 2);
-    group.add(light, light.target);
-    return light;
-  });
   const byDistance = (x, z) => heads
     .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))
     .sort((a, b) => a.distance - b.distance);
@@ -126,17 +120,8 @@ export function createLamps({ samples }, lampColor) {
   return {
     object: group,
 
-    /** Siirtää oikeat valot autoa lähimpiin lamppuihin. Valo himmenee ennen vaihtoa, joten vaihto ei välähdä. */
-    update({ x, z }) {
-      const nearest = byDistance(x, z);
-      const { distance: next } = nearest[REAL_LIGHTS];
-      lights.forEach((light, i) => {
-        const { head, distance } = nearest[i];
-        light.position.copy(head.light);
-        light.target.position.copy(head.target);
-        light.intensity = LAMP_BRIGHTNESS * THREE.MathUtils.clamp((next - distance) / 10, 0, 1);
-      });
-    },
+    /** Lamppujen paikat. */
+    positions: heads.map(({ light }) => light),
 
     /** Lamput, joiden heijastukset näkyvät auton edessä märässä tiessä. */
     reflections({ x, z, heading }, count) {

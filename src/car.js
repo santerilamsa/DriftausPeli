@@ -7,6 +7,7 @@ const ROAD_LEVEL = 0.05;
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
 const FRONT_PARTS = ['WheelFL', 'WheelFR', 'CaliperFL', 'CaliperFR'];
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
+const TAIL_LIGHTS = [-0.5, 0.5].map((x) => new THREE.Vector3(x, 0.73, 2.33));
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
@@ -34,6 +35,57 @@ function createReflections(renderer) {
   return texture;
 }
 
+function createGradient(width, height, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'));
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** Pehmeä varjo auton alla: se sitoo auton tiehen myös katuvalojen välissä. */
+function createContactShadow() {
+  const map = createGradient(64, 128, (context) => {
+    context.filter = 'blur(5px)';
+    context.fillRect(16, 16, 32, 96);
+  });
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3, 5.9).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  shadow.position.y = 0.026;
+  shadow.renderOrder = 1;
+  return shadow;
+}
+
+/** Takavalojen hehku kameran linssissä. */
+function createTailGlow() {
+  const map = createGradient(128, 128, (context) => {
+    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+    [[0, 0.75], [0.12, 0.42], [0.35, 0.12], [0.7, 0.025], [1, 0]].forEach(([at, alpha]) =>
+      gradient.addColorStop(at, `rgba(255,255,255,${alpha})`));
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+  });
+  const material = new THREE.SpriteMaterial({
+    map, color: 0xff2a14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const glow = new THREE.Group();
+  for (const place of TAIL_LIGHTS) {
+    const sprite = new THREE.Sprite(material);
+    sprite.position.copy(place);
+    sprite.position.z += 0.06;
+    glow.add(sprite);
+  }
+  return {
+    object: glow,
+    set(strength) {
+      material.opacity = 0.55 * strength;
+      glow.children.forEach((sprite) => sprite.scale.setScalar(1.1 + 0.5 * strength));
+    },
+  };
+}
+
 /** Etsii mallista korin ja kääntyvät osat. */
 function readParts(model, frontSpin, rearSpin) {
   const wheels = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
@@ -45,14 +97,18 @@ function readParts(model, frontSpin, rearSpin) {
       steers: FRONT_PARTS.includes(name),
     };
   });
-  return { model, body: model.getObjectByName('Body'), wheels };
+  let tail = null;
+  model.traverse(({ material }) => {
+    if (material?.name === 'tail') tail = material;
+  });
+  return { model, body: model.getObjectByName('Body'), wheels, tail, tailIntensity: tail.emissiveIntensity };
 }
 
 /**
  * Pelaajan auto. Keula osoittaa paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0.
  * Malli vaihdetaan show-kutsulla, ja jo ladatut mallit pysyvät muistissa.
  */
-export function createCar(renderer) {
+export function createCar(renderer, prepare) {
   const loader = new GLTFLoader();
   const envMap = createReflections(renderer);
   const frontSpin = new THREE.Quaternion();
@@ -68,10 +124,15 @@ export function createCar(renderer) {
       if (!object.isMesh) return;
       const { material } = object;
       material.envMap = envMap;
+      if (material.name === 'paint') {
+        material.roughness = 0.15;
+        material.envMapIntensity = 1.25;
+      }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
       object.castShadow = SHADOW_MATERIALS.has(material.name);
       if (material.transparent) material.depthWrite = false;
     });
+    prepare(model);
     return readParts(model, frontSpin, rearSpin);
   }
 
@@ -81,7 +142,9 @@ export function createCar(renderer) {
   const beam = new THREE.SpotLight(0xe8f0ff, 900, 70, 0.45, 0.7, 1.8);
   beam.position.set(0, 0.62, FRONT - 0.1);
   beam.target.position.set(0, 0, -18);
-  car.add(beam, beam.target);
+  const tailGlow = createTailGlow();
+  car.add(beam, beam.target, createContactShadow(), tailGlow.object);
+  let brakeLight = 0;
 
   /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
   async function show(id) {
@@ -101,11 +164,14 @@ export function createCar(renderer) {
   }
 
   /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
-  function applyVehicle(vehicle) {
+  function applyVehicle(vehicle, braking = false) {
     car.position.set(vehicle.x, ROAD_LEVEL, vehicle.z);
     car.rotation.y = vehicle.heading;
     if (!parts) return;
-    const { body, wheels } = parts;
+    const { body, wheels, tail, tailIntensity } = parts;
+    brakeLight += ((braking ? 1 : 0) - brakeLight) * 0.35;
+    tail.emissiveIntensity = tailIntensity * (1 + 1.6 * brakeLight);
+    tailGlow.set(1 + 0.8 * brakeLight);
     body.rotation.x = THREE.MathUtils.clamp(vehicle.acceleration * 0.0022, -0.03, 0.03);
     body.rotation.z = THREE.MathUtils.clamp(-vehicle.lateral * 0.0035, -0.04, 0.04);
 
@@ -121,10 +187,10 @@ export function createCar(renderer) {
   }
 
   /** Takavalot maailman koordinaateissa märän tien heijastuksia varten. */
-  const tailColor = new THREE.Color(0xff1a0c).multiplyScalar(9);
   function tailLights() {
     car.updateMatrixWorld();
-    return [-0.5, 0.5].map((x) => ({ position: car.localToWorld(new THREE.Vector3(x, 0.73, 2.35)), color: tailColor }));
+    const color = new THREE.Color(0xff1a0c).multiplyScalar(9 + 9 * brakeLight);
+    return TAIL_LIGHTS.map((place) => ({ position: car.localToWorld(place.clone()), color }));
   }
 
   return { object: car, show, applyVehicle, tailLights };
