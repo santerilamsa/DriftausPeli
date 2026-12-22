@@ -24,9 +24,7 @@ import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
 import { createWorld } from './world.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const adjustResolution = createResolutionControl(
-  Math.min(window.devicePixelRatio, 1), (scale) => renderer.setPixelRatio(scale),
-);
+const adjustResolution = createResolutionControl(window.devicePixelRatio, (scale) => renderer.setPixelRatio(scale));
 renderer.shadowMap.enabled = true;
 installToneMapping(renderer);
 document.body.append(renderer.domElement);
