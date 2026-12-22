@@ -1,0 +1,6 @@
+.vignette {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.5) 100%);
+  pointer-events: none;
+}
