@@ -75,7 +75,19 @@
   transition: opacity 0.25s;
   will-change: transform, opacity;
 }
+.hud-multiplier {
+  width: 2em; /* teksti pysyy paikallaan, kun kerroin vaihtuu */
+  color: var(--glow);
+  font-size: 1.45em;
+  font-weight: 700;
+  transform-origin: 0 60%;
+}
+/* Kerroin kuuluu käynnissä olevaan driftiin: siirtyvissä ja menetetyissä pisteissä se on jo mukana. */
+.hud:not([data-phase='drift']) .hud-multiplier {
+  display: none;
+}
 .hud-label {
+  flex: 1;
   font-size: 1.05em;
   font-weight: 400;
 }

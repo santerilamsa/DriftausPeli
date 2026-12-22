@@ -139,7 +139,7 @@ function selectLevel(id) {
 }
 
 function finish() {
-  menu.setResult(race, saveRecord(level.id, race.score));
+  menu.setResult(race, saveRecord(level, race.score));
   finishedAt = performance.now();
   setMode('finished');
 }
@@ -217,7 +217,7 @@ renderer.setAnimationLoop((now) => {
     sound.update(vehicle, engine, dt);
     if (mode === 'driving') controls.rumble(vehicle, dt);
     race.update(vehicle, dt);
-    if (mode === 'driving') hud.update(race, vehicle, dt);
+    if (mode === 'driving') hud.update(race, dt);
     if (race.finished && mode === 'driving') finish();
   }
   car.applyVehicle(vehicle, braking);

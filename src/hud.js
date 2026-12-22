@@ -17,7 +17,7 @@ export function createHud() {
       <div class="hud-segments">${segments}</div>
       <div class="hud-clip"><div class="hud-segments lit">${segments}</div></div>
     </div>
-    <div class="hud-drift"><span class="hud-label"></span><span class="hud-amount"></span></div>
+    <div class="hud-drift"><b class="hud-multiplier"></b><span class="hud-label"></span><span class="hud-amount"></span></div>
     <div class="hud-total"><span>Pisteet</span><strong></strong></div>`;
   document.body.append(root);
 
@@ -38,6 +38,15 @@ export function createHud() {
     return writer((value) => (node.data = value));
   };
   const setPhase = writer((phase) => (root.dataset.phase = phase));
+  const multiplier = text(find('.hud-multiplier'));
+  let shownMultiplier = 1;
+  const setMultiplier = writer((value) => {
+    multiplier(`x${number.format(value)}`);
+    if (value > shownMultiplier && !reducedMotion.matches) {
+      find('.hud-multiplier').animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    }
+    shownMultiplier = value;
+  });
   const setLabel = text(find('.hud-label'));
   const amount = text(find('.hud-amount'));
   const total = text(find('strong'));
@@ -56,13 +65,14 @@ export function createHud() {
     setVisible(visible) {
       root.hidden = !visible;
     },
-    update(race, { speed, sideSpeed }, dt) {
-      tally.update(race, Math.hypot(speed, sideSpeed), dt);
+    update(race, dt) {
+      tally.update(race, dt);
       sinceCount += dt;
       if (sinceCount >= COUNT_INTERVAL || tally.phase !== root.dataset.phase || race !== shownRace) {
         sinceCount = 0;
         shownRace = race;
         setPhase(tally.phase);
+        setMultiplier(tally.multiplier);
         setLabel(tally.label);
         setAmount(tally.amount);
         setTotal(tally.total);
