@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createBarriers } from './barriers.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { LEVELS } from './levels.js';
-import { EDGE_OFFSET, createTrack } from './road.js';
+import { trackOf } from './track.js';
 import { blurStrength } from './speedBlur.js';
 import { TOP_SPEED, createVehicle } from './vehicle.js';
 
@@ -25,7 +25,7 @@ test('kuvakulma levenee ja kamera laskeutuu vauhdissa', () => {
 test('kamera pysyy auton takana eikä mene tien sisään', () => {
   for (const speed of [0, 20, TOP_SPEED]) {
     for (const impact of [0, 30]) {
-      const { x, y, z } = follow({ speed, impact, barriers: { offsetOf: () => 10, keepInside() {} } }).position;
+      const { x, y, z } = follow({ speed, impact, barriers: { roughAt: () => 0.9, keepInside() {} } }).position;
       assert.ok(z > 3.5 && z < 8 && Math.abs(x) < 0.5 && y > 1.2, `${x} ${y} ${z}`);
     }
   }
@@ -43,8 +43,8 @@ test('liike ei riipu ruudunpäivityksestä', () => {
 });
 
 test('kamera ei mene seinän sisään, kun auto nojaa reunaan poikittain', () => {
-  for (const { points } of LEVELS) {
-    const { samples } = createTrack(points);
+  for (const level of LEVELS) {
+    const { samples, room } = trackOf(level);
     for (let i = 0; i < samples.length; i += 40) {
       for (const side of [-1, 1]) {
         const { position, right, tangent } = samples[i];
@@ -55,14 +55,14 @@ test('kamera ei mene seinän sisään, kun auto nojaa reunaan poikittain', () =>
           heading: Math.atan2(-tangent.x, -tangent.z) + side * 0.9,
           speed: 15,
         };
-        const barriers = createBarriers(samples);
+        const barriers = createBarriers(samples, room);
         barriers.collide(vehicle, 0);
         const chase = createChaseCamera();
         chase.snap(vehicle);
         chase.update(vehicle, 1 / 60, barriers);
         const { x, z } = chase.camera.position;
         const nearest = Math.min(...samples.map((s) => Math.hypot(s.position.x - x, s.position.z - z)));
-        assert.ok(nearest < EDGE_OFFSET + 0.3, `${nearest.toFixed(1)} m kohdassa ${i}`);
+        assert.ok(nearest < room.edgeAt(side, i) + 0.3 + (room.wallNormal ? 1 : 0), `${nearest.toFixed(1)} m kohdassa ${i}`);
       }
     }
   }

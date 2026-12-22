@@ -4,7 +4,7 @@ import { createBarriers, nearestSample } from './barriers.js';
 import { CARS, handlingOf } from './cars.js';
 import { LEVELS } from './levels.js';
 import { createRace } from './race.js';
-import { createTrack } from './road.js';
+import { trackOf } from './track.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 
 const DT = 1 / 60;
@@ -32,7 +32,7 @@ function driveLap(track, limits, handling) {
   const spacing = length / samples.length;
   const { position, tangent } = samples[0];
   const car = createVehicle({ x: position.x, z: position.z, heading: Math.atan2(-tangent.x, -tangent.z) }, handling);
-  const barriers = createBarriers(samples);
+  const barriers = createBarriers(samples, track.room);
   const race = createRace(track);
   let index = 0;
   while (!race.finished && race.time < 180) {
@@ -52,8 +52,9 @@ function driveLap(track, limits, handling) {
   return race;
 }
 
-for (const { name, points } of LEVELS) {
-  const track = createTrack(points);
+for (const level of LEVELS) {
+  const { name } = level;
+  const track = trackOf(level);
   const limits = speedLimits(track.samples, track.length / track.samples.length);
   test(`${name}: kierros kestää 1–2 minuuttia kaikilla autoilla`, (context) => {
     for (const { id, name: car } of CARS) {

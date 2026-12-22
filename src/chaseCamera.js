@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 import { TOP_SPEED, velocityOf } from './vehicle.js';
 
 const TURN_RATE = 4.5; // kuinka nopeasti kamera kääntyy auton perään
@@ -78,8 +77,7 @@ export function createChaseCamera() {
 
       // Tien tärinä kasvaa vauhdin mukana ja on pientareella kovempaa. Törmäys tärähtää erikseen.
       time += dt;
-      const offset = Math.abs(barriers?.offsetOf(vehicle) ?? 0);
-      const rough = clamp((offset - ROAD_WIDTH / 2) / (EDGE_OFFSET - ROAD_WIDTH / 2), 0, 1);
+      const rough = barriers?.roughAt(vehicle) ?? 0;
       const rumble = rush ** 2 * 0.018 + rough * Math.min(speed / 15, 1) * 0.035;
       const hit = Math.min(vehicle.impact * 0.016, 0.18);
       camera.position.x += sway(time * 1.6, 1) * rumble + Math.sin(time * 71) * hit;

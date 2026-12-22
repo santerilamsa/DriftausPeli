@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
-import { createRoad, createTrack } from './road.js';
+import { createRoad } from './road.js';
+import { trackOf } from './track.js';
 
 test('tien kuvio jatkuu tasaisesti koko kierroksen eikä puristu maaliviivalle', () => {
-  const { points, theme } = LEVELS[0];
-  const track = createTrack(points);
+  const { theme } = LEVELS[0];
+  const track = trackOf(LEVELS[0]);
   const road = createRoad(track, { apply: (material) => material }, theme.road, theme.ground);
   for (const { geometry } of road.children) {
     const uv = geometry.getAttribute('uv');

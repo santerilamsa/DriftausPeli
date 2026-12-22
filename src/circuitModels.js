@@ -1,4 +1,5 @@
-import { ball, box, tube } from './props.js';
+import * as THREE from 'three';
+import { ball, box, paint, tube } from './props.js';
 
 const GLASS = 0x0c1016;
 const CONCRETE = 0x8a8c8c;
@@ -6,6 +7,9 @@ const STEEL = 0x70757b;
 
 /** Katsomon mitat (m). Etureuna on +x-suunnassa. */
 export const STAND = { length: 16, rows: 9, step: 0.85, rise: 0.5, front: 4.2, base: 1.3 };
+
+/** Nurmivallin mitat (m): katsojat seisovat portailla. */
+export const BANK = { length: 11.8, rows: 4, step: 1.45, rise: 0.55, front: 2.9 };
 
 const each = (values, make) => values.flatMap(make);
 
@@ -100,6 +104,64 @@ export const CIRCUIT_MODELS = {
     ...[-4, 0, 4].map((z) => box([0.9, 0.06, 0.06], [0.5, 4.85, z], STEEL)),
     ...[-4, 0, 4].map((z) => box([0.2, 0.12, 0.6], [0.95, 4.8, z], 0xffffff, { glow: 0xfff2dc, power: 3 })),
   ],
+  /** Nurmivalli, jolla katsojat seisovat. */
+  bank: () => Array.from({ length: BANK.rows }, (_, row) => [
+    box([BANK.step + 0.02, (row + 1) * BANK.rise, BANK.length], [BANK.front - (row + 0.5) * BANK.step, ((row + 1) * BANK.rise) / 2, 0], row % 2 ? 0x34421f : 0x3a4a24),
+    box([0.12, 0.12, BANK.length], [BANK.front - row * BANK.step, (row + 1) * BANK.rise, 0], 0x6b5a43),
+  ]).flat(),
+  /** Iso kuvaruutu ristikkojaloilla. Kuva on erikseen. */
+  screen: () => [
+    box([1, 6.7, 12.8], [0, 6.9, 0], 0x15171b),
+    ...each([-5, 5], (z) => [
+      ...each([-0.7, 0.7], (x) => box([0.22, 4, 0.22], [x, 2, z], STEEL)), box([1.7, 0.12, 0.12], [0, 1.7, z], STEEL, { rz: 0.8 }), box([2.2, 0.4, 1.6], [0, 0.2, z], CONCRETE),
+    ]),
+    ...each([-6.3, 6.3], (z) => box([0.9, 5.2, 0.5], [0.2, 6.9, z], 0x0b0c0e)),
+    ...[-4, 0, 4].map((z) => box([0.3, 0.3, 0.5], [0.1, 10.4, z], 0xffffff, { glow: 0xdfeaff, power: 4 })),
+  ],
+  /** Lipputanko, jossa on pysty viiri. */
+  flag: () => [tube([0.035, 0.05, 6.4], [0, 3.2, 0], 0xd0d3d6, { sides: 5 }), box([0.04, 3.4, 0.95], [0, 4.6, 0.5], 0xffffff, { glow: 0x20242a, power: 1 }), box([0.05, 0.05, 1], [0, 6.32, 0.48], 0xd0d3d6)],
+  /** Ruokakoju: valaistu tiski ja jono. */
+  kiosk: (accent = 0xb8322a) => [
+    box([2.3, 2.5, 5], [-0.4, 1.35, 0], 0xd9d6cc), box([0.06, 1.1, 3.8], [0.77, 1.75, 0], 0x1a120a, { glow: 0xffc27a, power: 1.5 }),
+    box([0.5, 0.1, 4], [1, 1.15, 0], 0x8d9195), box([1.1, 0.08, 4.4], [1.3, 2.5, 0], accent, { rz: -0.2, glow: accent, power: 0.25 }),
+    box([0.1, 0.7, 4.6], [0.4, 3.1, 0], accent, { glow: accent, power: 0.8 }), box([0.12, 0.2, 3.4], [0.42, 3.1, 0], 0xffffff, { glow: 0xffffff, power: 1.2 }),
+    ...[[2.2, -1.3, 0x2d3c55], [2.5, -0.5, 0x7d2822], [2.2, 0.9, 0xc9c7c0], [3, -1, 0x3f5a43]].flatMap(([x, z, coat]) => [
+      tube([0.17, 0.2, 1.4], [x - 0.8, 0.75, z], coat, { sides: 7 }), ball(0.13, [x - 0.8, 1.62, z], 0xb98768),
+    ]),
+  ],
+  /** Hehkuva telttakupu, sisällä lyhty. */
+  dome: (glow) => [
+    paint(new THREE.SphereGeometry(1.55, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.86, 1), 0x2a2622, glow, 0.75),
+    box([0.06, 1, 0.9], [1.42, 0.5, 0], 0x1a1410, { rz: 0.35, glow: 0xffdca0, power: 1.1 }),
+  ],
+  /** Nuotio ja sen ympärillä istujat. */
+  fire: () => [
+    ...[0, 1, 2].map((n) => box([1, 0.16, 0.16], [0, 0.14, 0], 0x3a2616, { ry: n * 1.05 })),
+    tube([0.02, 0.32, 0.9], [0, 0.6, 0], 0x401000, { sides: 6, glow: 0xff7a1c, power: 4 }), tube([0.02, 0.16, 0.6], [0.05, 0.5, 0.05], 0x402000, { sides: 5, glow: 0xffd060, power: 6 }),
+    ...[0.4, 1.5, 2.7, 4.1, 5.2].flatMap((angle, i) => {
+      const [x, z] = [Math.cos(angle) * 1.15, Math.sin(angle) * 1.15];
+      return [tube([0.18, 0.28, 0.75], [x, 0.4, z], [0x2d3c55, 0x7d2822, 0x3f5a43, 0x5b6168, 0xb3472a][i], { sides: 7, glow: 0xff7a1c, power: 0.06 }), ball(0.14, [x, 0.92, z], 0xb98768, { glow: 0xff7a1c, power: 0.08 })];
+    }),
+  ],
+  /** Radan ylittävä jättimäinen puolikas rengas. +x on radan oikealle puolelle ja +z ajosuuntaan. */
+  arch: (reach) => {
+    const [tall, blocks] = [0.8, 30];
+    const half = (radius, tube, color, options = []) => paint(new THREE.TorusGeometry(radius, tube, 8, 40, Math.PI).scale(1, tall, 1), color, ...options);
+    return [
+      half(reach, 2.1, 0x17181a), half(reach - 0.4, 2.02, 0x101113),
+      ...[-1, 1].flatMap((side) => [
+        paint(new THREE.TorusGeometry(reach + 0.2, 0.17, 4, 40, Math.PI).scale(1, tall, 1).translate(0, 0, side * 2.06), 0xe9b52c, 0xe9a51c, 0.9),
+        paint(new THREE.TorusGeometry(reach - 1.5, 0.1, 4, 40, Math.PI).scale(1, tall, 1).translate(0, 0, side * 1.5), 0xf4f2ec, 0xffffff, 0.5),
+      ]),
+      // Kulutuspinnan palat
+      ...Array.from({ length: blocks }, (_, n) => {
+        const angle = ((n + 0.5) / blocks) * Math.PI;
+        return each([-0.75, 0.75], (z) => box([0.5, 1.05, 1.2], [Math.cos(angle) * (reach + 2), Math.sin(angle) * (reach + 2) * tall, z], 0x232528, { rz: angle }));
+      }).flat(),
+      ...each([-1, 1], (side) => box([4.8, 0.7, 5], [side * reach, 0.35, 0], CONCRETE)),
+      ...[0.3, 0.4, 0.5, 0.6, 0.7].map((t) => box([1.3, 0.14, 0.5], [Math.cos(t * Math.PI) * (reach - 2.6), Math.sin(t * Math.PI) * (reach - 2.6) * tall, 0], 0xffffff, { rz: (t - 0.5) * Math.PI, glow: 0xfff0d0, power: 3.5 })),
+    ];
+  },
   /** Radan yli menevä mainoskaari. +x on radan oikealle puolelle ja +z ajosuuntaan. */
   bridge: (reach) => [
     ...each([-reach, reach], (x) => [

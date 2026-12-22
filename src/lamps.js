@@ -10,8 +10,8 @@ import { tunnelRange } from './tunnel.js';
  */
 const STYLES = {
   street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: EDGE_OFFSET - 4.9, aim: 1.9, halo: 6.5, brightness: 420 },
-  /** Kilparadan valonheitinmasto muurin takana. */
-  flood: { spacing: 23, height: 13.5, offset: EDGE_OFFSET + 2.5, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
+  /** Kilparadan valonheitinmasto. Paikat tulevat radan suunnitelmasta. */
+  flood: { height: 16, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
 };
 const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
 
@@ -84,16 +84,15 @@ function createHaloMaterial(map, color) {
   return material;
 }
 
-/** Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
-export function createLamps({ samples }, lampColor, tunnel, style = 'street') {
+/** spots antaa valaisinten paikat [{ i, side, offset }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
+export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null) {
   const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
   const group = new THREE.Group();
   const places = [];
   const standing = [];
   const [tunnelStart, tunnelEnd] = tunnelRange(tunnel, samples.length);
-  for (let i = 8; i < samples.length; i += spacing) {
+  const stand = (i, side, offset) => {
     const { position, right } = samples[i];
-    const side = places.length % 2 === 0 ? 1 : -1;
     // Lampun paikallinen +x osoittaa tielle päin.
     const lamp = new THREE.Object3D();
     lamp.position.copy(position).addScaledVector(right, side * offset);
@@ -101,7 +100,9 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street') {
     lamp.updateMatrix();
     places.push(lamp.matrix.clone());
     if (i < tunnelStart - 6 || i > tunnelEnd + 6) standing.push(places.at(-1));
-  }
+  };
+  if (spots) for (const { i, side, offset: far } of spots) stand(i, side, far);
+  else for (let i = 8; i < samples.length; i += spacing) stand(i, places.length % 2 === 0 ? 1 : -1, offset);
 
   /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. */
   const repeat = (geometry, material, x, y) => {

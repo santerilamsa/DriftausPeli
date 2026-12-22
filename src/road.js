@@ -62,9 +62,9 @@ export function ribbon(samples, from, to, material, open = false) {
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], racingLine }, { color: groundColor, look }) {
+export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], racingLine }, { color: groundColor, look }) {
   const group = new THREE.Group();
-  const half = ROAD_WIDTH / 2;
+  const { half } = room;
 
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
