@@ -6,7 +6,8 @@ const TREE_COUNT = 2000;
 const FOREST_CHUNKS = 20;
 const LAMP_SPACING = 28; // näytepisteitä lamppujen välissä
 const LAMP_HEIGHT = 7.5;
-const REAL_LIGHTS = 2; // vain lähtöpaikan lamput valaisevat oikeasti, muut ovat kevyitä valeita
+const LAMP_BRIGHTNESS = 420;
+const REAL_LIGHTS = 2; // oikeat valot seuraavat autoa, muut lamput ovat kevyitä valeita
 
 // Siemenellinen satunnaisuus: metsä on joka latauksella sama.
 function createRandom(seed) {
@@ -118,6 +119,7 @@ export function createLamps({ samples }) {
   const headGeometry = new THREE.BoxGeometry(0.8, 0.1, 0.28);
   const poolGeometry = new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2);
 
+  const heads = [];
   let lampIndex = 0;
   for (let i = 8; i < samples.length; i += LAMP_SPACING, lampIndex++) {
     const { position, right } = samples[i];
@@ -139,17 +141,37 @@ export function createLamps({ samples }) {
     halo.scale.setScalar(3);
     lamp.add(pole, arm, head, halo);
 
-    if (lampIndex < REAL_LIGHTS) {
-      const light = new THREE.SpotLight(lampColor, 420, 32, 1.15, 0.8, 2);
-      light.position.set(2.6, LAMP_HEIGHT - 0.2, 0);
-      light.target.position.set(4.5, 0, 0);
-      lamp.add(light, light.target);
-    } else {
-      const spot = new THREE.Mesh(poolGeometry, pool);
-      spot.position.set(4.5, 0.08, 0);
-      lamp.add(spot);
-    }
+    const spot = new THREE.Mesh(poolGeometry, pool);
+    spot.position.set(4.5, 0.08, 0);
+    lamp.add(spot);
     group.add(lamp);
+
+    lamp.updateMatrix();
+    heads.push({
+      light: new THREE.Vector3(2.6, LAMP_HEIGHT - 0.2, 0).applyMatrix4(lamp.matrix),
+      target: new THREE.Vector3(4.5, 0, 0).applyMatrix4(lamp.matrix),
+    });
   }
-  return group;
+
+  const lights = Array.from({ length: REAL_LIGHTS }, () => {
+    const light = new THREE.SpotLight(lampColor, 0, 32, 1.15, 0.8, 2);
+    group.add(light, light.target);
+    return light;
+  });
+
+  /** Siirtää oikeat valot autoa lähimpiin lamppuihin. Valo himmenee ennen vaihtoa, joten vaihto ei välähdä. */
+  function update({ x, z }) {
+    const nearest = heads
+      .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))
+      .sort((a, b) => a.distance - b.distance);
+    lights.forEach((light, i) => {
+      const { head, distance } = nearest[i];
+      const { distance: next } = nearest[REAL_LIGHTS];
+      light.position.copy(head.light);
+      light.target.position.copy(head.target);
+      light.intensity = LAMP_BRIGHTNESS * THREE.MathUtils.clamp((next - distance) / 10, 0, 1);
+    });
+  }
+
+  return { object: group, update };
 }

@@ -3,8 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/car.glb`;
 const FRONT = -2.3;
+const ROAD_LEVEL = 0.05;
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
+const FRONT_PARTS = ['WheelFL', 'WheelFR', 'CaliperFL', 'CaliperFR'];
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 /** Pieni valostudio, josta maalipinta, lasit ja vanteet saavat heijastuksensa. */
 function createReflections(renderer) {
@@ -48,7 +52,6 @@ export async function createCar(renderer) {
 
   const car = new THREE.Group();
   car.add(model);
-  car.userData.wheels = WHEELS.map((name) => model.getObjectByName(name));
 
   // Molempien ajovalojen yhteinen valokeila
   const beam = new THREE.SpotLight(0xe8f0ff, 900, 70, 0.45, 0.7, 1.8);
@@ -62,5 +65,35 @@ export async function createCar(renderer) {
   tailGlow.target.position.set(0, 0, 3.4);
   car.add(tailGlow, tailGlow.target);
 
-  return car;
+  const body = model.getObjectByName('Body');
+  const parts = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
+    const object = model.getObjectByName(name);
+    return {
+      object,
+      rest: object.quaternion.clone(),
+      spins: WHEELS.includes(name),
+      steers: FRONT_PARTS.includes(name),
+    };
+  });
+  const spin = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
+
+  /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
+  function applyVehicle(vehicle) {
+    car.position.set(vehicle.x, ROAD_LEVEL, vehicle.z);
+    car.rotation.y = vehicle.heading;
+    body.rotation.x = THREE.MathUtils.clamp(vehicle.acceleration * 0.0022, -0.03, 0.03);
+    body.rotation.z = THREE.MathUtils.clamp(-vehicle.lateral * 0.0035, -0.04, 0.04);
+
+    spin.setFromAxisAngle(AXIS_X, vehicle.wheelSpin);
+    turn.setFromAxisAngle(AXIS_Y, vehicle.steer);
+    for (const { object, rest, spins, steers } of parts) {
+      object.quaternion.identity();
+      if (steers) object.quaternion.multiply(turn);
+      if (spins) object.quaternion.multiply(spin);
+      object.quaternion.multiply(rest);
+    }
+  }
+
+  return { object: car, applyVehicle };
 }

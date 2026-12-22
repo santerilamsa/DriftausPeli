@@ -1,0 +1,31 @@
+const KEYS = {
+  throttle: ['KeyW', 'ArrowUp'],
+  brake: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+};
+const USED = new Set(Object.values(KEYS).flat());
+
+/** Näppäimistöohjaus. onReset kutsutaan R-näppäimestä. */
+export function createControls(onReset) {
+  const pressed = new Set();
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'KeyR' && !event.repeat) onReset();
+    if (!USED.has(event.code)) return;
+    event.preventDefault();
+    pressed.add(event.code);
+  });
+  window.addEventListener('keyup', (event) => pressed.delete(event.code));
+  // Näppäin ei saa jäädä pohjaan, kun ikkuna vaihtuu.
+  window.addEventListener('blur', () => pressed.clear());
+
+  const isDown = (action) => (KEYS[action].some((code) => pressed.has(code)) ? 1 : 0);
+  return {
+    read: () => ({
+      throttle: isDown('throttle'),
+      brake: isDown('brake'),
+      steer: isDown('left') - isDown('right'),
+    }),
+  };
+}
