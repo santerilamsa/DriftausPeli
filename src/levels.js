@@ -1,5 +1,5 @@
 import { roundCorners } from './corners.js';
-import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE } from './mountainPlan.js';
+import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 
 /**
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
@@ -155,6 +155,7 @@ export const LEVELS = [
     description: 'Solatie kuutamossa. Hiusneuloja, nousuja ja laskuja, tunneli ja näkymä laaksoon.',
     points: MOUNTAIN_POINTS,
     heights: MOUNTAIN_PROFILE,
+    echo: TUNNEL, // osuus, jolla äänet kaikuvat
     theme: {
       scenery: 'mountain',
       fog: 0x1a2636,
