@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
+import { CARS } from './cars.js';
 import { cleanProgress } from './progressData.js';
 
 // Tarvitsee Firestoren emulaattorin: npm run test:rules. Ilman sitä testit ohitetaan.
@@ -10,7 +11,7 @@ const valid = cleanProgress({
   records: { 'metsatie.p2.abc123': 12000, 'satama.p2.zz9': 1 },
   counters: { abcdefgh1234: 45000, zzzzzzzz9999: 999999999999 },
   unlocked: ['siipi', 'huuli'],
-  looks: { viima: look, karhu: look },
+  looks: { viima: look, supra: look },
 });
 
 let lib;
@@ -55,7 +56,7 @@ const many = (count, key, value) => Object.fromEntries(Array.from({ length: coun
 const counterId = (i) => `laskuri${String(i).padStart(5, '0')}`;
 
 test('suurin sallittu määrä mahtuu sääntöjen rajoihin', { skip }, async () => {
-  const looks = Object.fromEntries(['viima', 'kulma', 'jyry', 'varjo', 'karhu'].map((car) => [car, look]));
+  const looks = Object.fromEntries(CARS.map(({ id }) => [id, look]));
   await lib.assertSucceeds(store.setDoc(ref, {
     ...valid, looks, records: many(200, (i) => `kentta-${i}.p2.abc`, 9999999), counters: many(500, counterId, 999999999999),
     unlocked: Array.from({ length: 200 }, (_, i) => `osa-${i}`),
@@ -83,6 +84,7 @@ const broken = {
   'osan nimi': (data) => ({ ...data, unlocked: ['<b>'] }),
   'osa numerona': (data) => ({ ...data, unlocked: [5] }),
   'tuntematon auto': (data) => ({ ...data, looks: { lada: look } }),
+  'poistettu auto': (data) => ({ ...data, looks: { viima: look, karhu: look } }),
   'puutteellinen ulkonäkö': (data) => ({ ...data, looks: { viima: { paint: 'musta' } } }),
   'ulkonäkö numerona': (data) => ({ ...data, looks: { viima: { ...look, paint: 5 } } }),
   'ulkonäön lisäkenttä': (data) => ({ ...data, looks: { viima: { ...look, lisa: 'x' } } }),

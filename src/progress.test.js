@@ -31,11 +31,20 @@ test('vialliset tiedot jäävät pois, eivätkä ne vie muita mukanaan', () => {
   const clean = cleanProgress({
     records: { 'a.p2.x': 5, 'b.p2.x': '9', 'c.p2.x': -1, 'd.p2.x': 1.5, 'e.p2.x': 1e9, __proto__: 4, Huono: 1 },
     counters: { aaaaaaaa: 10, bbbbbbbb: NaN, cccccccc: Infinity, x: 5 },
-    unlocked: ['siipi', 7, null, '<b>'], looks: { viima: { paint: 'musta' }, kulma: { ...look(3), lisa: 1 } }, sposti: 'x',
+    unlocked: ['siipi', 7, null, '<b>'], looks: { viima: { paint: 'musta' }, varjo: { ...look(3), lisa: 1 } }, sposti: 'x',
   });
   assert.deepEqual(clean, {
-    version: 1, records: { 'a.p2.x': 5 }, counters: { aaaaaaaa: 10 }, unlocked: ['siipi'], looks: { kulma: look(3) },
+    version: 1, records: { 'a.p2.x': 5 }, counters: { aaaaaaaa: 10 }, unlocked: ['siipi'], looks: { varjo: look(3) },
   });
+});
+
+test('pelistä poistetun auton valinnat eivät tule mukaan, ja muu säilyy', () => {
+  const old = { records: { 'a.p2.x': 5 }, counters: { aaaaaaaa: 10 }, looks: { karhu: look(1), kulma: look(2), jyry: look(3), supra: look(4) } };
+  for (const merged of [cleanProgress(old), mergeProgress(old, null), mergeProgress(null, old)]) {
+    assert.deepEqual(merged.looks, { supra: look(4) });
+    assert.deepEqual(merged.records, old.records);
+    assert.equal(totalPoints(merged), 10);
+  }
 });
 
 test('rikkinäinen tallennus ei estä pelaamista', () => {
