@@ -218,9 +218,9 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     setResult(race, isRecord) {
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
-        `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${lapText(race.time)}.`;
-      const { long, speed, wall } = race.earned;
-      const bonuses = [['pitkä drifti', long], ['kova vauhti', speed], ['seinän vieressä', wall]]
+        `${isRecord ? 'Uusi ennätys! ' : ''}Paras ketju ${points(race.bestDrift)}. Aika ${lapText(race.time)}.`;
+      const { chain, speed, wall } = race.earned;
+      const bonuses = [['ketjut', chain], ['kova vauhti', speed], ['seinän vieressä', wall]]
         .filter(([, value]) => value >= 1)
         .map(([name, value]) => `${name} ${Math.round(value).toLocaleString('fi-FI')}`);
       root.querySelector('.result-bonuses').textContent = bonuses.length ? `Bonuksista: ${bonuses.join(', ')}.` : '';

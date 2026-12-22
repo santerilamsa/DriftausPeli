@@ -36,7 +36,7 @@ const carAt = (i, lateral, out, speed, id = 'viima') => {
 
 test('muiden kenttien rata, reunat ja ennätykset ovat ennallaan', () => {
   const others = LEVELS.filter((level) => level !== circuit && !level.heights);
-  assert.deepEqual(others.map(recordKey), ['metsatie.p2.1o293ee', 'talvitie.p2.3vnjof', 'satama.p2.1c7b0ku', 'kaupunki.p2.cp24ec']);
+  assert.deepEqual(others.map(recordKey), ['metsatie.p3.1o293ee', 'talvitie.p3.3vnjof', 'satama.p3.1c7b0ku', 'kaupunki.p3.cp24ec']);
   for (const level of others) assert.equal(trackOf(level).room, ROAD_ROOM);
   assert.deepEqual([ROAD_WIDTH, EDGE_OFFSET, ROAD_ROOM.half, ROAD_ROOM.edgeAt(1, 0), ROAD_ROOM.wallNormal], [12, 10.4, 6, 10.4, null]);
   const verge = (distance) => ROAD_ROOM.groundAt(1, 0, distance);
@@ -46,7 +46,7 @@ test('muiden kenttien rata, reunat ja ennätykset ovat ennallaan', () => {
 
 test('Kilparadan uusi muoto aloittaa ennätykset alusta', () => {
   assert.equal(circuit.id, 'kilparata');
-  assert.notEqual(recordKey(circuit), 'kilparata.p2.ok1gm');
+  assert.notEqual(recordKey(circuit), 'kilparata.p3.ok1gm');
 });
 
 test('rata on leveämpi kuin tie, ja mutkissa on erilaisia turva-alueita', () => {

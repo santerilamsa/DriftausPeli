@@ -1,5 +1,5 @@
-// Harvinaisin ensin: pitkän driftin bonus on usein voimassa muidenkin aikana, ja kerroin näyttää summan.
-const LABELS = [['wall', 'Seinän vieressä'], ['speed', 'Kova vauhti'], ['long', 'Pitkä drifti']];
+// Harvinaisin ensin. Bonukset lisäävät pisteitä ketjun kertoimen päälle.
+const LABELS = [['wall', 'Seinän vieressä'], ['speed', 'Kova vauhti']];
 const LABEL_HOLD = 0.6; // s; kahden voimassa olevan bonuksen tekstit eivät saa vilkkua vuorotellen
 const BANKED = 0.7; // s, näin kauan varmistunut drifti näkyy
 const LOST = 1.4;
@@ -13,7 +13,8 @@ const activeLabels = ({ rate, bonus }) =>
 
 /**
  * Laskurin näkyvät arvot kierroksen pisteistä (race.js). Vaihe on 'idle', 'drift', 'banked' (pisteet
- * siirtyvät kokonaispisteisiin) tai 'lost' (törmäys vei ne). calm jättää luvun juoksun pois.
+ * siirtyvät kokonaispisteisiin) tai 'lost' (törmäys vei
+ * kertoimen tuomat pisteet, muut siirtyivät kokonaispisteisiin). calm jättää luvun juoksun pois.
  */
 export function createScoreTally({ calm = () => false } = {}) {
   let current = null;
@@ -81,8 +82,8 @@ export function createScoreTally({ calm = () => false } = {}) {
     },
     phase: 'idle',
     label: '',
-    multiplier: 1, // käynnissä olevan driftin kerroin
-    amount: 0, // driftin pisteet
+    multiplier: 1, // käynnissä olevan ketjun kerroin
+    amount: 0, // ketjun pisteet
     total: 0, // kokonaispisteet
     level: 0, // palkin täyttö 0…1
   };

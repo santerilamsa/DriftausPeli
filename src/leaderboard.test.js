@@ -4,13 +4,13 @@ import { test } from 'node:test';
 import { CARS } from './cars.js';
 import { MAX_SCORE, RANK_LIMIT, boardChanges } from './leaderboard.js';
 import { LEVELS } from './levels.js';
-import { BONUS, FINISH_SAMPLE, createRace } from './race.js';
+import { BONUS, CHAIN, FINISH_SAMPLE, createRace } from './race.js';
 import { trackOf } from './track.js';
 
 const data = (name, records, cars = {}) => ({ version: 3, nick: { name, changed: 1 }, records, cars });
 
 test('yläraja on suurempi kuin mikään mahdollinen tulos, mutta samaa suuruusluokkaa', () => {
-  // Pisteet metriltä täydellä luisukulmalla mitataan pelin omasta laskurista, bonukset lisätään täysinä.
+  // Pisteet metriltä täydellä luisukulmalla mitataan pelin omasta laskurista, kerroin ja bonukset lisätään täysinä.
   const samples = trackOf(LEVELS[0]).samples;
   const track = { samples, length: samples.length };
   const race = createRace(track);
@@ -18,9 +18,9 @@ test('yläraja on suurempi kuin mikään mahdollinen tulos, mutta samaa suuruusl
     const { x, z } = samples[i].position;
     race.update({ x, z, heading: 0, driftAngle: 1, speed: 10, sideSpeed: 0, impact: 0 }, 0.01);
   }
-  const bonuses = 1 + BONUS.long.most + Math.max(...BONUS.speed.map(({ add }) => add)) + BONUS.wall.add;
+  const bonuses = CHAIN.most + Math.max(...BONUS.speed.map(({ add }) => add)) + BONUS.wall.add;
   const perMetre = (race.drift / 20) * bonuses;
-  assert.ok(perMetre > 90 && perMetre < 100, `${perMetre}`);
+  assert.ok(perMetre > 105 && perMetre < 115, `${perMetre}`);
   const most = LEVELS.map((level) => {
     const { samples: { length: count }, length } = trackOf(level);
     return perMetre * length * ((count + FINISH_SAMPLE) / count);

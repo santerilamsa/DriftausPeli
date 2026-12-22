@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { LEVELS } from './levels.js';
+import { boardChanges } from './leaderboard.js';
 import { createProgress } from './progress.js';
 import { SCORING } from './race.js';
 import { recordKey } from './records.js';
@@ -42,6 +43,24 @@ test('vanhalla laskutavalla tehty ennätys ei näy, mutta sitä ei poisteta', ()
   assert.equal(progress.finishLap(level, 10), true);
   assert.equal(storage.getItem(`driftauspeli.ennatys.${level.id}`), '99999');
   assert.equal(progress.data().records[old], 88888);
+});
+
+test('ketjujen tulo vaihtoi tunnisteen: vanhat tiedot jäävät talteen ja yhteispisteet säilyvät', () => {
+  const key = recordKey(level);
+  const old = key.replace('.p3.', '.p2.');
+  assert.ok(SCORING === 3 && key !== old);
+  const cloud = {
+    version: 3, records: { [old]: 88888 }, cars: { [old]: 'viima' }, nick: { name: 'Kettu', changed: 5 },
+    counters: { abcdefgh1234: 45000 }, unlocked: [], looks: {},
+  };
+  progress.signIn('a');
+  progress.receive('a', cloud);
+  assert.deepEqual([progress.readRecord(level), progress.total()], [0, 45000]);
+  assert.equal(progress.finishLap(level, 700, 'supra'), true);
+  assert.deepEqual([progress.readRecord(level), progress.total()], [700, 45700]);
+  assert.deepEqual(progress.data().records, { [old]: 88888, [key]: 700 });
+  // Tulostaululle tulee vain uusi rivi: vanhan laskutavan rivi jää pilveen omaan listaansa.
+  assert.deepEqual(boardChanges(cloud, progress.data()), [['scores', key, { name: 'Kettu', car: 'supra', score: 700 }]]);
 });
 
 test('radan muutos nollaa vain sen kentän ennätyksen', () => {
