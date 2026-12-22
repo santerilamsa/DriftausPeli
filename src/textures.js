@@ -32,7 +32,7 @@ function drawBough(random, snowy) {
         const reach = 6 + random() * 7;
         const covered = snowy && random() < 0.62;
         const light = 15 + 15 * fresh * (d / length) + random() * 16;
-        context.strokeStyle = covered ? `hsl(212 14% ${60 + random() * 30}%)` : `hsl(${82 + random() * 42} ${14 + random() * 14}% ${light}%)`;
+        context.strokeStyle = covered ? `hsl(212 14% ${60 + random() * 30}%)` : `hsl(${66 + random() * 46} ${10 + random() * 12}% ${light}%)`;
         context.lineWidth = 1.6 + random() * 1.3;
         context.beginPath();
         context.moveTo(x, y);
@@ -82,7 +82,7 @@ function drawPineTuft(random, snowy) {
       const upper = Math.sin(a) < 0.2;
       context.strokeStyle = snowy && upper && random() < 0.7
         ? `hsl(212 14% ${64 + random() * 26}%)`
-        : `hsl(${84 + random() * 38} ${16 + random() * 14}% ${15 + (upper ? 14 : 0) + random() * 14}%)`;
+        : `hsl(${68 + random() * 42} ${12 + random() * 12}% ${15 + (upper ? 14 : 0) + random() * 14}%)`;
       context.lineWidth = 1.5 + random();
       context.beginPath();
       context.moveTo(x, y);
@@ -148,12 +148,12 @@ function drawDistantTrees(bough, tuft, random) {
   trunk.addColorStop(1, '#8a5836');
   context.fillStyle = trunk;
   context.fillRect(124, 50, 8, 462);
-  for (let i = 0; i < 24; i++) {
-    const t = random();
-    const size = 62 + random() * 46;
-    const spread = 74 * Math.sin(Math.PI * (0.15 + 0.75 * t));
+  for (let i = 0; i < 38; i++) {
+    const t = i / 37; // latva kapenee, joten puu ei näytä tikun päässä olevalta pallolta
+    const size = (50 + random() * 44) * (1 - 0.45 * t);
+    const spread = 70 * Math.sin(Math.PI * (0.18 + 0.76 * t));
     context.save();
-    context.translate(128 + (random() - 0.5) * 2 * spread, 215 - t * 170);
+    context.translate(128 + (random() - 0.5) * 2 * spread, 238 - t * 205);
     context.filter = `brightness(${0.55 + 0.45 * random()})`;
     context.drawImage(tuft, -size / 2, -size / 2.6, size, size * 0.78);
     context.restore();
@@ -190,12 +190,40 @@ function drawGrass(random, snowy) {
   return canvas;
 }
 
+/** Matalaa pajukkoa ja varvikkoa: haarovia oksia ja pieniä lehtiä. */
+function drawBush(random) {
+  const { canvas, context } = createCanvas(256, 128);
+  context.lineCap = 'round';
+  const branch = (x, y, angle, length, width) => {
+    const [ex, ey] = [x + Math.cos(angle) * length, y + Math.sin(angle) * length];
+    context.strokeStyle = `hsl(${18 + random() * 16} 18% ${13 + random() * 14}%)`;
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(ex, ey);
+    context.stroke();
+    if (width > 1.2) for (let i = 0; i < 3; i++) branch(x + (ex - x) * (0.4 + random() * 0.6), y + (ey - y) * (0.4 + random() * 0.6), angle + (random() - 0.5) * 1.5, length * (0.45 + random() * 0.25), width * 0.6);
+    for (let i = 0; i < (width > 1.2 ? 4 : 8); i++) {
+      const t = 0.3 + 0.7 * random();
+      context.fillStyle = `hsl(${32 + random() * 52} ${20 + random() * 26}% ${15 + random() ** 1.4 * 30}%)`;
+      context.beginPath();
+      context.ellipse(x + (ex - x) * t + (random() - 0.5) * 12, y + (ey - y) * t + (random() - 0.5) * 12, 3.6 + random() * 2.4, 1.8 + random(), random() * Math.PI, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+  for (let i = 0; i < 21; i++) {
+    const x = 34 + random() * 188;
+    branch(x, 128, -Math.PI / 2 + (x - 128) * 0.006 + (random() - 0.5) * 0.8, (34 + random() * 34) * Math.sin((Math.PI * x) / 256) ** 0.6, 2.6);
+  }
+  return canvas;
+}
+
 /** Koivun lehvä: syksyn kellastamia lehtiä tai talvella huurteisia oksia. */
 function drawBirchLeaves(random, snowy) {
   const { canvas, context } = createCanvas(256, 256);
   context.lineCap = 'round';
   const leaf = (x, y) => {
-    context.fillStyle = `hsl(${42 + random() * 38} ${28 + random() * 26}% ${20 + random() * 28}%)`;
+    context.fillStyle = `hsl(${36 + random() * 30} ${26 + random() * 30}% ${16 + random() ** 1.5 * 38}%)`;
     context.beginPath();
     context.ellipse(x, y, 4 + random() * 2.6, 2.6 + random() * 1.4, random() * Math.PI, 0, Math.PI * 2);
     context.fill();
@@ -221,7 +249,7 @@ function drawBirchLeaves(random, snowy) {
           context.stroke();
         }
       } else if (step > 0) {
-        for (let n = 0; n < 9; n++) leaf(nx + (random() - 0.5) * 34, ny + (random() - 0.5) * 34);
+        for (let n = 0; n < 5; n++) leaf(nx + (random() - 0.5) * 30, ny + (random() - 0.5) * 30);
       }
       [x, y] = [nx, ny];
       angle += (Math.PI / 2 - angle) * 0.16 + (random() - 0.5) * 0.3; // oksat riippuvat alaspäin
@@ -266,6 +294,7 @@ export function createPlantTextures(snowy) {
     grass: toTexture(drawGrass(random, snowy)),
     leaves: toTexture(drawBirchLeaves(random, snowy)),
     bark: toTexture(drawBark(random)),
+    bush: toTexture(drawBush(random)),
   };
 }
 
@@ -368,12 +397,12 @@ function wrapped(context, height, draw) {
 }
 
 /**
- * Kuluneen päällysteen jäljet, 12 m leveä ja 36 m pitkä pala tietä: R = halkeamien ja saumojen tummuus,
+ * Kuluneen päällysteen jäljet, 12 m leveä ja 72 m pitkä pala tietä: R = halkeamien ja saumojen tummuus,
  * G = päällysteen sävy (0,5 = ennallaan), B = sileä paikka tai pikisauma.
  */
 export function createWearTexture() {
-  const [width, height] = [512, 1024];
-  const [px, py] = [width / 12, height / 36]; // kuvapistettä metrillä
+  const [width, height] = [512, 2048];
+  const [px, py] = [width / 12, height / 72]; // kuvapistettä metrillä
   const random = createRandom(29);
   const between = (low, high) => low + random() * (high - low);
   const { canvas, context } = createCanvas(width, height);
@@ -381,12 +410,30 @@ export function createWearTexture() {
   context.fillRect(0, 0, width, height);
   context.lineJoin = 'round';
 
-  // Kaistat on päällystetty eri aikaan, ja ajolinjan keskellä on öljyn tummentama raita.
+  // Kaistat on päällystetty eri aikaan. Sävy vaihtelee pitkin tietä, ja kaistan keskellä on öljyn tummentama raita.
   context.fillStyle = 'rgb(255 119 0)';
   context.fillRect(0, 0, width / 2, height);
-  for (let i = 0; i < 90; i++) {
-    const [x, y, r] = [(random() < 0.5 ? 3 : 9) * px + between(-14, 14), random() * height, between(2, 13)];
-    context.fillStyle = `rgb(255 ${Math.round(between(84, 112))} 60 / ${between(0.2, 0.6)})`;
+  for (let i = 0; i < 46; i++) {
+    const [x, y, r, tone] = [random() * width, random() * height, between(40, 130), random() < 0.5 ? 92 : 158];
+    wrapped(context, height, () => {
+      const blot = context.createRadialGradient(x, y, 0, x, y, r);
+      blot.addColorStop(0, `rgb(255 ${tone} 0 / 0.22)`);
+      blot.addColorStop(1, `rgb(255 ${tone} 0 / 0)`);
+      context.fillStyle = blot;
+      context.fillRect(x - r, y - r, r * 2, r * 2);
+    });
+  }
+  for (const [x, wide, tone, strength] of [[2.2, 0.55, 104, 0.35], [3.8, 0.55, 104, 0.35], [8.2, 0.55, 104, 0.35], [9.8, 0.55, 104, 0.35], [3, 0.4, 88, 0.4], [9, 0.4, 88, 0.4]]) {
+    const band = context.createLinearGradient((x - wide) * px, 0, (x + wide) * px, 0);
+    band.addColorStop(0, `rgb(255 ${tone} 40 / 0)`);
+    band.addColorStop(0.5, `rgb(255 ${tone} 40 / ${strength})`);
+    band.addColorStop(1, `rgb(255 ${tone} 40 / 0)`);
+    context.fillStyle = band;
+    context.fillRect((x - wide) * px, 0, wide * 2 * px, height);
+  }
+  for (let i = 0; i < 150; i++) {
+    const [x, y, r] = [(random() < 0.5 ? 3 : 9) * px + between(-16, 16), random() * height, between(1, 4) + random() ** 6 * 12];
+    context.fillStyle = `rgb(255 ${Math.round(between(78, 108))} 60 / ${between(0.15, 0.55)})`;
     wrapped(context, height, () => {
       context.beginPath();
       context.ellipse(x, y, r * 0.8, r * between(1, 2.4), 0, 0, Math.PI * 2);
@@ -394,50 +441,60 @@ export function createWearTexture() {
     });
   }
 
-  // Paikat: sahatut suorakaiteet, joiden reuna on tiivistetty piellä
-  const patch = (x, y, w, h, tone) => wrapped(context, height, () => {
-    context.fillStyle = `rgb(255 ${tone} 130)`;
-    context.fillRect(x * px, y * py, w * px, h * py);
-    context.strokeStyle = `rgb(120 ${tone - 24} 220)`;
-    context.lineWidth = 2.4;
-    context.strokeRect(x * px, y * py, w * px, h * py);
-  });
-  patch(6.3, 3, 2.5, 7.5, 96);
-  patch(0.9, 13.5, 1.7, 2.6, 88);
-  patch(3.4, 24, 2.3, 5.2, 146);
-  patch(8.6, 28.5, 1.5, 1.8, 84);
-  patch(-1, 19.2, 14, 0.9, 98); // kaapelikaivanto tien poikki
-
-  context.globalCompositeOperation = 'multiply';
-  /** Rosoinen halkeama, joka haarautuu välillä. */
-  const crack = (x, y, angle, length, line, shade, branch = 0.1) => {
-    const points = [[x, y]];
-    let way = angle;
-    for (let d = 0; d < length; d += 6) {
-      way += (angle - way) * 0.35 + between(-0.75, 0.75);
-      const step = between(3, 9);
-      x += Math.cos(way) * step;
-      y += Math.sin(way) * step;
-      points.push([x, y]);
-      if (random() < branch) crack(x, y, angle + (random() < 0.5 ? -1 : 1) * between(0.7, 1.3), between(12, 60), line * 0.7, shade, 0);
-    }
+  // Paikat: epäsäännöllisiä nelikulmioita, joiden reuna on tiivistetty piellä
+  const patch = (x, y, w, h, tone) => {
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => [(x + w * i + between(-0.12, 0.12)) * px, (y + h * j + between(-0.2, 0.2)) * py]);
     wrapped(context, height, () => {
-      context.lineWidth = line;
-      context.strokeStyle = `rgb(${shade} 255 255)`;
       context.beginPath();
-      for (const point of points) context.lineTo(...point);
+      for (const corner of corners) context.lineTo(...corner);
+      context.closePath();
+      context.fillStyle = `rgb(255 ${tone} 130)`;
+      context.fill();
+      context.strokeStyle = `rgb(150 ${tone - 20} 200 / 0.8)`;
+      context.lineWidth = 1.6;
       context.stroke();
     });
   };
+  patch(6.4, 5, 2.4, 6.5, 104);
+  patch(1.1, 19, 1.5, 2.2, 98);
+  patch(3.5, 33, 2.1, 9.5, 142);
+  patch(9.2, 41, 1.3, 1.7, 96);
+  patch(7.0, 58, 1.8, 3.4, 140);
+
+  context.globalCompositeOperation = 'multiply';
+  /** Rosoinen halkeama, joka haarautuu, kapenee päätään kohti ja katkeilee. */
+  const crack = (x, y, angle, length, line, shade, branch = 0.1) => {
+    const points = [[x, y]];
+    let way = angle;
+    for (let d = 0; d < length; d += 5) {
+      way += (angle - way) * 0.4 + between(-0.7, 0.7);
+      const step = between(2, 6);
+      x += Math.cos(way) * step;
+      y += Math.sin(way) * step * (height / 72 / px);
+      points.push([x, y]);
+      if (random() < branch) crack(x, y, angle + (random() < 0.5 ? -1 : 1) * between(0.7, 1.3), between(10, 42), line * 0.65, shade, 0);
+    }
+    wrapped(context, height, () => {
+      for (let i = 1; i < points.length; i++) {
+        const t = i / points.length;
+        context.lineWidth = Math.max(line * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(t + 0.12, 1))), 0.5);
+        context.strokeStyle = `rgb(${shade} 255 255 / ${0.55 + 0.45 * Math.sin(i * 0.9 + x)})`;
+        context.beginPath();
+        context.moveTo(...points[i - 1]);
+        context.lineTo(...points[i]);
+        context.stroke();
+      }
+    });
+  };
   // Pakkasen repimät poikkihalkeamat
-  for (let i = 0; i < 9; i++) crack(random() < 0.5 ? 6 : width * 0.52, (i + random() * 0.7) * (height / 9), between(-0.08, 0.08), between(150, 480), between(1.2, 2.2), 70);
+  for (let i = 0; i < 11; i++) crack(random() < 0.5 ? 6 : width * 0.52, (i + random() * 0.8) * (height / 11), between(-0.1, 0.1), between(90, 420), between(0.8, 1.5), 95);
   // Pituushalkeamat urien reunoissa ja kaistojen saumassa
-  for (const x of [1.4, 3.0, 4.6, 6.0, 7.4, 9.1, 10.8]) crack(x * px, random() * height, Math.PI / 2, between(160, 520), between(1, 1.9), 85, 0.05);
+  for (const x of [1.3, 3.1, 4.6, 6.0, 6.05, 7.5, 9.1, 10.9]) crack(x * px, random() * height, Math.PI / 2, between(140, 460), between(0.8, 1.4), 100, 0.05);
   // Verkkohalkeamat
-  for (const [cx, cy, reach] of [[3.8, 8, 42], [10, 20, 34], [7.9, 34, 38]]) {
-    for (let i = 0; i < 26; i++) {
+  for (const [cx, cy, reach] of [[3.8, 13, 30], [10.4, 30, 26], [8.3, 49, 30], [1.6, 63, 28]]) {
+    for (let i = 0; i < 34; i++) {
       const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * reach];
-      crack(cx * px + Math.cos(a) * r, cy * py + Math.sin(a) * r, random() * Math.PI, between(12, 26), 1.1, 115, 0);
+      crack(cx * px + Math.cos(a) * r, cy * py + Math.sin(a) * r, random() * Math.PI, between(8, 18), 0.8, 130, 0);
     }
   }
   const texture = toRepeating(new THREE.CanvasTexture(canvas), 4);

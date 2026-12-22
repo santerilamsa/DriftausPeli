@@ -3,10 +3,11 @@ import { FOG_AMOUNT } from './atmosphere.js';
 import { NEON, SHOP_WORDS, createNeon } from './neon.js';
 import { CROSS_FRONT, createCrossStreets, onCrossStreet, planClosures, planCrossStreets } from './crossStreets.js';
 import { onlyNear } from './detail.js';
+import { createContactShadows, createDrains } from './groundDetails.js';
 import { distanceToRoad } from './proximity.js';
 import { MODELS, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
-import { EDGE_OFFSET } from './road.js';
+import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 import { createShopfronts } from './shopfront.js';
 import { createSquare, planSquare } from './square.js';
 import { createTunnel, tunnelRange } from './tunnel.js';
@@ -23,7 +24,7 @@ const PAINTS = [0xa7abb0, 0x1c1e22, 0x7a1d1a, 0x1f3556, 0xd2d0c8, 0x2f4a3c, 0x54
 const UMBRELLAS = [0x9a2c30, 0x2c5c8c, 0xcfc9bd, 0x3a3a42, 0xb8862c, 0x3d7a62];
 const PARKED = EDGE_OFFSET + 1.8; // pysäköidyn auton keskikohta
 const FLOOR = 4.6; // ensimmäinen asuinkerros
-const NEON_POWER = 1.9; // kylttien valo seinissä
+const NEON_POWER = 1.0; // kylttien valo seinissä
 
 /** Kahden kierretyn suorakulmion törmäys ylhäältä katsottuna. */
 export function overlaps(a, b) {
@@ -517,20 +518,11 @@ function createStreetLife({ cars, walkers, signals }) {
   add('walker', plain, walkers, 110);
   add('signal', plain, signals, 200);
 
-  // Autojen alla on pehmeä varjo.
-  const shade = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }), cars.length,
+  // Autojen ja kulkijoiden alla on pehmeä varjo.
+  group.add(
+    createContactShadows(cars.map((car) => ({ ...car, y: 0.05, width: 1.8, length: 4.5 })), { spread: 0.7, reach: 120 }),
+    createContactShadows(walkers.map(({ x, z }) => ({ x, z, y: 0.05, width: 0.5, length: 0.5 })), { spread: 0.5, strength: 0.6, reach: 60 }),
   );
-  const dummy = new THREE.Object3D();
-  cars.forEach(({ x, z, turn }, i) => {
-    dummy.position.set(x, 0.066, z);
-    dummy.rotation.y = turn;
-    dummy.scale.set(2.5, 1, 5.6);
-    dummy.updateMatrix();
-    shade.setMatrixAt(i, dummy.matrix);
-  });
-  group.add(shade);
   return group;
 }
 
@@ -592,6 +584,7 @@ export function createCity(track, surfaces, theme) {
   object.add(
     createBuildings(plan, random, noise), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
     passage.object, corners.object, plaza.object, shopfronts.object, createPools([...pools, ...plaza.pools]), neon.object,
+    createDrains(samples, ROAD_WIDTH / 2, random, (i) => i > range[0] - 4 && i < range[1] + 4),
   );
   return {
     object,

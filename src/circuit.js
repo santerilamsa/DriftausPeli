@@ -267,7 +267,7 @@ function createKerbs({ samples, room: { half } }, kerbs, surfaces) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, surfaces.apply(new THREE.MeshLambertMaterial({ vertexColors: true }), { wetness: 0, grain: 1.1 }));
+  const mesh = new THREE.Mesh(geometry, surfaces.apply(new THREE.MeshLambertMaterial({ vertexColors: true }), { wetness: 0, grain: 0.5, look: 'kerb' }));
   mesh.receiveShadow = true;
   mesh.renderOrder = 0.3;
   return mesh;

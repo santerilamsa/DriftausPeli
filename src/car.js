@@ -14,9 +14,7 @@ const MIRRORS = {
 const PITCH = 0.003;
 const ROLL = 0.0065;
 const MAX_LEAN = 0.055;
-const FRONT = -2.3;
 const ROAD_LEVEL = 0.05;
-const BEAM = 900; // ajovalojen kirkkaus
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
 const FRONT_PARTS = ['WheelFL', 'WheelFR', 'CaliperFL', 'CaliperFR'];
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
@@ -218,13 +216,9 @@ export function createCar(renderer, noise, surroundings, prepare) {
   const car = new THREE.Group();
   car.rotation.order = 'YXZ'; // ensin suunta, sitten tien kaltevuus
 
-  // Molempien ajovalojen yhteinen valokeila
-  const beam = new THREE.SpotLight(0xe8f0ff, BEAM, 70, 0.45, 0.7, 1.8);
-  beam.position.set(0, 0.62, FRONT - 0.1);
-  beam.target.position.set(0, 0, -18);
   const tailGlow = createTailGlow(glowMap);
   const shadow = createContactShadow();
-  car.add(beam, beam.target, shadow, tailGlow.object);
+  car.add(shadow, tailGlow.object);
   let brakeLight = 0;
 
   /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
@@ -276,9 +270,8 @@ export function createCar(renderer, noise, surroundings, prepare) {
     return TAIL_LIGHTS.map((place) => ({ position: car.localToWorld(place.clone()), color }));
   }
 
-  /** Piilottaa auton ympäristökuvien ajaksi. Valo jää paikalleen sammutettuna, jotta varjostimia ei käännetä uudelleen. */
+  /** Piilottaa auton ympäristökuvien ajaksi. */
   function setVisible(visible) {
-    beam.intensity = visible ? BEAM : 0;
     for (const part of [parts?.model, shadow, tailGlow.object]) if (part) part.visible = visible;
   }
 

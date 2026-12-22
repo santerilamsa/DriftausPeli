@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOG_AMOUNT } from './atmosphere.js';
 import { onlyNear } from './detail.js';
+import { createContactShadows } from './groundDetails.js';
 import { distanceToRoad } from './proximity.js';
-import { MODELS, assemble, box, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, repeatModel, roadside } from './props.js';
+import { MODELS, assemble, box, buildModel, byArea, createPropMaterial, createTyreStacks, isOffRoad, paint, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
@@ -12,7 +13,6 @@ const CONTAINER = [6.06, 2.6, 2.44];
 const CONTAINER_COLORS = [0x7f3a2b, 0x35536f, 0x47624f, 0x9a6d35, 0x84888c, 0x5e3a38, 0x3d6467, 0xa9a599, 0x6d3f2c, 0x2f4258]; // meri-ilman haalistamia
 const YARD_RIGHT = 15; // konttien raja laiturin puolella
 const YARD_MARGIN = 62; // konttikenttä jatkuu näin kauas radan ulkopuolelle
-const TYRE_STACKS = 0.77; // tien metriä kohti
 const WATER_LEVEL = -1.8;
 const MAST_GAP = 82; // valonheitinmastojen väli (m)
 const QUAY_ROOM = 13; // konttien etäisyys laiturin pohjoisreunasta
@@ -277,7 +277,7 @@ function createFloodlight(masts) {
   return group;
 }
 
-/** Konttipinot suorina riveinä kaikkialla, missä tie ei kulje. */
+/** Konttipinot suorina riveinä kaikkialla, missä tie ei kulje. ground on pinojen alimmat kontit. */
 function createContainers(samples, masts, taken, trucks, northEdge, random, noise) {
   const [length, height, width] = CONTAINER;
   const items = [];
@@ -318,18 +318,47 @@ function createContainers(samples, masts, taken, trucks, northEdge, random, nois
     });
     group.add(mesh);
   }
-  return group;
+  return { object: group, ground: items.filter(({ y, turn }) => y < height && turn === undefined) };
 }
 
-/** Rengaspinot merkitsevät ajettavan alueen reunan. */
-function placeTyreStacks({ samples, length }) {
-  const colors = [0x242527, 0x2c2c2d, 0x8f908c, 0x272829, 0x303031, 0x74312a];
-  const stacks = Math.round(length * TYRE_STACKS);
-  return Array.from({ length: stacks }, (_, n) => {
-    const { position, right } = samples[Math.floor((n / stacks) * samples.length)];
-    const offset = (n % 2 ? 1 : -1) * (EDGE_OFFSET + 0.5);
-    return { x: position.x + right.x * offset, z: position.z + right.z * offset, color: colors[Math.floor(n / 2) % colors.length] };
-  });
+const EDGE_RUN = 26; // samaa reunaestettä peräkkäin (m)
+const BARRIER = 2.06; // betoniporsaan pituus (m)
+
+/** Ajettavan alueen reuna: vuorotellen betoniporsaita ja rengasrivejä, kuten satamassa, jossa käytetään sitä mitä löytyy. */
+export function placeEdges({ samples, length }, random) {
+  const spacing = length / samples.length;
+  const [tyres, barriers] = [[], []];
+  for (const side of [-1, 1]) {
+    let last = null;
+    for (let along = 0; along < length; along += 0.4) {
+      const run = Math.floor(along / EDGE_RUN + (side > 0 ? 0.4 : 0));
+      const concrete = (run * 7 + (side > 0 ? 3 : 0)) % 5 < 3;
+      const place = Math.min(Math.floor(along / spacing), samples.length - 1);
+      const spot = roadside(samples[place], side, EDGE_OFFSET + (concrete ? 0.36 : 0.55 + 0.12 * random()));
+      // Välit mitataan esteestä toiseen, joten rivi pysyy tasaisena myös kaarteessa.
+      const gap = concrete ? BARRIER + 0.05 : 1.16 + 0.5 * random() ** 3;
+      if (last && Math.hypot(spot.x - last.x, spot.z - last.z) < gap) continue;
+      last = spot;
+      if (concrete) barriers.push({ ...spot, turn: spot.turn + (random() - 0.5) * 0.05, color: [0xffffff, 0xd6d2c8, 0xb9b6ae, 0xe6e2da][Math.floor(random() * 4)] });
+      else {
+        const roll = random();
+        tyres.push({ ...spot, color: roll < 0.72 ? [0x1b1c1e, 0x222324, 0x292827][Math.floor(random() * 3)] : roll < 0.9 ? 0x6e6d68 : 0x55251f });
+      }
+    }
+  }
+  return { tyres, barriers };
+}
+
+/** Betoniporsas: leveä jalka, kapeneva yläosa, nostolenkit ja joka toisessa kulunut raidoitus. */
+function barrierParts() {
+  const shape = new THREE.Shape([[-0.3, 0], [0.3, 0], [0.3, 0.1], [0.17, 0.34], [0.1, 0.84], [-0.1, 0.84], [-0.17, 0.34], [-0.3, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const body = new THREE.ExtrudeGeometry(shape, { depth: BARRIER - 0.04, bevelEnabled: false }).translate(0, 0, -BARRIER / 2 + 0.02);
+  return [
+    paint(body, 0x6b6a65),
+    box([0.62, 0.06, 0.3], [0, 0.03, -0.55], 0x1a1a1a), box([0.62, 0.06, 0.3], [0, 0.03, 0.55], 0x1a1a1a),
+    ...[-0.6, 0.6].map((z) => box([0.03, 0.07, 0.16], [0, 0.87, z], 0x4a3a30)),
+    box([0.215, 0.13, 0.42], [0, 0.72, -0.62], 0x8a5a1c), box([0.215, 0.13, 0.42], [0, 0.72, 0.36], 0x8a5a1c),
+  ];
 }
 
 /** Laiturin konttinosturi. Puomi osoittaa merelle (+x). */
@@ -430,7 +459,7 @@ export function createHarbour(track, surfaces, { ground: { eastEdge: quay, north
   const masts = planMasts(samples, northEdge);
   const random = createRandom(21);
   const group = new THREE.Group();
-  const paint = createSteelMaterial(surfaces.noise);
+  const steel = createSteelMaterial(surfaces.noise);
 
   // Meri jatkuu laiturin itä- ja pohjoispuolella, muttei maan alla.
   const water = new THREE.Mesh(
@@ -453,24 +482,38 @@ export function createHarbour(track, surfaces, { ground: { eastEdge: quay, north
       group.add(model === 'cargo' ? onlyNear([mesh], 130) : mesh);
     }
   }
+  const containers = createContainers(samples, masts, taken, yard.truck, northEdge, random, surfaces.noise);
+  const edges = placeEdges(track, random);
+  const barrier = buildModel(barrierParts());
+  const concrete = createPropMaterial();
+  for (const area of byArea(edges.barriers)) group.add(onlyNear([repeatModel(barrier, concrete, area)], 170));
+  // Jokainen maassa seisova esine saa varjon.
+  const footprint = { truck: [2.5, 15], stacker: [3.4, 7], cargo: [4.6, 2] };
+  const shaded = [
+    ...containers.ground.map((spot) => ({ ...spot, width: CONTAINER[0], length: CONTAINER[2] })),
+    ...edges.tyres.map((spot) => ({ ...spot, width: 0.9, length: 0.9 })),
+    ...edges.barriers.map((spot) => ({ ...spot, width: 0.6, length: BARRIER })),
+    ...Object.entries(footprint).flatMap(([model, [width, long]]) => yard[model].map((spot) => ({ ...spot, width, length: long }))),
+    ...yard.shed.map(({ scale = 1, ...spot }) => ({ ...spot, width: 14 * scale, length: 34 * scale })),
+  ];
   if (hall) group.add(repeatModel(buildModel(hallEnds()), plain, planHall(hall)));
   group.add(
     repeatModel(buildModel(MODELS.mast()), plain, masts),
     createFloodlight(masts), createRoadsigns({ samples }, { posts: false }),
     water,
-    createContainers(samples, masts, taken, yard.truck, northEdge, random, surfaces.noise),
-    createTyreStacks(placeTyreStacks(track)),
+    containers.object,
+    createTyreStacks(edges.tyres), createContactShadows(shaded),
     assemble([
       [[1.2, 2.4, 1000], [quay - 0.6, -1.25, northEdge + 500], 0x8a8a86], // laiturin reunat
       [[1000, 2.4, 1.2], [quay - 500, -1.25, northEdge + 0.6], 0x8a8a86],
       ...quayEdge(quay, northEdge), ...beaconParts(quay - 6, northEdge + 6), ...CRANES.flatMap(craneParts),
-    ], paint),
+    ], steel),
   );
   const glow = new THREE.MeshBasicMaterial({ fog: false });
   group.add(assemble([...craneLights(), [[0.8, 0.8, 0.8], [quay - 6, 9.95, northEdge + 6], 0x30ff90]], glow));
   for (const ship of SHIPS) {
     const berth = new THREE.Group();
-    berth.add(assemble(shipParts(random, quay, ship), paint), assemble(shipLights(quay, ship), glow));
+    berth.add(assemble(shipParts(random, quay, ship), steel), assemble(shipLights(quay, ship), glow));
     if (ship.x !== undefined) {
       // Itälaiturin laiva käännettynä pohjoislaituriin
       berth.rotation.y = Math.PI / 2;

@@ -352,5 +352,35 @@ export function planMountain(track) {
     tufts.push({ x, y: surfaceAt(x, z) - 0.06, z, index: i, height: 0.45 + random() * (random() < 0.3 ? 1.1 : 0.5), turn: random() * 7, shade: random() });
   }
 
-  return { shape, walls, rails, parapets, signs, props, lamps, trees, tufts };
+  // Kalliosta on lohjennut kiviä seinämän juureen, ja luiskissa näkyy maakiviä. Omat satunnaisluvut pitävät muun ennallaan.
+  const loose = createRandom(48);
+  const stones = [];
+  const addStone = (i, side, offset, size, sink) => {
+    const { x, z } = roadside(samples[i], side, offset);
+    stones.push({ x, y: (offset > sides[side][i].ledge ? surfaceAt(x, z) : samples[i].position.y) - size * sink, z, index: i, offset, turn: loose() * 7, scale: size, color: [0xffffff, 0xd8d2c6, 0xb4b2ac][Math.floor(loose() * 3)] });
+  };
+  for (const { side, first, length, lattice } of walls) {
+    for (let n = 2; n < length - 2; n++) {
+      const i = (first + n) % count;
+      if (inTunnel(i) || lattice || sides[side][i].wall < 1.2 || Math.sin(i * 0.33) + Math.sin(i * 0.13 + 2) < 0.35) continue;
+      for (let k = 0; k < 4; k++) {
+        const size = 0.05 + loose() ** 3 * 0.24;
+        addStone(i, side, Math.max(sides[side][i].foot - size * 0.5 - loose() ** 2 * 0.5, EDGE_OFFSET + size), size, 0.25);
+      }
+    }
+  }
+  for (let i = 0; i < count; i += 3) {
+    for (const side of [-1, 1]) {
+      const { ledge, reach } = sides[side][i];
+      const offset = ledge + 0.5 + loose() * 4;
+      const size = 0.2 + loose() ** 2.5 * 0.9;
+      if (inTunnel(i) || offset > reach || Math.sin(i * 0.19 + side) < 0.1) continue;
+      const { x, z } = roadside(samples[i], side, offset);
+      const near = locate(x, z, offset);
+      if (near && Math.abs(near.index - i) > 6) continue;
+      addStone(i, side, offset, size, 0.45);
+    }
+  }
+
+  return { shape, walls, rails, parapets, signs, props, lamps, trees, tufts, stones };
 }

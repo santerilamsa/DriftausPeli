@@ -122,36 +122,46 @@ function createRidges(noise, fog) {
       uniform sampler2D noise;
       uniform vec3 horizon;
       varying vec3 vRay;
+      float pixel; // kuvapisteen leveys kohinakuvan pisteinä, kun kuva toistuu kerran
+      /** Tarkkuus lasketaan itse, koska silmukan ohitetut haarat rikkoisivat näytönohjaimen oman laskun. */
+      vec4 grain(vec2 at, float scale) {
+        return textureLod(noise, at, log2(max(scale * pixel, 1.0)));
+      }
       float crest(float a, float n) {
-        float peaks = texture2D(noise, vec2(a * (0.55 + n * 0.31), 0.13 + n * 0.29)).g;
-        float jags = texture2D(noise, vec2(a * (2.3 + n), 0.41 + n * 0.17)).g;
-        float teeth = texture2D(noise, vec2(a * 11.0, 0.7 + n * 0.1)).g;
+        float peaks = grain(vec2(a * (0.55 + n * 0.31), 0.13 + n * 0.29), 0.32).g;
+        float jags = grain(vec2(a * (2.3 + n), 0.41 + n * 0.17), 1.2).g;
+        float teeth = grain(vec2(a * 11.0, 0.7 + n * 0.1), 3.5).g;
         return 0.24 - n * 0.066 + (peaks - 0.5) * (0.42 - 0.09 * n) + (jags - 0.5) * 0.085 + (teeth - 0.5) * 0.014;
       }
       void main() {
         vec3 d = normalize(vRay);
         float a = atan(d.x, -d.z) * 0.31830989; // laakson suunta on keskellä, sauma vuoren puolella
+        pixel = length(fwidth(d)) * float(textureSize(noise, 0).x);
         vec4 color = vec4(0.0);
-        for (int i = 0; i < 3; i++) {
+        // Lähimmästä jonosta kauimpaan: peittoon jäävää tai huipun yläpuolista osaa ei lasketa.
+        for (int i = 2; i >= 0; i--) {
           float n = float(i);
           float top = crest(a, n);
           float edge = smoothstep(top + 0.0022, top - 0.0022, d.y);
+          if (edge <= 0.0) continue;
           // Kuun puoleiset rinteet ovat vaaleampia, ja jyrkänteissä on uurteita.
           float slope = (crest(a + 0.012, n) - crest(a - 0.012, n)) * 26.0;
           float side = clamp((a - 0.187) * 9.0, -1.0, 1.0);
           // Harjanteet laskeutuvat huipuilta vinosti ja haarautuvat alempana.
           float fall = (top - d.y) * (1.0 + n);
-          float spur = texture2D(noise, vec2(a * (9.0 + 3.0 * n) + fall * 1.7, fall * 1.9 + n * 0.3)).g - texture2D(noise, vec2((a + 0.006 * side) * (9.0 + 3.0 * n) + fall * 1.7, fall * 1.9 + n * 0.3)).g;
-          float rib = texture2D(noise, vec2(a * 31.0 - fall * 4.0, fall * 6.0 + n * 0.2)).g;
-          float patchy = texture2D(noise, vec2(a * 5.0 + fall, d.y * 2.6 + n * 0.37)).g;
+          float spur = grain(vec2(a * (9.0 + 3.0 * n) + fall * 1.7, fall * 1.9 + n * 0.3), 4.0).g - grain(vec2((a + 0.006 * side) * (9.0 + 3.0 * n) + fall * 1.7, fall * 1.9 + n * 0.3), 4.0).g;
+          float rib = grain(vec2(a * 31.0 - fall * 4.0, fall * 6.0 + n * 0.2), 10.0).g;
+          float patchy = grain(vec2(a * 5.0 + fall, d.y * 2.6 + n * 0.37), 3.0).g;
           float lit = clamp(0.30 + slope * side * 0.6 + spur * 2.2 * smoothstep(0.3, 0.6, patchy) + (rib - 0.5) * 0.5 + (patchy - 0.5) * 0.5, 0.0, 1.0);
           float depth = clamp((top - d.y) / 0.22, 0.0, 1.0);
           vec3 stone = mix(vec3(0.0065, 0.010, 0.017), vec3(0.050, 0.068, 0.100), lit * (1.0 - 0.75 * depth));
           // Kauempi jono ja rinteiden alaosat sulautuvat usvaan.
           float haze = clamp(0.52 - 0.21 * n + 0.75 * smoothstep(0.16, -0.05, d.y), 0.0, 1.0);
-          color = mix(color, vec4(mix(stone, horizon * 1.25, haze), 1.0), edge);
+          color += (1.0 - color.a) * edge * vec4(mix(stone, horizon * 1.25, haze), 1.0);
+          if (color.a > 0.995) break;
         }
         if (color.a < 0.01) discard;
+        color.rgb /= color.a;
         gl_FragColor = color;
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

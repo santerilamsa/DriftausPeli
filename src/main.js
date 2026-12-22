@@ -9,6 +9,7 @@ import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
+import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
@@ -40,7 +41,8 @@ scene.add(ambient);
 
 const noise = createNoiseTexture();
 const surfaces = createWetSurfaces(noise, createAsphaltTexture(), createWearTexture(), createLitterTexture());
-const lampLighting = createLampLighting();
+const headlights = createHeadlights();
+const lampLighting = createLampLighting(headlights.uniforms);
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
 let carId = CARS[0].id;
@@ -48,6 +50,7 @@ let vehicle = createVehicle(world.start, handlingOf(carId));
 let race = createRace(world.track);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
+surfaces.setMirror(surroundings.uniforms);
 const car = createCar(renderer, noise, surroundings, lampLighting.apply);
 await car.show(carId);
 scene.add(car.object);
@@ -93,6 +96,7 @@ let engine = createDrivetrain(engineOf(carId));
 function captureSurroundings(count) {
   surroundings.work((visible) => {
     car.setVisible(visible);
+    headlights.setOn(visible);
     smoke.object.visible = skidMarks.object.visible = visible;
   }, count);
 }
@@ -245,8 +249,12 @@ renderer.setAnimationLoop((now) => {
     if (race.finished && mode === 'driving') finish();
   }
   car.applyVehicle(vehicle, braking);
+  headlights.update(car.object);
   moon.position.copy(car.object.position).add(moonOffset);
-  if (mode !== 'paused') world.updateWeather(Math.min(elapsed, 0.1));
+  if (mode !== 'paused') {
+    world.updateWeather(Math.min(elapsed, 0.1), vehicle);
+    surfaces.update(Math.min(elapsed, 0.1));
+  }
   surroundings.update(vehicle);
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
