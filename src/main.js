@@ -8,6 +8,7 @@ import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
+import { engineOf } from './engines.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
@@ -85,7 +86,8 @@ const { camera } = chase;
 const speedBlur = createSpeedBlur(renderer);
 
 const sound = createSound();
-let engine = createDrivetrain();
+sound.setTrack(world.track, level);
+let engine = createDrivetrain(engineOf(carId));
 
 /** Kuvaa auton heijastuksiin puuttuvat ympäristöt ilman autoa ja sen savua. */
 function captureSurroundings(count) {
@@ -104,7 +106,8 @@ let mode;
 function restart() {
   vehicle = createVehicle(world.start, handlingOf(carId));
   race = createRace(world.track);
-  engine = createDrivetrain();
+  engine = createDrivetrain(engineOf(carId));
+  sound.setEngine(engine.spec);
   world.barriers.reset();
   skidMarks.clear();
   smoke.clear();
@@ -137,6 +140,7 @@ function selectLevel(id) {
   world = createWorld(level, surfaces);
   scene.add(world.object);
   applyTheme(level.theme);
+  sound.setTrack(world.track, level);
   restart();
 }
 
