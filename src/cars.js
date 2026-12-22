@@ -33,6 +33,18 @@ export const CARS = [
       weight: 0.9, suspension: 1.5, damping: 0.6, lean: 1.1, breakaway: 0.72, powerSlide: 0.47, recovery: 1.8, angle: 0.84,
     },
   },
+  {
+    id: 'bmw',
+    name: 'BMW 2002 Turbo',
+    description: '70-luvun pikkuturbo',
+    color: '#e9e8e3',
+    // Kevyt ja lyhyt: kääntyy herkästi, kallistelee, ja perä irtoaa helposti. Turbo nukkuu pitkään ja potkaisee sitten,
+    // joten luisu pysyy yllä vain kaasulla. Suorilla isommat autot menevät ohi.
+    handling: {
+      engine: 9.4, topSpeed: 47, response: 2.1, boost: 2.4, brake: 11.5, frontGrip: 5.7, rearGrip: 5.7, yawInertia: 1.55, steering: 1.12,
+      weight: 1.15, suspension: 1.4, damping: 0.5, lean: 1.35, breakaway: 0.78, powerSlide: 0.46, recovery: 5.2, angle: 0.75,
+    },
+  },
 ];
 
 /** Auto id:n mukaan. Vanhassa valinnassa voi olla auto, jota pelissä ei enää ole: silloin käytetään oletusautoa. */
