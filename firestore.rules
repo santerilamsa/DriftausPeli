@@ -10,7 +10,15 @@ service cloud.firestore {
     }
 
     function isOwner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return request.auth != null && request.auth.uid == uid && isTrusted(request.auth.token);
+    }
+
+    // Kuka tahansa voi luoda salasanatilin toisen sähköpostilla. Siksi osoite pitää vahvistaa, ja kun tiliin on
+    // liitetty Google, vain Google-kirjautuminen kelpaa (src/emailSignIn.js).
+    function isTrusted(token) {
+      return token.firebase.sign_in_provider == 'google.com'
+        || (token.firebase.sign_in_provider == 'password' && token.email_verified == true
+          && !('google.com' in token.firebase.identities));
     }
 
     function isPlayer(data) {

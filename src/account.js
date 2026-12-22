@@ -1,8 +1,25 @@
+import { MIN_PASSWORD } from './emailSignIn.js';
 import { VERSION, cleanProgress, mergeProgress, sameProgress } from './progressData.js';
 
 const TIMEOUT = 15_000; // ms; hidas tallennus ei saa jäädä pyörimään
 const QUIET = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'];
+const WRONG_LOGIN = 'Sähköposti tai salasana on väärin.';
+const WEAK = `Salasanassa pitää olla vähintään ${MIN_PASSWORD} merkkiä.`;
 const ERRORS = {
+  // Nämä kolme ovat tarkoituksella sama viesti: se ei saa paljastaa, onko osoitteella tili.
+  'auth/invalid-credential': WRONG_LOGIN,
+  'auth/wrong-password': WRONG_LOGIN,
+  'auth/user-not-found': WRONG_LOGIN,
+  'auth/invalid-email': 'Tarkista sähköpostiosoite.',
+  'auth/missing-email': 'Kirjoita sähköpostiosoite.',
+  'auth/missing-password': 'Kirjoita salasana.',
+  'auth/weak-password': WEAK,
+  'auth/password-does-not-meet-requirements': WEAK,
+  'auth/too-many-requests': 'Liian monta yritystä. Odota hetki ja yritä uudelleen.',
+  'auth/quota-exceeded': 'Viestejä ei voi lähettää juuri nyt. Yritä myöhemmin uudelleen.',
+  'auth/operation-not-allowed': 'Tämä kirjautumistapa ei ole vielä käytössä.',
+  'tili/vahvistamatta': 'Vahvista ensin sähköpostisi: avaa linkki, jonka lähetimme. Katso myös roskaposti.',
+  'tili/google': 'Tällä tilillä kirjaudutaan Googlella.',
   'auth/popup-blocked': 'Selain esti kirjautumisikkunan. Paina painiketta hiirellä tai salli ponnahdusikkunat.',
   'auth/network-request-failed': 'Ei verkkoyhteyttä. Yritä myöhemmin uudelleen.',
   'auth/unauthorized-domain': 'Kirjautuminen ei ole käytössä tässä osoitteessa.',
@@ -26,12 +43,13 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
   let busy = false; // kirjautuminen tai poisto kesken
   let save = 'idle'; // 'idle', 'saving', 'saved' tai 'failed'
   let error = '';
+  let notice = ''; // onnistuneen toiminnon ohje
   let queue = Promise.resolve();
   let pending = null; // jonossa odottava tallennus
 
   const state = () => ({
     available: Boolean(config), ready: Boolean(cloud), signedIn: Boolean(config && progress.uid()), name: user?.name ?? '',
-    busy, save, error, total: progress.total(),
+    google: user?.google ?? true, busy, save, error, notice, total: progress.total(),
   });
   const changed = () => onChange(state());
 
@@ -41,7 +59,8 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       .then((connected) => {
         cloud = connected;
         return new Promise((resolve) => {
-          cloud.onUser((next) => {
+          cloud.onUser((next, rejected) => {
+            if (rejected) error = messageOf({ code: rejected });
             setUser(next);
             resolve();
           });
@@ -131,20 +150,27 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
     changed();
   }
 
-  /** Pelaajan pyytämä toiminto, jonka virhe näytetään. */
-  async function act(action) {
-    if (busy) return;
+  /** Pelaajan pyytämä toiminto, jonka virhe tai ohje näytetään. Kertoo, onnistuiko se. */
+  async function act(action, success = '') {
+    if (busy) return false;
     busy = true;
-    error = '';
+    error = notice = '';
     changed();
     try {
       await action();
+      notice = success;
     } catch (reason) {
       error = messageOf(reason);
     }
     busy = false;
     changed();
+    return !error;
   }
+  /** Sähköpostitoiminnot tarvitsevat ensin yhteyden. */
+  const withEmail = (action, success) => act(async () => {
+    if (!cloud) await inTime(connect());
+    await action(cloud.email);
+  }, success);
 
   return {
     state,
@@ -152,7 +178,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
 
     /** Lataa kirjautumisen valmiiksi, jotta ikkuna aukeaa heti painikkeesta eikä selain estä sitä. */
     async prepare() {
-      error = '';
+      error = notice = '';
       if (!config) return;
       try {
         if (progress.uid()) await sync();
@@ -165,18 +191,33 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
 
     signIn: () => act(() => (cloud ? cloud.signIn() : inTime(connect()).then(() => cloud.signIn()))),
 
+    signInWithEmail: (email, password) => withEmail((service) => service.signIn(email, password)),
+    createWithEmail: (email, password) => withEmail(
+      (service) => service.create(email, password),
+      'Lähetimme sinulle viestin. Avaa sen linkki ja kirjaudu sitten tässä. Jos sinulla oli jo tili, linkistä voi vaihtaa salasanan. Katso myös roskaposti.',
+    ),
+    resetPassword: (email) => withEmail(
+      (service) => service.reset(email),
+      'Jos osoitteella on tili, lähetimme siihen linkin salasanan vaihtoon. Katso myös roskaposti.',
+    ),
+    /** Pyyhkii ohjeen ja virheen, kun näkymä vaihtuu. */
+    clearMessage() {
+      error = notice = '';
+      changed();
+    },
+
     signOut: () => act(async () => {
       await inTime(connect());
       await sync();
       await cloud.signOut();
     }),
 
-    /** Poistaa pelaajan tiedot ja tilin pilvestä. Tämän selaimen tulokset säilyvät. */
-    remove: () => act(async () => {
+    /** Poistaa pelaajan tiedot ja tilin pilvestä. Tämän selaimen tulokset säilyvät. Google-tilillä ei ole salasanaa. */
+    remove: (password) => act(async () => {
       if (!cloud || !user) await inTime(connect());
       if (!user) return;
       const { uid } = user;
-      await cloud.confirmUser();
+      await cloud.confirmUser(password);
       await enqueue(async () => {
         let last = null;
         await cloud.update(uid, (saved) => {

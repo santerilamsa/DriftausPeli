@@ -1,4 +1,5 @@
 import { createGamepad } from './gamepad.js';
+import { isTyping } from './typing.js';
 
 const KEYS = {
   throttle: ['KeyW', 'ArrowUp'],
@@ -35,6 +36,7 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     usingPad = false;
+    if (isTyping(event)) return;
     if (!event.repeat) {
       if (event.code === 'Escape') onPause();
       if (event.code === 'KeyM') onMute();

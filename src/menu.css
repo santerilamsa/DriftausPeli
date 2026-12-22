@@ -196,15 +196,51 @@
   padding: 0.35rem 0.8rem;
   font-size: 1rem;
 }
-.account section {
+.account :is(section, form) {
   display: grid;
   gap: inherit;
+  width: auto;
+}
+.account .field {
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+.account .field input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 0.2rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid rgb(150 180 215 / 0.35);
+  border-radius: 6px;
+  background: rgb(4 8 14 / 0.6);
+  color: var(--text);
+  color-scheme: dark;
+  font: inherit;
+  font-size: 1.05rem;
+}
+.account .field input:focus {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.account .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: inherit;
+}
+.account .pair button {
+  font-size: 1rem;
+}
+.account-name {
+  overflow-wrap: anywhere;
 }
 .account p {
   margin: 0;
 }
-.account .quiet {
+.account p:has(+ .primary) {
   margin-bottom: 0.5rem;
+}
+.account .quiet {
   color: var(--quiet);
   font-size: 0.95rem;
 }

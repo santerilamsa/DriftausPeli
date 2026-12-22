@@ -34,7 +34,18 @@ function createDevice(server, { storage = fakeStorage(), user = null, ...options
       setUser(cloud.pick);
     },
     async signOut() { setUser(null); },
-    async confirmUser() { if (cloud.fail) throw failure(cloud.fail); },
+    async confirmUser(password) {
+      cloud.confirmedWith = password;
+      if (cloud.fail) throw failure(cloud.fail);
+    },
+    email: {
+      async signIn() {
+        if (cloud.fail) throw failure(cloud.fail);
+        setUser({ ...cloud.pick, google: false });
+      },
+      async create() { if (cloud.fail) throw failure(cloud.fail); },
+      async reset() { if (cloud.fail) throw failure(cloud.fail); },
+    },
     async deleteUser() {
       if (cloud.stuck) throw failure('auth/network-request-failed');
       setUser(null);
@@ -278,4 +289,101 @@ test('jos vain tili jää poistamatta, siitä kerrotaan', async () => {
   assert.equal(server.players.size, 0);
   assert.match(one.account.state().error, /mutta tiliä ei/);
   assert.equal(one.progress.total(), 100);
+});
+
+const LOGIN = ['a@example.com', 'keksitty-salasana'];
+
+test('sähköpostilla kirjautuminen yhdistää tulokset kuten Google', async () => {
+  const server = createServer();
+  const [one, two] = [createDevice(server), createDevice(server)];
+  one.progress.finishLap(level, 100);
+  two.progress.finishLap(level, 300);
+  await signIn(one);
+  assert.equal(await two.account.signInWithEmail(...LOGIN), true);
+  await two.account.sync();
+  await one.account.sync();
+  assert.equal(cloudTotal(server), 400);
+  assert.equal(one.progress.total(), 400);
+  assert.equal(two.account.state().google, false);
+  await two.account.signOut();
+  assert.equal(two.account.state().signedIn, false);
+  assert.equal(two.progress.total(), 0);
+});
+
+test('väärä salasana ja puuttuva tili näyttävät saman viestin', async () => {
+  const one = createDevice(createServer());
+  one.progress.finishLap(level, 100);
+  const messages = new Set();
+  for (const code of ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found']) {
+    one.cloud.fail = code;
+    assert.equal(await one.account.signInWithEmail(...LOGIN), false);
+    messages.add(one.account.state().error);
+  }
+  assert.deepEqual([...messages], ['Sähköposti tai salasana on väärin.']);
+  assert.equal(one.progress.uid(), null);
+  assert.equal(one.progress.total(), 100);
+});
+
+test('jokaisella sähköpostin virheellä on oma suomenkielinen viesti', async () => {
+  const one = createDevice(createServer());
+  one.cloud.fail = 'auth/tuntematon';
+  await one.account.signInWithEmail(...LOGIN);
+  const general = one.account.state().error;
+  for (const code of [
+    'auth/invalid-email', 'auth/weak-password', 'auth/password-does-not-meet-requirements', 'auth/too-many-requests',
+    'auth/quota-exceeded', 'auth/operation-not-allowed', 'auth/network-request-failed', 'tili/vahvistamatta', 'tili/google',
+  ]) {
+    one.cloud.fail = code;
+    assert.equal(await one.account.createWithEmail(...LOGIN), false);
+    assert.ok(one.account.state().error && one.account.state().error !== general, code);
+    assert.equal(one.account.state().notice, '');
+  }
+});
+
+test('tilin luonti ja palautus antavat ohjeen, joka ei jää näkyviin', async () => {
+  const one = createDevice(createServer());
+  assert.equal(await one.account.createWithEmail(...LOGIN), true);
+  assert.match(one.account.state().notice, /linkki/);
+  assert.equal(one.account.state().signedIn, false);
+  assert.equal(await one.account.resetPassword(LOGIN[0]), true);
+  assert.match(one.account.state().notice, /^Jos osoitteella on tili/);
+  one.account.clearMessage();
+  assert.equal(one.account.state().notice, '');
+});
+
+test('ilman verkkoa sähköpostilomake kertoo virheestä eikä jää jumiin', async () => {
+  const one = createDevice(createServer());
+  one.cloud.noNetwork = true;
+  assert.equal(await one.account.signInWithEmail(...LOGIN), false);
+  assert.ok(one.account.state().error);
+  assert.equal(one.account.state().busy, false);
+});
+
+test('poisto vahvistetaan salasanalla, ja väärä salasana ei poista mitään', async () => {
+  const server = createServer();
+  const one = createDevice(server);
+  one.progress.finishLap(level, 100);
+  await one.account.signInWithEmail(...LOGIN);
+  await one.account.sync();
+  one.cloud.fail = 'auth/invalid-credential';
+  assert.equal(await one.account.remove('vaara'), false);
+  assert.equal(cloudTotal(server), 100);
+  one.cloud.fail = null;
+  assert.equal(await one.account.remove(LOGIN[1]), true);
+  assert.equal(one.cloud.confirmedWith, LOGIN[1]);
+  assert.equal(server.players.size, 0);
+  assert.equal(one.progress.total(), 100);
+});
+
+test('salasana ja sähköposti eivät jää selaimeen, tilaan eivätkä pilveen', async () => {
+  const server = createServer();
+  const states = [];
+  const one = createDevice(server, { onChange: (state) => states.push(state) });
+  one.progress.finishLap(level, 100);
+  await one.account.createWithEmail(...LOGIN);
+  await one.account.signInWithEmail(...LOGIN);
+  await one.account.sync();
+  const stored = Array.from({ length: one.storage.length }, (_, i) => one.storage.key(i) + one.storage.getItem(one.storage.key(i)));
+  const everything = JSON.stringify([stored, states, [...server.players]]);
+  for (const secret of LOGIN) assert.equal(everything.includes(secret), false);
 });
