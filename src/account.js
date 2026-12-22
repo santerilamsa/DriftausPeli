@@ -18,7 +18,6 @@ const ERRORS = {
   'auth/too-many-requests': 'Liian monta yritystä. Odota hetki ja yritä uudelleen.',
   'auth/quota-exceeded': 'Viestejä ei voi lähettää juuri nyt. Yritä myöhemmin uudelleen.',
   'auth/operation-not-allowed': 'Tämä kirjautumistapa ei ole vielä käytössä.',
-  'tili/vahvistamatta': 'Vahvista ensin sähköpostisi: avaa linkki, jonka lähetimme. Katso myös roskaposti.',
   'tili/google': 'Tällä tilillä kirjaudutaan Googlella.',
   'auth/popup-blocked': 'Selain esti kirjautumisikkunan. Paina painiketta hiirellä tai salli ponnahdusikkunat.',
   'auth/network-request-failed': 'Ei verkkoyhteyttä. Yritä myöhemmin uudelleen.',
@@ -150,15 +149,14 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
     changed();
   }
 
-  /** Pelaajan pyytämä toiminto, jonka virhe tai ohje näytetään. Kertoo, onnistuiko se. */
-  async function act(action, success = '') {
+  /** Pelaajan pyytämä toiminto, jonka virhe tai ohje näytetään. success saa toiminnon tuloksen. Kertoo, onnistuiko se. */
+  async function act(action, success = () => '') {
     if (busy) return false;
     busy = true;
     error = notice = '';
     changed();
     try {
-      await action();
-      notice = success;
+      notice = success(await action());
     } catch (reason) {
       error = messageOf(reason);
     }
@@ -169,7 +167,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
   /** Sähköpostitoiminnot tarvitsevat ensin yhteyden. */
   const withEmail = (action, success) => act(async () => {
     if (!cloud) await inTime(connect());
-    await action(cloud.email);
+    return action(cloud.email);
   }, success);
 
   return {
@@ -194,11 +192,11 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
     signInWithEmail: (email, password) => withEmail((service) => service.signIn(email, password)),
     createWithEmail: (email, password) => withEmail(
       (service) => service.create(email, password),
-      'Lähetimme sinulle viestin. Avaa sen linkki ja kirjaudu sitten tässä. Jos sinulla oli jo tili, linkistä voi vaihtaa salasanan. Katso myös roskaposti.',
+      (created) => (created ? '' : 'Tiliä ei luotu. Jos osoitteella on jo tili, lähetimme siihen linkin salasanan vaihtoon. Katso myös roskaposti.'),
     ),
     resetPassword: (email) => withEmail(
       (service) => service.reset(email),
-      'Jos osoitteella on tili, lähetimme siihen linkin salasanan vaihtoon. Katso myös roskaposti.',
+      () => 'Jos osoitteella on tili, lähetimme siihen linkin salasanan vaihtoon. Katso myös roskaposti.',
     ),
     /** Pyyhkii ohjeen ja virheen, kun näkymä vaihtuu. */
     clearMessage() {
