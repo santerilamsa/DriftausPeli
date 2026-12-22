@@ -1,47 +1,13 @@
-import { MAX_RPM } from './drivetrain.js';
+import { createEchoZone } from './echo.js';
+import { engineOf } from './engines.js';
 
 const VOLUME = 0.8;
-const ENGINE_LOOPS = [1500, 3400, 6400]; // kierrosluvut, joille moottorin ääni lasketaan valmiiksi
-const CYCLES = 24; // moottorin työkiertoja yhdessä silmukassa
+const ENGINE_LEVEL = 0.6;
+const ECHO_LEVEL = 0.4;
+const ENGINE_CODE = new URL('./engineVoice.js', import.meta.url);
 
 const clamp = (value) => Math.min(Math.max(value, 0), 1);
 const ramp = (value, low, high) => clamp((value - low) / (high - low));
-
-/** Rivikuutosen pakoääni: sarja sytytyksiä, joista jokainen soittaa pakoputken resonansseja. */
-function createEngineLoop(context, rpm) {
-  const rate = context.sampleRate;
-  const length = Math.round((CYCLES * 120 * rate) / rpm);
-  const buffer = context.createBuffer(1, length, rate);
-  const data = buffer.getChannelData(0);
-  const firings = CYCLES * 6;
-  const tones = [[82, 1, 0.022], [168, 0.7, 0.016], [345, 0.42, 0.01], [720, 0.2, 0.006], [1450, 0.09, 0.004]];
-
-  for (let i = 0; i < firings; i++) {
-    const start = Math.round((i / firings) * length);
-    // Sylinterit eivät ole aivan samanlaisia: siitä tulee moottorin murina.
-    const strength = (1 + 0.16 * Math.sin((i % 6) * 2.3)) * (0.92 + Math.random() * 0.16);
-    const tail = Math.min(Math.round(rate * 0.09), length);
-    for (let n = 0; n < tail; n++) {
-      const t = n / rate;
-      let sample = (Math.random() * 2 - 1) * 0.35 * Math.exp(-t / 0.003);
-      for (const [frequency, gain, decay] of tones) {
-        sample += gain * Math.sin(2 * Math.PI * frequency * t) * Math.exp(-t / decay);
-      }
-      data[(start + n) % length] += sample * strength;
-    }
-  }
-
-  let sum = 0;
-  let energy = 0;
-  for (const sample of data) sum += sample;
-  for (let n = 0; n < length; n++) {
-    data[n] -= sum / length;
-    energy += data[n] ** 2;
-  }
-  const scale = 0.22 / Math.sqrt(energy / length);
-  for (let n = 0; n < length; n++) data[n] *= scale;
-  return buffer;
-}
 
 function createNoise(context, seconds = 2) {
   const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
@@ -50,17 +16,30 @@ function createNoise(context, seconds = 2) {
   return buffer;
 }
 
-/** Pehmeä särö, joka tekee moottorista karheamman kuormalla. */
-function createDrive(context) {
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / 511.5) - 1) * 2.2);
-  const shaper = context.createWaveShaper();
-  shaper.curve = curve;
-  return shaper;
+/** Tunnelin kaiku: tiheä heijastusten sarja, joka vaimenee ja tummuu. */
+function createEchoResponse(context) {
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(2, Math.round(rate * 0.9), rate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel);
+    let low = 0;
+    let energy = 0;
+    for (let n = Math.round(rate * 0.012); n < data.length; n++) {
+      const t = n / rate;
+      low += (Math.random() * 2 - 1 - low) * (0.12 + 0.5 * Math.exp(-t / 0.12));
+      data[n] = low * Math.exp(-t / 0.2) * (1 - t / 0.9);
+      energy += data[n] ** 2;
+    }
+    for (let n = 0; n < data.length; n++) data[n] /= Math.sqrt(energy);
+  }
+  return buffer;
 }
 
-/** Rakentaa pelin äänet annettuun AudioContextiin. Kaikki äänet lasketaan itse, tiedostoja ei ole. */
-export function createSoundscape(context) {
+/**
+ * Rakentaa pelin äänet annettuun AudioContextiin. Kaikki äänet lasketaan itse, äänitteitä ei ole.
+ * Moottori lasketaan äänisäikeessä (engineVoice.js), jonka selain lataa hetken; ready kertoo, milloin se soi.
+ */
+export function createSoundscape(context, spec = engineOf()) {
   const master = context.createGain();
   master.gain.value = VOLUME;
   const limiter = context.createDynamicsCompressor();
@@ -90,16 +69,20 @@ export function createSoundscape(context) {
   };
   const set = (param, value, time = 0.04) => param.setTargetAtTime(value, context.currentTime, time);
 
-  // Moottori
-  const engineGain = gainTo(master);
-  const engineTone = filter('lowpass', 600, 0.9);
-  const engineDrive = createDrive(context);
-  engineTone.connect(engineDrive).connect(engineGain);
-  const loops = ENGINE_LOOPS.map((rpm) => {
-    const source = loop(createEngineLoop(context, rpm));
-    const gain = gainTo(engineTone);
-    source.connect(gain);
-    return { rpm, source, gain };
+  // Moottori ja tunnelin kaiku
+  const engineGain = gainTo(master, ENGINE_LEVEL);
+  const echo = context.createConvolver();
+  echo.normalize = false;
+  echo.buffer = createEchoResponse(context);
+  echo.connect(master);
+  const echoSend = gainTo(echo);
+  engineGain.connect(echoSend);
+  let voice = spec.voice;
+  let motor = null;
+  const ready = context.audioWorklet?.addModule(ENGINE_CODE).then(() => {
+    motor = new AudioWorkletNode(context, 'engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { voice } });
+    motor.parameters.get('rpm').value = spec.idle;
+    motor.connect(engineGain);
   });
 
   // Renkaat, tuuli ja reunan raapiminen samasta kohinasta
@@ -112,6 +95,7 @@ export function createSoundscape(context) {
   });
   const scrub = gainTo(master);
   loop(noise, 0.3).connect(filter('bandpass', 420, 0.8)).connect(scrub);
+  squeal.connect(echoSend);
   const wind = gainTo(master);
   const windTone = filter('lowpass', 300);
   loop(noise, 1.1).connect(windTone).connect(wind);
@@ -147,27 +131,28 @@ export function createSoundscape(context) {
   }
 
   return {
+    ready,
+    /** Vaihtaa moottorin äänen. Äänisäie häivyttää vanhan pois ja uuden sisään. */
+    setEngine(next) {
+      if (next.voice === voice) return;
+      voice = next.voice;
+      motor?.port.postMessage(voice);
+    },
     setMuted(muted) {
       set(master.gain, muted ? 0 : VOLUME, 0.03);
     },
-    update(vehicle, engine, dt) {
+    /** enclosed kertoo, kuinka tunnelissa auto on (0…1). */
+    update(vehicle, engine, dt, enclosed = 0) {
       time += dt;
-      const { rpm, load } = engine;
+      const { rpm, load, cut } = engine;
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
 
-      // Ristihäivytys lähimpien moottorisilmukoiden välillä
-      loops.forEach(({ rpm: base, source, gain }, i) => {
-        const below = ENGINE_LOOPS[i - 1];
-        const above = ENGINE_LOOPS[i + 1];
-        let weight = 1;
-        if (rpm < base && below) weight = ramp(rpm, below, base);
-        if (rpm > base && above) weight = 1 - ramp(rpm, base, above);
-        set(gain.gain, Math.sin((weight * Math.PI) / 2), 0.03);
-        set(source.playbackRate, rpm / base, 0.02);
-      });
-      const revs = rpm / MAX_RPM;
-      set(engineTone.frequency, 350 + 900 * revs + load * (700 + 3200 * revs));
-      set(engineGain.gain, 0.27 + 0.12 * revs + 0.24 * load);
+      if (motor) {
+        set(motor.parameters.get('rpm'), rpm, 0.02);
+        set(motor.parameters.get('load'), load, 0.012);
+        set(motor.parameters.get('cut'), cut, 0.004);
+      }
+      set(echoSend.gain, ECHO_LEVEL * enclosed, 0.08);
 
       const slide = Math.max(vehicle.rearSlide, vehicle.frontSlide);
       const amount = ramp(slide, 0.15, 0.9) * ramp(speed, 2, 10);
@@ -197,12 +182,16 @@ export function createSound() {
   let soundscape = null;
   let muted = false;
   let playing = false;
+  let spec = engineOf();
+  let zone = null;
 
   /** Selain sallii äänen vasta, kun pelaaja on painanut jotakin. */
   function refresh() {
     if (playing && !context) {
       context = new AudioContext();
-      soundscape = createSoundscape(context);
+      soundscape = createSoundscape(context, spec);
+      // Peli toimii ilman moottorin ääntäkin, jos selain ei saa sitä ladattua.
+      soundscape.ready?.catch((error) => console.warn('Moottorin ääni ei latautunut', error));
       soundscape.setMuted(muted);
     }
     if (!context) return;
@@ -223,12 +212,21 @@ export function createSound() {
       playing = value;
       refresh();
     },
+    /** Moottorin tiedot tiedostosta engines.js. */
+    setEngine(next) {
+      spec = next;
+      soundscape?.setEngine(spec);
+    },
+    /** Kentän vaihtuessa: tunnelit, joissa ääni kaikuu. */
+    setTrack(track, level) {
+      zone = createEchoZone(track, level);
+    },
     toggleMute() {
       muted = !muted;
       soundscape?.setMuted(muted);
     },
     update(vehicle, engine, dt) {
-      if (context?.state === 'running') soundscape.update(vehicle, engine, dt);
+      if (context?.state === 'running') soundscape.update(vehicle, engine, dt, zone?.at(vehicle));
       else if (navigator.userActivation?.hasBeenActive) refresh();
     },
   };
