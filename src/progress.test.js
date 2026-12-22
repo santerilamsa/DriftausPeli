@@ -26,15 +26,17 @@ test('ennätyksistä jää parempi, ja kaikki muu säilyy', () => {
 
 test('vialliset tiedot jäävät pois, eivätkä ne vie muita mukanaan', () => {
   for (const broken of [null, undefined, 5, 'x', [], { records: 3, counters: [1], unlocked: {}, looks: 'a' }]) {
-    assert.deepEqual(cleanProgress(broken), { version: 1, records: {}, counters: {}, unlocked: [], looks: {} });
+    assert.deepEqual(cleanProgress(broken), { version: 2, records: {}, times: {}, nick: { name: '', changed: 0 }, counters: {}, unlocked: [], looks: {} });
   }
   const clean = cleanProgress({
     records: { 'a.p2.x': 5, 'b.p2.x': '9', 'c.p2.x': -1, 'd.p2.x': 1.5, 'e.p2.x': 1e9, __proto__: 4, Huono: 1 },
+    times: { 'a.x': '60000.viima', 'b.x': '100.viima', 'c.x': 60000, 'd.x': '60000.<b>', 'e.x': '999999.viima', huono: '60000.viima' },
+    nick: { name: '<b>x</b>', changed: 5 },
     counters: { aaaaaaaa: 10, bbbbbbbb: NaN, cccccccc: Infinity, x: 5 },
     unlocked: ['siipi', 7, null, '<b>'], looks: { viima: { paint: 'musta' }, varjo: { ...look(3), lisa: 1 } }, sposti: 'x',
   });
   assert.deepEqual(clean, {
-    version: 1, records: { 'a.p2.x': 5 }, counters: { aaaaaaaa: 10 }, unlocked: ['siipi'], looks: { varjo: look(3) },
+    version: 2, records: { 'a.p2.x': 5 }, times: { 'a.x': '60000.viima' }, nick: { name: '', changed: 0 }, counters: { aaaaaaaa: 10 }, unlocked: ['siipi'], looks: { varjo: look(3) },
   });
 });
 
@@ -97,6 +99,52 @@ test('saman koneen toinen tili ei saa ensimmäisen pisteitä', () => {
   progress.signIn('b');
   assert.equal(progress.total(), 0);
   assert.equal(progress.readRecord(level), 0);
+});
+
+test('paras aika tallentuu ilman pisteitäkin, ja vain nopeampi korvaa sen', () => {
+  const { progress } = device();
+  assert.equal(progress.readTime(level), 0);
+  assert.equal(progress.finishTime(level, 'viima', 80.1234), true);
+  assert.equal(progress.finishTime(level, 'supra', 80.5), false);
+  assert.equal(progress.finishTime(level, 'supra', 80.1234), false);
+  assert.equal(progress.finishTime(level, 'supra', 79), true);
+  for (const impossible of [0, 12, 39.99, 601, NaN, Infinity]) assert.equal(progress.finishTime(other, 'viima', impossible), false);
+  assert.equal(progress.readTime(level), 79000);
+  assert.equal(progress.readTime(other), 0);
+  assert.equal(progress.total(), 0);
+});
+
+test('muuttuneen radan aika alkaa alusta, muut säilyvät', () => {
+  const { progress } = device();
+  for (const each of LEVELS) progress.finishTime(each, 'viima', 80);
+  const points = level.points.map(([x, z], i) => (i === 5 ? [x + 1, z] : [x, z]));
+  assert.equal(progress.readTime({ ...level, points }), 0);
+  for (const each of LEVELS) assert.equal(progress.readTime(each), 80000);
+});
+
+test('kahden laitteen ajoista jää nopeampi ja nimimerkeistä uudempi', () => {
+  const a = { times: { 'a.x': '70000.viima', 'b.x': '60000.supra' }, nick: { name: 'Vanha', changed: 1 } };
+  const b = { times: { 'a.x': '69999.varjo', 'b.x': '60000.viima' }, nick: { name: '', changed: 2 } };
+  const merged = mergeProgress(a, b);
+  assert.equal(merged.times['a.x'], '69999.varjo');
+  assert.deepEqual(merged.nick, { name: '', changed: 2 });
+  assert.ok(sameProgress(merged, mergeProgress(b, a)));
+});
+
+test('nimimerkki kuuluu tilille eikä siirry kirjautumattomalle', () => {
+  const { progress } = device();
+  progress.setNickname('Haamu');
+  assert.equal(progress.nickname(), '');
+  progress.finishTime(level, 'viima', 80);
+  progress.signIn('a');
+  progress.setNickname('Haamu');
+  assert.equal(progress.nickname(), 'Haamu');
+  assert.equal(progress.readTime(level), 80000);
+  progress.keepWithoutAccount('a', progress.data('a'));
+  assert.equal(progress.nickname(), '');
+  assert.equal(progress.readTime(level), 80000);
+  progress.signIn('b');
+  assert.equal(progress.nickname(), '');
 });
 
 test('tilin poiston jälkeen kahden laitteen yhteiset pisteet lasketaan yhä kerran', () => {

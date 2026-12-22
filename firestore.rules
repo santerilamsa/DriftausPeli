@@ -9,6 +9,31 @@ service cloud.firestore {
       allow create, update: if isOwner(uid) && isPlayer(request.resource.data);
     }
 
+    // Tulostaulu, ainoa julkinen tieto: nimimerkki, auto ja aika (src/lapTimes.js).
+    match /boards/{track}/times/{row} {
+      allow list: if request.query.limit <= 50;
+      allow create: if isOwnRow(row) && isResult(track, request.resource.data);
+      allow update: if isOwnRow(row) && isResult(track, request.resource.data)
+        && request.resource.data.time <= resource.data.time;
+      allow delete: if isOwnRow(row);
+    }
+
+    // Rivin tunniste on tiiviste, jottei pelaajan uid näy muille.
+    function isOwnRow(row) {
+      return request.auth != null && isOwner(request.auth.uid)
+        && row == hashing.sha256(request.auth.uid).toHexString().lower();
+    }
+
+    // Rivin pitää vastata pelaajan omia tietoja, joten tilin tai nimimerkin poiston jälkeen riviä ei voi palauttaa.
+    function isResult(track, data) {
+      let player = getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data;
+      return data.keys().hasAll(['name', 'car', 'time']) && data.keys().hasOnly(['name', 'car', 'time'])
+        && data.time is int && data.time >= 40000 && data.time <= 600000
+        && data.car in ['viima', 'varjo', 'supra', 'bmw'] // pelistä poistettu auto jää tähän: sen ajat ovat yhä listalla
+        && data.name != '' && data.name == player.nick.name
+        && player.times[track] == string(data.time) + '.' + data.car;
+    }
+
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid && isTrusted(request.auth.token);
     }
@@ -22,8 +47,11 @@ service cloud.firestore {
 
     function isPlayer(data) {
       return data.keys().hasAll(['version', 'records', 'counters', 'unlocked', 'looks'])
-        && data.keys().hasOnly(['version', 'records', 'counters', 'unlocked', 'looks'])
-        && data.version is int && data.version == 1
+        && data.version is int && (data.version == 1
+          ? data.keys().hasOnly(['version', 'records', 'counters', 'unlocked', 'looks'])
+          : data.version == 2 && data.keys().hasAll(['times', 'nick'])
+            && data.keys().hasOnly(['version', 'records', 'counters', 'unlocked', 'looks', 'times', 'nick'])
+            && isTimes(data.times) && isNick(data.nick))
         && isRecords(data.records)
         && isCounters(data.counters)
         && isUnlocked(data.unlocked)
@@ -38,6 +66,30 @@ service cloud.firestore {
         && map.values().join(',').matches('[1-9][0-9]{0,6}(,[1-9][0-9]{0,6})*')));
     }
 
+    // Aika ja auto, esimerkiksi '93450.viima'.
+    function isTimes(map) {
+      return map is map && map.size() <= 200 && (map.size() == 0 || (
+        map.keys().join(',').matches('[a-z0-9-]{1,30}[.][a-z0-9]{1,8}(,[a-z0-9-]{1,30}[.][a-z0-9]{1,8})*')
+        && map.values().join(',').matches('[1-9][0-9]{4,5}[.][a-z]{1,20}(,[1-9][0-9]{4,5}[.][a-z]{1,20})*')));
+    }
+
+    // Tyhjä nimi on poistettu nimimerkki.
+    function isNick(nick) {
+      return nick is map && nick.keys().hasAll(['name', 'changed']) && nick.keys().hasOnly(['name', 'changed'])
+        && nick.changed is int && nick.changed >= 0 && nick.changed <= 9999999999999
+        && nick.name is string && (nick.name == '' || isNickname(nick.name));
+    }
+
+    // Sama kuin tiedostossa src/nickname.js.
+    function isNickname(name) {
+      let plain = name.lower().replace('[ _-]', '').replace('0', 'o').replace('1', 'i').replace('3', 'e')
+        .replace('4', 'a').replace('5', 's').replace('7', 't').replace('[äåÄÅ]', 'a').replace('[öÖ]', 'o');
+      return name.size() >= 3 && name.size() <= 16
+        && name.matches('[A-Za-z0-9ÅÄÖåäö]+([ _-][A-Za-z0-9ÅÄÖåäö]+)*')
+        && !plain.matches('.*(vittu|vitun|huora|kyrpa|pillu|mulkku|runkkar|neekeri|nigger|nigga|fuck|cunt|whore|bitch|hitler|natsi|nazi|siegheil|pedofiil|raiskaa).*')
+        && !plain.matches('(admin|yllapit|moderaat|moderator|driftauspeli).*');
+    }
+
     function isCounters(map) {
       return map is map && map.size() <= 500 && (map.size() == 0 || (
         map.keys().join(',').matches('[a-z0-9]{8,20}(,[a-z0-9]{8,20})*')
@@ -50,8 +102,8 @@ service cloud.firestore {
     }
 
     function isLooks(map) {
-      return map is map && map.keys().hasOnly(['viima', 'varjo', 'supra'])
-        && isLook(map, 'viima') && isLook(map, 'varjo') && isLook(map, 'supra');
+      return map is map && map.keys().hasOnly(['viima', 'varjo', 'supra', 'bmw'])
+        && isLook(map, 'viima') && isLook(map, 'varjo') && isLook(map, 'supra') && isLook(map, 'bmw');
     }
 
     function isLook(map, car) {

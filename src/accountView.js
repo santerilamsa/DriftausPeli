@@ -1,4 +1,5 @@
 import { MIN_PASSWORD } from './emailSignIn.js';
+import { MAX_NICKNAME, MIN_NICKNAME } from './nickname.js';
 
 const SAVE_TEXTS = {
   idle: '',
@@ -18,9 +19,9 @@ const passwordField = (autocomplete, extra = '') => `
 
 /**
  * Valikon näkymä kirjautumiselle, uloskirjautumiselle ja pilvitietojen poistolle.
- * onPartChange siirtää valinnan annettuun kohtaan tai näkyvän osan päätoimintoon.
+ * onPartChange siirtää valinnan annettuun kohtaan tai näkyvän osan päätoimintoon. onDone sulkee näkymän.
  */
-export function createAccountView(account, onPartChange) {
+export function createAccountView(account, onPartChange, onDone) {
   const element = document.createElement('div');
   element.className = 'menu-panel account';
   element.dataset.view = 'account';
@@ -62,22 +63,35 @@ export function createAccountView(account, onPartChange) {
     <section data-part="in">
       <p class="account-name" data-text="who"></p>
       <p data-text="total"></p>
+      <p data-text="nickname"></p>
       <p class="quiet" data-text="save"></p>
       <button class="primary" type="button" data-action="closeAccount">Takaisin</button>
+      <button type="button" data-part-button="nickname">Nimimerkki ja tulostaulu</button>
       <button type="button" data-do="signOut">Kirjaudu ulos</button>
       <button type="button" data-part-button="confirm">Poista pilvitiedot</button>
     </section>
+    <form data-part="nickname">
+      <p>Parhaat aikasi näkyvät tulostaululla kaikille tällä nimimerkillä. Mukana näkyy vain auto ja aika.</p>
+      <label class="field">Nimimerkki
+        <input type="text" name="nickname" autocomplete="off" spellcheck="false" maxlength="${MAX_NICKNAME}" required aria-describedby="nickname-hint">
+      </label>
+      <p class="quiet" id="nickname-hint">${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä. Älä käytä oikeaa nimeäsi.</p>
+      <button class="primary" type="submit">Tallenna</button>
+      <button type="button" data-do="leaveBoard">Poista aikani listalta</button>
+      <button type="button" data-action="leaveAccount">Takaisin</button>
+    </form>
     <form data-part="confirm" method="post">
-      <p>Tulokset ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. <span data-text="confirm"></span></p>
+      <p>Tulokset, tulostaulun ajat ja tili poistetaan pilvestä pysyvästi. Tähän selaimeen tulokset jäävät. <span data-text="confirm"></span></p>
       ${passwordField('current-password')}
       <button class="primary" type="button" data-part-button="in">Peru</button>
       <button type="submit">Poista pysyvästi</button>
     </form>
     <p class="account-message" role="status"></p>`;
 
-  const PARENT = { email: 'out', create: 'email', reset: 'email', confirm: 'in' };
+  const PARENT = { email: 'out', create: 'email', reset: 'email', confirm: 'in', nickname: 'in' };
   let state = account.state();
   let part = 'out';
+  let entry = null; // osa, josta näkymä avattiin: siitä palataan suoraan pois
   const find = (selector) => element.querySelector(selector);
   const partOf = (name) => find(`[data-part="${name}"]`);
   const text = (name, value) => {
@@ -89,7 +103,7 @@ export function createAccountView(account, onPartChange) {
 
   function render() {
     // Kirjautuminen tai sen päättyminen vaihtaa näkymän puolta.
-    const inside = part === 'in' || part === 'confirm';
+    const inside = ['in', 'confirm', 'nickname'].includes(part);
     if (state.signedIn !== inside) {
       part = state.signedIn ? 'in' : 'out';
       clearPasswords();
@@ -97,6 +111,8 @@ export function createAccountView(account, onPartChange) {
     for (const section of element.querySelectorAll('[data-part]')) section.hidden = section.dataset.part !== part;
     text('who', state.name ? `Kirjautunut: ${state.name}` : 'Kirjautunut');
     text('total', `Pisteitä yhteensä ${state.total.toLocaleString('fi-FI')}`);
+    text('nickname', state.nickname ? `Nimimerkki ${state.nickname}` : 'Valitse nimimerkki, niin aikasi pääsevät tulostaululle.');
+    find('[data-do="leaveBoard"]').hidden = !state.nickname;
     text('save', SAVE_TEXTS[state.save]);
     text('confirm', state.google ? 'Google pyytää vielä vahvistamaan tilisi.' : 'Vahvista poisto salasanallasi.');
     const password = partOf('confirm').password;
@@ -110,6 +126,7 @@ export function createAccountView(account, onPartChange) {
     const { email: field, password } = partOf(next);
     if (field && email) field.value = email;
     clearPasswords();
+    if (next === 'nickname') partOf(next).nickname.value = state.nickname;
     part = next;
     render();
     onPartChange([field, password].find((input) => input && !input.disabled && !input.value));
@@ -127,6 +144,9 @@ export function createAccountView(account, onPartChange) {
     async reset({ email }) {
       if (await account.resetPassword(email.value.trim())) show('email');
     },
+    async nickname({ nickname }) {
+      if (await account.setNickname(nickname.value)) leaveNickname();
+    },
     async confirm({ password }) {
       const removed = await account.remove(state.google ? undefined : password.value);
       if (!removed || !state.signedIn) return;
@@ -142,7 +162,17 @@ export function createAccountView(account, onPartChange) {
       clearPasswords();
     }
   });
-  const actions = { signIn: account.signIn, signOut: account.signOut };
+  function leaveNickname() {
+    if (entry === 'nickname') onDone();
+    else show('in');
+  }
+  const actions = {
+    signIn: account.signIn,
+    signOut: account.signOut,
+    async leaveBoard() {
+      if (await account.setNickname('')) leaveNickname();
+    },
+  };
   element.addEventListener('click', ({ target }) => {
     if (state.busy) return;
     if (target.dataset.partButton) open(target.dataset.partButton);
@@ -151,15 +181,18 @@ export function createAccountView(account, onPartChange) {
 
   return {
     element,
-    open() {
-      part = state.signedIn ? 'in' : 'out';
+    /** first on kirjautuneelle ensin näytettävä osa. */
+    open(first = 'in') {
+      part = state.signedIn ? first : 'out';
+      entry = part;
+      partOf('nickname').nickname.value = state.nickname;
       render();
       account.prepare();
     },
     close: clearPasswords,
     /** Palaa lomakkeesta edelliseen näkymään ja kertoo, palasiko. */
     cancel() {
-      if (!PARENT[part]) return false;
+      if (!PARENT[part] || part === entry) return false;
       if (!state.busy) open(PARENT[part]);
       return true;
     },

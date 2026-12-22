@@ -5,14 +5,23 @@ import {
   reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail,
   signInWithEmailAndPassword, signInWithPopup, signOut,
 } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, getFirestore, runTransaction } from 'firebase/firestore/lite';
+import {
+  collection, connectFirestoreEmulator, doc, getCount, getDocs, getFirestore, limit, orderBy, query, runTransaction, where,
+} from 'firebase/firestore/lite';
 import { createEmailSignIn, createUserGate } from './emailSignIn.js';
+import { BOARD_SIZE, RANK_LIMIT, boardChanges } from './lapTimes.js';
 
 const describe = (user) => ({
   uid: user.uid,
   name: user.displayName || user.email,
   google: user.providerData.some(({ providerId }) => providerId === GoogleAuthProvider.PROVIDER_ID),
 });
+
+/** Tulostaulun rivin tunniste on tiiviste, jottei pelaajan uid näy muille. Sama lasku on säännöissä. */
+async function rowId(uid) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** Firebase-yhteys. Tämä tiedosto ladataan vasta, kun pelaaja avaa kirjautumisen tai on jo kirjautunut. */
 export async function connectCloud({ emulator, ...config }) {
@@ -25,6 +34,8 @@ export async function connectCloud({ emulator, ...config }) {
     connectFirestoreEmulator(store, '127.0.0.1', 8085);
   }
   await auth.authStateReady();
+
+  const timesOf = (track) => collection(store, 'boards', track, 'times');
 
   const google = () => {
     const provider = new GoogleAuthProvider();
@@ -67,14 +78,35 @@ export async function connectCloud({ emulator, ...config }) {
 
     /**
      * Muuttaa pelaajan tiedot yhtenä tapahtumana. change saa pilven tiedot (tai null) ja palauttaa uudet,
-     * null poistaa ja undefined jättää ennalleen. Jos toinen laite ehtii väliin, change ajetaan uudelleen.
+     * null poistaa ja undefined jättää ennalleen. Tulostaulun rivit muuttuvat samassa tapahtumassa. Jos toinen laite ehtii väliin, change ajetaan uudelleen.
      */
-    update: (uid, change) => runTransaction(store, async (transaction) => {
-      const player = doc(store, 'players', uid);
-      const snapshot = await transaction.get(player);
-      const next = change(snapshot.exists() ? snapshot.data() : null);
-      if (next === null) transaction.delete(player);
-      else if (next !== undefined) transaction.set(player, next);
-    }),
+    async update(uid, change) {
+      const row = await rowId(uid);
+      return runTransaction(store, async (transaction) => {
+        const player = doc(store, 'players', uid);
+        const snapshot = await transaction.get(player);
+        const saved = snapshot.exists() ? snapshot.data() : null;
+        const next = change(saved);
+        if (next === undefined) return;
+        if (next === null) transaction.delete(player);
+        else transaction.set(player, next);
+        for (const [track, result] of boardChanges(saved, next)) {
+          const place = doc(timesOf(track), row);
+          if (result) transaction.set(place, result);
+          else transaction.delete(place);
+        }
+      });
+    },
+
+    /** Radan parhaat ajat. mine kertoo kirjautuneen pelaajan (uid) oman rivin. */
+    async board(track, uid) {
+      const [own, { docs }] = await Promise.all([
+        uid && rowId(uid), getDocs(query(timesOf(track), orderBy('time'), limit(BOARD_SIZE))),
+      ]);
+      return docs.map((row) => ({ ...row.data(), mine: row.id === own }));
+    },
+    /** Montako aikaa on nopeampia, enintään RANK_LIMIT. Koko lasku maksaa yhden luvun. */
+    countFaster: async (track, time) =>
+      (await getCount(query(timesOf(track), where('time', '<', time), limit(RANK_LIMIT)))).data().count,
   };
 }

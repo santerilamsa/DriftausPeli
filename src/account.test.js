@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAccount } from './account.js';
 import { readCloudConfig } from './cloudConfig.js';
+import { boardChanges } from './lapTimes.js';
 import { LEVELS } from './levels.js';
 import { createProgress } from './progress.js';
 import { totalPoints } from './progressData.js';
+import { trackKey } from './records.js';
 import { fakeStorage } from './testStorage.js';
 
 const [level] = LEVELS;
@@ -12,7 +14,7 @@ const config = { projectId: 'testi' };
 const failure = (code) => Object.assign(new Error(code), { code });
 
 /** Pilven korvike: yhteinen tietokanta ja laitekohtainen kirjautuminen. */
-const createServer = () => ({ players: new Map(), writes: 0, offline: false });
+const createServer = () => ({ players: new Map(), boards: new Map(), writes: 0, rowWrites: 0, boardReads: 0, offline: false });
 function createDevice(server, { storage = fakeStorage(), user = null, ...options } = {}) {
   const progress = createProgress(() => storage);
   let notify;
@@ -55,6 +57,15 @@ function createDevice(server, { storage = fakeStorage(), user = null, ...options
       if (cloud.stuck) throw failure('auth/network-request-failed');
       setUser(null);
     },
+    async board(track, uid) {
+      if (server.offline) throw failure('unavailable');
+      server.boardReads += 1;
+      return [...(server.boards.get(track) ?? [])].sort(([, a], [, b]) => a.time - b.time).slice(0, server.size ?? 10)
+        .map(([id, row]) => ({ ...row, mine: id === uid }));
+    },
+    async countFaster(track, time) {
+      return [...server.boards.get(track).values()].filter((row) => row.time < time).length;
+    },
     async update(uid, change) {
       if (server.offline) throw failure('unavailable');
       const read = () => structuredClone(server.players.get(uid) ?? null);
@@ -65,6 +76,13 @@ function createDevice(server, { storage = fakeStorage(), user = null, ...options
         next = change(read());
       }
       if (next === undefined) return;
+      for (const [track, row] of boardChanges(read(), next)) {
+        server.rowWrites += 1;
+        const rows = server.boards.get(track) ?? new Map();
+        server.boards.set(track, rows);
+        if (row) rows.set(uid, row);
+        else rows.delete(uid);
+      }
       server.writes += 1;
       if (next === null) server.players.delete(uid);
       else server.players.set(uid, structuredClone(next));
@@ -217,7 +235,7 @@ test('vialliset pilvitiedot korjataan, uudemman pelin tietoja ei kirjoiteta yli'
   assert.equal(cloudTotal(server), 107);
   assert.equal(server.players.get('a').counters.aaaaaaaa, undefined);
 
-  const newer = { version: 2, uusi: true };
+  const newer = { version: 3, uusi: true };
   server.players.set('a', newer);
   await one.account.sync();
   assert.deepEqual(server.players.get('a'), newer);
@@ -403,4 +421,113 @@ test('salasana ja sähköposti eivät jää selaimeen, tilaan eivätkä pilveen'
   const stored = Array.from({ length: one.storage.length }, (_, i) => one.storage.key(i) + one.storage.getItem(one.storage.key(i)));
   const everything = JSON.stringify([stored, states, [...server.players]]);
   for (const secret of LOGIN) assert.equal(everything.includes(secret), false);
+});
+
+const track = trackKey(level);
+const rowsOf = (server) => [...(server.boards.get(track) ?? new Map()).values()];
+
+test('aika pääsee tulostaululle vasta nimimerkillä, ja vain parempi muuttaa sitä', async () => {
+  const server = createServer();
+  const device = createDevice(server);
+  device.progress.finishTime(level, 'viima', 80);
+  await signIn(device);
+  assert.equal(server.boards.size, 0);
+  assert.equal(await device.account.setNickname('  Yö  Kettu '), true);
+  assert.deepEqual(rowsOf(server), [{ name: 'Yö Kettu', car: 'viima', time: 80000 }]);
+
+  const { writes, rowWrites } = server;
+  device.progress.finishTime(level, 'supra', 85);
+  await device.account.sync();
+  assert.deepEqual([server.writes, server.rowWrites], [writes, rowWrites]);
+  device.progress.finishTime(level, 'supra', 75);
+  await device.account.sync();
+  assert.deepEqual(rowsOf(server), [{ name: 'Yö Kettu', car: 'supra', time: 75000 }]);
+  device.progress.finishLap(level, 500); // pelkät pisteet eivät koske tulostauluun
+  await device.account.sync();
+  assert.equal(server.rowWrites, rowWrites + 1);
+});
+
+test('nimimerkin vaihto, ajan poisto ja tilin poisto näkyvät listalla', async () => {
+  const server = createServer();
+  const device = createDevice(server);
+  await signIn(device);
+  for (const each of LEVELS) device.progress.finishTime(each, 'viima', 80);
+  await device.account.setNickname('Kettu');
+  await device.account.setNickname('Susi');
+  assert.equal(server.boards.size, LEVELS.length);
+  assert.equal(rowsOf(server)[0].name, 'Susi');
+  await device.account.setNickname('');
+  for (const rows of server.boards.values()) assert.equal(rows.size, 0);
+  assert.equal(device.progress.readTime(level), 80000);
+  await device.account.setNickname('Susi');
+  await device.account.remove();
+  for (const rows of server.boards.values()) assert.equal(rows.size, 0);
+  assert.equal(server.players.size, 0);
+  assert.equal(device.progress.nickname(), '');
+});
+
+test('toinen laite ei palauta poistettua nimimerkkiä', async () => {
+  const server = createServer();
+  const [one, two] = [createDevice(server), createDevice(server)];
+  await signIn(one);
+  one.progress.finishTime(level, 'viima', 80);
+  await one.account.setNickname('Kettu');
+  await signIn(two);
+  assert.equal(two.progress.nickname(), 'Kettu');
+  await one.account.setNickname('');
+  two.progress.finishTime(level, 'viima', 70);
+  await two.account.sync();
+  assert.equal(two.progress.nickname(), '');
+  assert.equal(rowsOf(server).length, 0);
+});
+
+test('kelvoton nimimerkki ei tallennu, ja verkkokatko kerrotaan', async () => {
+  const server = createServer();
+  const device = createDevice(server);
+  await signIn(device);
+  assert.equal(await device.account.setNickname('<b>'), false);
+  assert.match(device.account.state().error, /kirjaimia/);
+  assert.equal(device.progress.nickname(), '');
+  server.offline = true;
+  assert.equal(await device.account.setNickname('Kettu'), false);
+  assert.match(device.account.state().error, /kun yhteys palaa/);
+  server.offline = false;
+  await device.account.sync();
+  assert.equal(server.players.get('a').nick.name, 'Kettu');
+});
+
+test('kirjautumaton katsoo listaa, ja sama lista haetaan vain kerran', async () => {
+  const server = createServer();
+  const player = createDevice(server);
+  player.progress.finishTime(level, 'viima', 80);
+  await signIn(player);
+  await player.account.setNickname('Kettu');
+  const viewer = createDevice(server);
+  viewer.progress.finishTime(level, 'viima', 70);
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(await viewer.account.board(level), { rows: [{ name: 'Kettu', car: 'viima', time: 80000, mine: false }], rank: null });
+  }
+  assert.equal(server.boardReads, 1);
+  assert.equal(rowsOf(server).length, 1);
+  server.offline = true;
+  await assert.rejects(viewer.account.board(LEVELS[1]));
+});
+
+test('oma sija näkyy listalla ja sen ulkopuolella', async () => {
+  const server = createServer();
+  server.size = 1;
+  for (const [uid, time] of [['a', 80], ['b', 70]]) {
+    const device = createDevice(server);
+    device.cloud.pick = { uid, name: uid };
+    device.progress.finishTime(level, 'viima', time);
+    await signIn(device);
+    await device.account.setNickname(`Pelaaja ${uid}`);
+    assert.equal((await device.account.board(level)).rank, 1);
+    if (uid === 'b') continue;
+    server.first = device;
+  }
+  server.first.progress.finishTime(level, 'viima', 79); // tallennus tyhjentää haetun listan
+  await server.first.account.sync();
+  const { rows, rank } = await server.first.account.board(level);
+  assert.deepEqual([rows.length, rows[0].mine, rank], [1, false, 2]);
 });
