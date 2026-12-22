@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOP_SPEED, createVehicle, updateVehicle } from './vehicle.js';
+import { TOP_SPEED, createVehicle, updateVehicle, wheelPositions } from './vehicle.js';
 
 function drive(car, controls, seconds, fps = 60) {
   const input = { throttle: 0, brake: 0, steer: 0, handbrake: 0, ...controls };
@@ -88,4 +88,18 @@ test('pelkkä kaasu ei heilauta autoa vastakkaiseen driftiin', () => {
     drive(car, { throttle: 1 }, 0.1);
     assert.ok(degrees(car.driftAngle) < 10);
   }
+});
+
+test('takarenkaat raapivat driftissä mutta eivät tavallisessa ajossa', () => {
+  assert.ok(startDrift().rearSlide > 0.8);
+  const car = drive(createVehicle(), { throttle: 1 }, 3);
+  drive(car, { throttle: 1, steer: 1 }, 2);
+  assert.ok(car.rearSlide < 0.08 && car.frontSlide === 0);
+});
+
+test('pyörät ovat oikeilla paikoillaan myös kääntyneessä autossa', () => {
+  const [frontLeft, , , rearRight] = wheelPositions({ x: 10, z: 5, heading: Math.PI / 2 });
+  // Keula osoittaa -x-suuntaan, jolloin vasen on +z.
+  assert.ok(frontLeft.x < 10 && frontLeft.z > 5 && frontLeft.front);
+  assert.ok(rearRight.x > 10 && rearRight.z < 5 && !rearRight.front);
 });

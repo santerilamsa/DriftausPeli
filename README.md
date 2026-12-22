@@ -39,6 +39,6 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 4. Auto Blender-mallina
 - [x] 5. Auton ajaminen (kaasu, jarru, ohjaus) ja seuraava kamera
 - [x] 6. Driftausfysiikka ja käsijarru
-- [ ] 7. Rengassavu ja jarrutusjäljet
+- [x] 7. Rengassavu ja jarrutusjäljet
 - [ ] 8. Törmäykset kaiteisiin
 - [ ] 9. Äänet

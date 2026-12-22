@@ -4,6 +4,8 @@ import { createForest, createGround, createLamps } from './scenery.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
+import { createSkidMarks } from './skidMarks.js';
+import { createSmoke } from './smoke.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -42,12 +44,18 @@ Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near
 moon.shadow.normalBias = 0.03;
 scene.add(moon);
 
+const skidMarks = createSkidMarks();
+const smoke = createSmoke(scene.fog, lamps.brightnessAt);
+scene.add(skidMarks.object, smoke.object);
+
 const chase = createChaseCamera();
 const { camera } = chase;
 chase.snap(vehicle);
 
 const controls = createControls(() => {
   vehicle = createAtStart();
+  skidMarks.clear();
+  smoke.clear();
   chase.snap(vehicle);
 });
 
@@ -71,6 +79,8 @@ renderer.setAnimationLoop((now) => {
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
   lamps.update(vehicle);
+  skidMarks.update(vehicle);
+  smoke.update(vehicle, dt);
   chase.update(vehicle, dt);
   renderer.render(scene, camera);
 });

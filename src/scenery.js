@@ -173,5 +173,9 @@ export function createLamps({ samples }) {
     });
   }
 
-  return { object: group, update };
+  /** Katuvalojen kirkkaus kohdassa (x, z) välillä 0–1. */
+  const brightnessAt = (x, z) => heads.reduce((brightest, { target }) =>
+    Math.max(brightest, Math.exp(-((target.x - x) ** 2 + (target.z - z) ** 2) / 90)), 0);
+
+  return { object: group, update, brightnessAt };
 }

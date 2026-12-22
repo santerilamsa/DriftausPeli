@@ -8,6 +8,7 @@ export const TOP_SPEED = 52;
 
 const WHEELBASE = 2.7;
 const AXLE = WHEELBASE / 2;
+const TRACK = 0.775; // pyörän etäisyys keskilinjasta
 const YAW_INERTIA = 1.9; // hitausmomentti massaa kohti (m²)
 
 const ENGINE = 8.5;
@@ -63,6 +64,8 @@ export function createVehicle({ x = 0, z = 0, heading = 0 } = {}) {
     driftAngle: 0, // kulkusuunnan ja keulan välinen kulma
     rearSlip: 0, // takarenkaiden sortokulma
     stability: 0, // driftin vakautuksen voimakkuus 0–1
+    frontSlide: 0, // kuinka paljon renkaat raapivat asfalttia, 0–1
+    rearSlide: 0,
     frontSpin: 0,
     rearSpin: 0,
     acceleration: 0,
@@ -155,11 +158,16 @@ function step(car, controls, dt) {
   car.rearSlip = rearSlip * dynamic;
   car.driftAngle = total > 3 && nextSpeed > 0 ? Math.atan2(nextSide, nextSpeed) : 0;
 
+  // Lukkojarrutus raapii kaikilla renkailla, luisu ja käsijarru takarenkailla.
+  const moving = smoothstep(total, 2, 7);
+  const braking = speed > 0 ? 0.5 * controls.brake * moving : 0;
+  car.frontSlide = braking;
+  car.rearSlide = Math.max(braking, 0.8 * handbrake * moving, smoothstep(Math.abs(rearSlip), 0.15, 0.45) * dynamic);
+
   car.heading += nextYaw * dt;
-  const sin = Math.sin(car.heading);
-  const cos = Math.cos(car.heading);
-  car.x += (-sin * nextSpeed - cos * nextSide) * dt;
-  car.z += (-cos * nextSpeed + sin * nextSide) * dt;
+  const velocity = velocityOf(car);
+  car.x += velocity.x * dt;
+  car.z += velocity.z * dt;
 
   // Korin liikkeitä varten tasoitetut kiihtyvyydet
   const smooth = 1 - Math.exp(-10 * dt);
@@ -170,6 +178,24 @@ function step(car, controls, dt) {
   const wheelspin = 1 + 0.8 * throttle * sliding;
   car.frontSpin = (car.frontSpin - (nextSpeed / WHEEL_RADIUS) * dt) % turn;
   car.rearSpin = (car.rearSpin - (nextSpeed / WHEEL_RADIUS) * wheelspin * (1 - handbrake) * dt) % turn;
+}
+
+/** Pyörien paikat maailmassa. */
+export function wheelPositions({ x, z, heading }) {
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  return [[AXLE, -TRACK], [AXLE, TRACK], [-AXLE, -TRACK], [-AXLE, TRACK]].map(([ahead, right]) => ({
+    x: x - sin * ahead + cos * right,
+    z: z - cos * ahead - sin * right,
+    front: ahead > 0,
+  }));
+}
+
+/** Auton nopeus maailman akseleilla. */
+export function velocityOf({ heading, speed, sideSpeed }) {
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  return { x: -sin * speed - cos * sideSpeed, z: -cos * speed + sin * sideSpeed };
 }
 
 /** Edistää ajomallia lyhyin askelin, jotta ajotuntuma ei riipu ruudunpäivityksestä. */
