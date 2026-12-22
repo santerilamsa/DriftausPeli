@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { MODELS, buildModel, createPropMaterial, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
+import { createRoadsigns } from './roadsigns.js';
 import { createPlantTextures } from './textures.js';
 
 const TREE_COUNT = 2100;
@@ -9,6 +11,9 @@ const CHUNKS = 20; // lohkoista piirretään vain ne, jotka kamera näkee
 const ROCK_COUNT = 1300;
 const CLEARANCE = 12; // puun rungon pienin etäisyys tien keskilinjasta
 const DETAILED_REACH = 15; // näin lähellä tietä kasvavilla puilla on oikeat oksat
+const SHORE_TREES = 260;
+const BIRCH_SHARE = 0.2;
+const BANK = 3; // auratun lumivallin leveys (m)
 const MODEL_HEIGHT = 13; // korkeus, jolle oksien kulmat on suunniteltu
 
 /** Kerää nelikulmioita yhdeksi geometriaksi. */
@@ -84,6 +89,62 @@ function createDetailedSpruce(random) {
   return quads.build();
 }
 
+/** Koivu: riippuvat lehvät rungon yläosan ympärillä. Korkeus on 1. */
+function createBirchCrown(random) {
+  const quads = new QuadBuilder();
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const angle = i * 2.4 + random() * 0.6;
+    const reach = (1.5 * Math.sin(Math.PI * (0.16 + 0.8 * t)) + 0.2) * (0.7 + random() * 0.4);
+    const [x, z] = [Math.cos(angle) * reach * 0.62, Math.sin(angle) * reach * 0.62];
+    const turn = angle + Math.PI / 2 + (random() - 0.5) * 1.2;
+    const [sx, sz] = [Math.cos(turn), Math.sin(turn)];
+    const half = 1.05 + random() * 0.45;
+    const top = 0.44 + 0.6 * t;
+    const bottom = top - (2.5 + random() * 0.9) / MODEL_HEIGHT;
+    const normal = new THREE.Vector3(Math.cos(angle), 0.45, Math.sin(angle)).normalize().toArray();
+    const lean = 0.35;
+    quads.add(
+      [[x * (1 + lean) - sx * half, bottom, z * (1 + lean) - sz * half], [x * (1 + lean) + sx * half, bottom, z * (1 + lean) + sz * half],
+        [x - sx * half, top, z - sz * half], [x + sx * half, top, z + sz * half]],
+      [normal, normal, normal, normal], [0.7, 0.7, 1, 1],
+    );
+  }
+  return quads.build();
+}
+
+/** Auran jättämä lumivalli tien molemmin puolin yhtenä pintana. */
+function createSnowbanks(samples, random) {
+  const profile = [[0, 0.02], [0.35, 0.42], [0.95, 0.85], [1.7, 0.74], [BANK, -0.12]];
+  const count = samples.length;
+  const vertices = [];
+  const indices = [];
+  for (const side of [-1, 1]) {
+    const base = vertices.length / 3;
+    const bumps = samples.map(() => 0.62 + random() * 0.6);
+    const lumps = samples.map(() => (random() - 0.5) * 0.35);
+    samples.forEach(({ position, right }, i) => {
+      const height = (bumps[i] + bumps[(i + 1) % count] + bumps[(i + count - 1) % count]) / 3;
+      profile.forEach(([across, up], j) => {
+        const inner = j === 0 || j === profile.length - 1;
+        const offset = side * (EDGE_OFFSET + 0.05 + across + (inner ? 0 : lumps[(i + j * 7) % count]));
+        vertices.push(position.x + right.x * offset, inner ? up : up * height + lumps[(i * 3 + j) % count] * 0.3, position.z + right.z * offset);
+        if (j === 0) return;
+        const a = base + i * profile.length + j;
+        const b = base + ((i + 1) % count) * profile.length + j;
+        if (side < 0) indices.push(a - 1, b - 1, a, a, b - 1, b);
+        else indices.push(a - 1, a, b - 1, a, b, b - 1);
+      });
+    });
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((vertices.length / 3) * 2), 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Ristikkäiset kuvapinnat kaukana oleville puille ja ruohotuppaille. Korkeus on 1. */
 function createCrossedCards(planes, halfWidth, dark) {
   const quads = new QuadBuilder();
@@ -111,8 +172,8 @@ function fadeNearCamera(shader) {
   `);
 }
 
-function createTrunkMaterial() {
-  const material = new THREE.MeshLambertMaterial({ color: 0x4a3a2c });
+function createTrunkMaterial(map = null) {
+  const material = new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : 0x4a3a2c });
   material.onBeforeCompile = fadeNearCamera;
   return material;
 }
@@ -150,11 +211,24 @@ function createRock(random) {
   return geometry;
 }
 
-/** Kuusimetsä. snowy tekee siitä talvisen. */
-export function createForest({ samples }, heightAt, snowy = false) {
+/** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset. */
+export function createForest({ samples }, heightAt, surfaces, { lake, cabins = [], moose, ground }, snowy = false) {
   const random = createRandom(7);
   const textures = createPlantTextures(snowy);
   const brightness = snowy ? 1.5 : 2.6;
+  const homes = cabins.map(([place, side, offset]) => {
+    const spot = roadside(samples[Math.round(place * samples.length)], side, offset);
+    const toRoad = [Math.cos(spot.turn), -Math.sin(spot.turn)];
+    // Etuseinän edusta on maan tasalla ja takaseinä uppoaa rinteeseen.
+    return { ...spot, y: heightAt(spot.x + toRoad[0] * 4, spot.z + toRoad[1] * 4) - 0.1, toRoad };
+  });
+  /** Pihat, niiden näkymät tielle ja järvi pysyvät avoimina. */
+  const isOpen = (x, z, reach) => (lake && Math.hypot(x - lake.x, z - lake.z) < lake.radius + reach * 3)
+    || homes.some((home) => {
+      const [dx, dz] = [x - home.x, z - home.z];
+      const along = Math.min(Math.max(dx * home.toRoad[0] + dz * home.toRoad[1], 0), 12);
+      return Math.hypot(dx - home.toRoad[0] * along, dz - home.toRoad[1] * along) < reach + (along > 4 ? 1 : 4);
+    });
   const isClear = (x, z, clearance) =>
     samples.every(({ position }) => Math.hypot(position.x - x, position.z - z) > clearance);
 
@@ -164,15 +238,17 @@ export function createForest({ samples }, heightAt, snowy = false) {
       material: createTrunkMaterial(),
     },
     detailed: { geometry: createDetailedSpruce(random), material: createFoliageMaterial(textures.bough, brightness) },
+    birchTrunk: { geometry: new THREE.CylinderGeometry(0.035, 0.17, 0.95, 7, 1, true).translate(0, 0.475, 0), material: createTrunkMaterial(textures.bark) },
+    birch: { geometry: createBirchCrown(random), material: createFoliageMaterial(textures.leaves, snowy ? 1.2 : 1.05) },
     distant: { geometry: createCrossedCards(3, 2.5, 0.55), material: createFoliageMaterial(textures.spruce, brightness) },
     grass: { geometry: createCrossedCards(2, 0.8, 0.35), material: createFoliageMaterial(textures.grass, 1.5) },
-    rock: { geometry: createRock(random), material: new THREE.MeshLambertMaterial({ color: snowy ? 0xffffff : 0x8a8d8c }) },
+    rock: { geometry: createRock(random), material: new THREE.MeshLambertMaterial({ color: 0x8a8d8c }) },
   };
-  const chunks = Array.from({ length: CHUNKS }, () => ({ trunk: [], detailed: [], distant: [], grass: [], rock: [] }));
+  const chunks = Array.from({ length: CHUNKS }, () => ({ trunk: [], detailed: [], birchTrunk: [], birch: [], distant: [], grass: [], rock: [] }));
   const dummy = new THREE.Object3D();
 
   /** Istuttaa kasveja satunnaisiin paikkoihin tien molemmin puolin. */
-  function plant(count, clearance, reach, place) {
+  function plant(count, clearance, reach, open, place) {
     for (let planted = 0; planted < count;) {
       const index = Math.floor(random() * samples.length);
       const { position, right } = samples[index];
@@ -181,49 +257,71 @@ export function createForest({ samples }, heightAt, snowy = false) {
       const x = position.x + right.x * offset;
       const z = position.z + right.z * offset;
       if (!isClear(x, z, clearance - 0.05)) continue;
+      planted++;
+      if (isOpen(x, z, open)) continue;
       dummy.position.set(x, heightAt(x, z) - 0.08, z);
       dummy.rotation.y = random() * Math.PI * 2;
       place(chunks[Math.floor((index / samples.length) * CHUNKS)], beyond);
-      planted++;
     }
   }
   const tint = (hue, saturation, lightness) => new THREE.Color().setHSL(hue, saturation, lightness);
 
-  plant(TREE_COUNT, CLEARANCE, 60, (chunk, beyond) => {
+  plant(TREE_COUNT, CLEARANCE + (snowy ? 1.5 : 0), 60, 3, (chunk, beyond) => {
     const width = 0.85 + random() * 0.45;
     dummy.scale.set(width, 9 + random() * 10, width);
     dummy.updateMatrix();
     const item = { matrix: dummy.matrix.clone(), color: tint(0.27 + random() * 0.08, 0.15, 0.62 + random() * 0.25) };
-    if (beyond < DETAILED_REACH) {
+    if (beyond < DETAILED_REACH && random() < BIRCH_SHARE) {
+      item.color = tint(0.14 + random() * 0.06, snowy ? 0 : 0.25, 0.7 + random() * 0.2);
+      chunk.birch.push(item);
+      chunk.birchTrunk.push(item);
+    } else if (beyond < DETAILED_REACH) {
       chunk.detailed.push(item);
       chunk.trunk.push(item);
     } else {
       chunk.distant.push(item);
     }
   });
-  plant(snowy ? GRASS_COUNT / 4 : GRASS_COUNT, EDGE_OFFSET - 1.4, 9, (chunk) => {
+  // Vastarannan metsä
+  for (let i = 0; lake && i < SHORE_TREES; i++) {
+    const angle = random() * Math.PI * 2;
+    const reach = lake.radius + 5 + random() ** 1.4 * 26;
+    const [x, z] = [lake.x + Math.cos(angle) * reach, lake.z + Math.sin(angle) * reach];
+    if (!isClear(x, z, 34)) continue;
+    dummy.position.set(x, heightAt(x, z) - 0.1, z);
+    dummy.scale.set(1, 8 + random() * 9, 1);
+    dummy.updateMatrix();
+    chunks[0].distant.push({ matrix: dummy.matrix.clone(), color: tint(0.3, 0.12, 0.8 + random() * 0.2) });
+  }
+  plant(snowy ? GRASS_COUNT / 4 : GRASS_COUNT, EDGE_OFFSET - 1.4, 9, -3, (chunk) => {
     const size = 0.7 + random() * 0.8;
     dummy.scale.set(size, 0.35 + random() * 0.6, size);
     dummy.updateMatrix();
     chunk.grass.push({ matrix: dummy.matrix.clone(), color: tint(0.13 + random() * 0.12, 0.2, 0.5 + random() * 0.3) });
   });
 
-  // Kivirivi (talvella lumipenkka) näyttää, mihin ajettava alue päättyy.
-  for (let i = 0; i < ROCK_COUNT; i++) {
+  // Kivirivi (talvella lumivalli) näyttää, mihin ajettava alue päättyy.
+  for (let i = 0; i < (snowy ? 0 : ROCK_COUNT); i++) {
     const along = (i / ROCK_COUNT) * samples.length;
     const { position, right } = samples[Math.floor(along)];
-    const size = (snowy ? 0.8 : 0.45) + random() ** 2 * 0.6;
+    const size = 0.45 + random() ** 2 * 0.6;
     const offset = (i % 2 ? 1 : -1) * (EDGE_OFFSET + size + random() * 0.4);
     dummy.position.copy(position).addScaledVector(right, offset);
     dummy.rotation.y = random() * Math.PI * 2;
     dummy.scale.set(size, size * (0.6 + random() * 0.35), size * (0.75 + random() * 0.5));
     dummy.updateMatrix();
     chunks[Math.floor((along / samples.length) * CHUNKS)].rock.push({
-      matrix: dummy.matrix.clone(), color: snowy ? tint(0.6, 0.18, 0.55 + random() * 0.15) : tint(0.2 + random() * 0.12, 0.08, 0.35 + random() * 0.3),
+      matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.12, 0.08, 0.35 + random() * 0.3),
     });
   }
 
   const group = new THREE.Group();
+  if (homes.length) group.add(repeatModel(buildModel(MODELS.cabin(snowy)), createPropMaterial(), homes));
+  if (snowy) {
+    const snow = new THREE.MeshLambertMaterial({ color: ground.color });
+    group.add(new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4 })));
+  }
+  group.add(createRoadsigns({ samples }, { snowy, moose }));
   for (const chunk of chunks) {
     for (const [kind, items] of Object.entries(chunk)) {
       if (items.length === 0) continue;
@@ -231,7 +329,7 @@ export function createForest({ samples }, heightAt, snowy = false) {
       const mesh = new THREE.InstancedMesh(geometry, material, items.length);
       items.forEach(({ matrix, color }, i) => {
         mesh.setMatrixAt(i, matrix);
-        if (kind !== 'trunk') mesh.setColorAt(i, color);
+        if (!kind.endsWith('runk')) mesh.setColorAt(i, color);
       });
       group.add(mesh);
     }

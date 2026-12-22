@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ROAD_WIDTH = 12;
 export const EDGE_OFFSET = ROAD_WIDTH / 2 + 4.4; // ajettavan alueen reunan etäisyys keskilinjasta
 const SAMPLES = 800;
+// Tie ja maa piirretään muun maiseman jälkeen, jotta peittoon jääviä kohtia ei lasketa turhaan.
+const ROAD_ORDER = 0.3;
+const GROUND_ORDER = 0.6;
 
 /** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. */
 export function createTrack(points) {
@@ -23,7 +27,7 @@ export function createTrack(points) {
 }
 
 /** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. */
-function ribbon(samples, from, to, material) {
+function ribbon(samples, from, to, material, open = false) {
   const vertices = [];
   const uvs = []; // sivusiirtymä ja matka metreinä
   const indices = [];
@@ -35,6 +39,7 @@ function ribbon(samples, from, to, material) {
       vertices.push(position.x + right.x * offset, height, position.z + right.z * offset);
       uvs.push(offset, i * spacing);
     }
+    if (open && i === count - 1) return;
     const a = i * 2;
     const c = ((i + 1) % count) * 2;
     indices.push(a, a + 1, c, a + 1, c + 1, c);
@@ -47,26 +52,53 @@ function ribbon(samples, from, to, material) {
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  mesh.renderOrder = ROAD_ORDER;
   return mesh;
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow }) {
+export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [] }) {
   const group = new THREE.Group();
   const half = ROAD_WIDTH / 2;
 
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
-  const gravel = ground(verge, { wetness: 0, grain: snow ? 0.4 : 1.4 });
   const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true });
   const paint = { wetness, snow, grain: 0.3, asphalt: true, paintedOn: asphaltColor };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
 
+  // Suojatien raidat kulkevat ajosuuntaan.
+  const stripes = [];
+  for (const place of crossings) {
+    const first = Math.round(place * samples.length);
+    for (let across = -half + 1; across < half - 0.6; across += 1.12) {
+      stripes.push(ribbon(samples.slice(first, first + 4), [across, 0.062], [across + 0.56, 0.062], white, true).geometry);
+    }
+  }
+  if (stripes.length) {
+    const zebra = new THREE.Mesh(mergeGeometries(stripes), white);
+    zebra.renderOrder = ROAD_ORDER;
+    group.add(zebra);
+  }
+  const beside = (from, to, height, material) => {
+    for (const side of [-1, 1]) {
+      group.add(ribbon(samples, ...(side < 0 ? [[-to, height], [-from, height]] : [[from, height], [to, height]]), material));
+    }
+  };
+  if (pavement) {
+    // Reunakivi ja laatoitettu jalkakäytävä
+    const slabs = ground(pavement, { wetness: 0, grain: 0.7, paving: true });
+    const kerb = ground(0x8d8d92, { wetness: 0, grain: 0.7 });
+    beside(half + 0.2, EDGE_OFFSET + 3.5, 0.05, slabs);
+    beside(half, half + 0.26, 0.058, kerb);
+  } else {
+    beside(half - 0.1, half + 2.5, 0.02, ground(verge, { wetness: 0, grain: snow ? 0.4 : 1.4 }));
+  }
+
   const line = (center, width, material) =>
     ribbon(samples, [center - width / 2, 0.06], [center + width / 2, 0.06], material);
 
   group.add(
-    ribbon(samples, [-half - 2.5, 0.02], [half + 2.5, 0.02], gravel),
     ribbon(samples, [-half, 0.04], [half, 0.04], asphalt),
     line(-0.17, 0.14, yellow),
     line(0.17, 0.14, yellow),
@@ -83,5 +115,6 @@ export function createGround(surfaces, { color, snowy, eastEdge = 480 }, terrain
     surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: snowy ? 0.4 : 1.6 }),
   );
   ground.receiveShadow = true;
+  ground.renderOrder = GROUND_ORDER;
   return ground;
 }

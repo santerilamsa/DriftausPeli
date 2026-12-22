@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
 
 const WORDS = [
-  'RAMEN', 'YÖKAHVILA', 'HOTELLI', 'KARAOKE', 'BAARI 24 H', 'PIZZA', 'KINO', 'PELIHALLI',
-  'KEBAB', 'DISKO', 'RENGAS', 'APTEEKKI',
+  'RAMEN', 'YÖKAHVILA', 'KIOSKI', 'KARAOKE', 'BAARI 24 H', 'PIZZA', 'KINO', 'PELIHALLI',
+  'KEBAB', 'DISKO', 'KIRPPIS', 'APTEEKKI',
 ];
+/** Kuhunkin liikkeeseen sopivat sanat: kauppa, vaatteet, ravintola ja pelihalli. */
+export const SHOP_WORDS = [[2, 11], [10], [0, 1, 4, 5, 8], [3, 6, 7, 9]];
 const COLUMNS = 2;
-const ROWS = 8;
-/** Kyltin kuvat: 0–11 sanoja, sitten nuoli, valoputki ja kaksi näyteikkunaa. */
-export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15] };
+const ROWS = 9;
+/** Kyltin kuvat: 0–11 sanoja, sitten nuoli, valoputki, kaksi näyteikkunaa heijastuksia varten ja pyöreä valo. */
+export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15], dot: 16 };
 const REFLECT_BELOW = 16; // tätä korkeammalla olevat valot eivät heijastu katuun
 const STREET = 0.075;
 
@@ -72,6 +74,13 @@ function createAtlas() {
     context.lineTo(225, 0);
     context.stroke();
   }));
+  cell(NEON.dot, () => {
+    context.filter = 'blur(8px)';
+    context.fillStyle = 'rgb(200 255 0)';
+    context.beginPath();
+    context.ellipse(0, 0, 150, 38, 0, 0, Math.PI * 2);
+    context.fill();
+  });
   // Näyteikkunat: valaistu tila, hyllyt ja karmit
   NEON.shops.forEach((index, kind) => cell(index, () => {
     context.globalCompositeOperation = 'source-over';
@@ -189,7 +198,7 @@ function createReflectionMaterial(uniforms) {
       ${FOG_AMOUNT}
       void main() {
         // Takaa katsottuna valoputki, nuoli tai näyteikkuna on rakenteen takana piilossa.
-        if (gl_FrontFacing && vCell.y < 1.5) discard;
+        if (gl_FrontFacing && vCell.y < 2.5) discard;
         vec3 ray = vMirrored - cameraPosition;
         vec3 street = cameraPosition + ray * (cameraPosition.y - ${STREET}) / max(-ray.y, 0.001);
         vec4 grain = texture2D(noise, street.xz * 0.42);
@@ -214,7 +223,7 @@ function createReflectionMaterial(uniforms) {
   });
 }
 
-/** signs: [{ matrix, image, color, brightness }]. Kyltit ja heijastukset ovat yksi piirtokutsu kumpikin. */
+/** signs: [{ matrix, image, color, brightness }]. Näyteikkunoista ja pyöreistä valoista piirretään vain heijastus. Kyltit ja heijastukset ovat yksi piirtokutsu kumpikin. */
 export function createNeon(signs, noise, random) {
   const uniforms = { atlas: { value: createAtlas() }, noise: { value: noise }, time: { value: 0 } };
   const build = (list, material) => {
@@ -237,7 +246,7 @@ export function createNeon(signs, noise, random) {
   const object = new THREE.Group();
   const reflections = build(low, createReflectionMaterial(uniforms));
   reflections.renderOrder = 1;
-  const faces = build(all, createSignMaterial(uniforms));
+  const faces = build(all.filter(({ image }) => image < NEON.shops[0]), createSignMaterial(uniforms));
   faces.renderOrder = 1;
   object.add(reflections, faces);
   return {

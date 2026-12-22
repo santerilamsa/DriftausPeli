@@ -39,8 +39,8 @@ export function createWetSurfaces(noise, asphalt) {
     /**
      * Lisää materiaaliin rakeisuuden ja märkyyden. wetness 0 = kuiva, 1 = märkä; snow 1 = lumiläiskiä.
      * asphalt tekee pinnasta karkean tien: uv on silloin (sivusiirtymä, matka) metreinä. paintedOn on väri,
-     * joka paljastuu kuluneen maalin alta. */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null }) {
+     * joka paljastuu kuluneen maalin alta. paving latoo pinnan kivilaatoista. */
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, paving = false }) {
       const wet = wetness > 0;
       const under = paintedOn === null ? null : new THREE.Color(paintedOn);
       material.onBeforeCompile = (shader) => {
@@ -81,6 +81,16 @@ export function createWetSurfaces(noise, asphalt) {
               float crack = (1.0 - smoothstep(0.0, 0.006 + fwidth(blotch), line)) * smoothstep(0.45, 0.6, texture2D(wetNoise, vGround.xz * 0.013).g);
               diffuseColor.rgb *= 1.0 - 0.6 * crack;
             ` : ''}
+            ${paving ? /* glsl */ `
+              vec2 slab = vRoad / vec2(0.6, 0.9);
+              slab.y += 0.5 * mod(floor(slab.x), 2.0);
+              vec2 joint = abs(fract(slab) - 0.5);
+              vec2 thin = fwidth(slab) + 0.015;
+              float seam = max(smoothstep(0.5 - thin.x, 0.5, joint.x), smoothstep(0.5 - thin.y, 0.5, joint.y));
+              float near = 1.0 - smoothstep(0.15, 0.6, max(thin.x, thin.y));
+              float tone = fract(sin(dot(floor(slab), vec2(12.99, 78.23))) * 437.5);
+              diffuseColor.rgb *= 1.0 + near * (0.4 * (tone - 0.5) - 0.6 * seam);
+            ` : ''}
             diffuseColor.rgb *= 1.0 - 0.5 * puddle;
             float snowCover = ${snow.toFixed(1)} * smoothstep(0.44, 0.34, patches + 0.16 * (fineNoise.r - 0.5));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.38, 0.43) * (0.8 + 0.4 * fineNoise.r), snowCover);
@@ -120,7 +130,7 @@ export function createWetSurfaces(noise, asphalt) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${paving}`;
       return material;
     },
   };

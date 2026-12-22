@@ -11,8 +11,10 @@ const smoothstep = (value, low, high) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Maaston korkeus: tien vieressä tasaista, kauempana metsäisiä rinteitä. */
-export function createHeightField(samples) {
+const LAKE_DEPTH = 1.7;
+
+/** Maaston korkeus: tien vieressä tasaista, kauempana metsäisiä rinteitä. lake on järvi { x, z, radius }. */
+export function createHeightField(samples, lake) {
   const points = samples.filter((_, i) => i % 2 === 0).map(({ position }) => position);
   return (x, z) => {
     let nearest = Infinity;
@@ -20,7 +22,11 @@ export function createHeightField(samples) {
     const slope = smoothstep(Math.sqrt(nearest), SLOPE_START, SLOPE_END);
     if (slope === 0) return 0;
     const roll = Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.025 + 0.4) + 0.5 * Math.sin(x * 0.053 + z * 0.041);
-    return slope * (5.5 + 3 * roll);
+    const height = slope * (5.5 + 3 * roll);
+    if (!lake) return height;
+    // Ranta laskee loivasti veteen, eikä pohja nouse ajettavalle alueelle.
+    const shore = Math.hypot(x - lake.x, z - lake.z) - lake.radius;
+    return height * smoothstep(shore, 1, 26) - LAKE_DEPTH * (1 - smoothstep(shore, -7, 2)) * Math.min(slope * 30, 1);
   };
 }
 

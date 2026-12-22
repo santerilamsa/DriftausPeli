@@ -104,6 +104,59 @@ function drawGrass(random, snowy) {
   return canvas;
 }
 
+/** Koivun lehvä: syksyn kellastamia lehtiä tai talvella huurteisia oksia. */
+function drawBirchLeaves(random, snowy) {
+  const { canvas, context } = createCanvas(256, 256);
+  context.lineCap = 'round';
+  const leaf = (x, y) => {
+    context.fillStyle = `hsl(${46 + random() * 34} ${44 + random() * 26}% ${30 + random() * 26}%)`;
+    context.beginPath();
+    context.ellipse(x, y, 5.5 + random() * 3, 3.6 + random() * 1.6, random() * Math.PI, 0, Math.PI * 2);
+    context.fill();
+  };
+  for (let i = 0; i < 17; i++) {
+    let [x, y] = [128, 24];
+    let angle = 0.25 + (i / 16) * (Math.PI - 0.5);
+    const steps = 9 + Math.floor(random() * 6);
+    for (let step = 0; step < steps; step++) {
+      const [nx, ny] = [x + Math.cos(angle) * 15, y + Math.sin(angle) * 15];
+      context.strokeStyle = snowy ? `hsl(212 18% ${58 + random() * 30}%)` : '#3a2a24';
+      context.lineWidth = snowy ? 3.4 - step * 0.12 : 2.6;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(nx, ny);
+      context.stroke();
+      if (snowy) {
+        for (const side of [-1, 1]) {
+          context.lineWidth = 2;
+          context.beginPath();
+          context.moveTo(nx, ny);
+          context.lineTo(nx + Math.cos(angle + side * 0.7) * 19, ny + Math.sin(angle + side * 0.7) * 19);
+          context.stroke();
+        }
+      } else if (step > 1) {
+        for (let n = 0; n < 7; n++) leaf(nx + (random() - 0.5) * 34, ny + (random() - 0.5) * 34);
+      }
+      [x, y] = [nx, ny];
+      angle += (Math.PI / 2 - angle) * 0.16 + (random() - 0.5) * 0.3; // oksat riippuvat alaspäin
+    }
+  }
+  return canvas;
+}
+
+/** Valkoinen tuohi ja sen tummat viirut. */
+function drawBark(random) {
+  const { canvas, context } = createCanvas(64, 256);
+  context.fillStyle = '#d9d6cc';
+  context.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 70; i++) {
+    const y = random() * 256;
+    context.fillStyle = `rgb(28 25 24 / ${0.35 + random() * 0.6})`;
+    context.fillRect(random() * 64 - 8, y, 5 + random() * 24, 1.5 + random() * (y > 190 ? 9 : 4));
+  }
+  return canvas;
+}
+
 export function createPlantTextures(snowy) {
   const random = createRandom(11);
   const bough = drawBough(random, snowy);
@@ -111,6 +164,8 @@ export function createPlantTextures(snowy) {
     bough: toTexture(bough),
     spruce: toTexture(drawSpruce(bough, random)),
     grass: toTexture(drawGrass(random, snowy)),
+    leaves: toTexture(drawBirchLeaves(random, snowy)),
+    bark: toTexture(drawBark(random)),
   };
 }
 
