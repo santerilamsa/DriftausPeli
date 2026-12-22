@@ -16,6 +16,7 @@ import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
 import { createSpeedBlur } from './speedBlur.js';
+import { createSurroundings } from './surroundings.js';
 import { createAsphaltTexture, createNoiseTexture } from './textures.js';
 import { installToneMapping } from './toneMapping.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
@@ -43,7 +44,8 @@ let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
 let race = createRace(world.track);
 scene.add(world.object);
-const car = createCar(renderer, noise, lampLighting.apply);
+const surroundings = createSurroundings(renderer, scene);
+const car = createCar(renderer, noise, surroundings, lampLighting.apply);
 let carId = CARS[0].id;
 await car.show(carId);
 scene.add(car.object);
@@ -73,6 +75,7 @@ function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower }) {
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
   moon.intensity = moonlight;
+  surroundings.begin(world.track);
 }
 applyTheme(level.theme);
 
@@ -82,6 +85,14 @@ const speedBlur = createSpeedBlur(renderer);
 
 const sound = createSound();
 let engine = createDrivetrain();
+
+/** Kuvaa auton heijastuksiin puuttuvat ympäristöt ilman autoa ja sen savua. */
+function captureSurroundings(count) {
+  surroundings.work((visible) => {
+    car.setVisible(visible);
+    smoke.object.visible = skidMarks.object.visible = visible;
+  }, count);
+}
 
 /** Tila on 'menu', 'driving', 'paused' tai 'finished'. */
 let mode;
@@ -128,6 +139,7 @@ function finish() {
 
 function play() {
   restart();
+  captureSurroundings(Infinity);
   setMode('driving');
 }
 
@@ -194,6 +206,7 @@ renderer.setAnimationLoop((now) => {
   car.applyVehicle(vehicle, braking);
   moon.position.copy(car.object.position).add(moonOffset);
   if (mode !== 'paused') world.updateWeather(Math.min(elapsed, 0.1));
+  surroundings.update(vehicle);
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
@@ -201,5 +214,7 @@ renderer.setAnimationLoop((now) => {
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
   else if (dt > 0) chase.update(vehicle, dt, world.barriers);
   renderer.render(scene, camera);
-  if (mode !== 'menu') speedBlur.render(vehicle, camera);
+  // Valikossa on aikaa kuvata ympäristö valmiiksi, yksi paikka kuvaa kohti.
+  if (mode === 'menu') captureSurroundings(1);
+  else speedBlur.render(vehicle, camera);
 });
