@@ -102,7 +102,7 @@ export function createSoundscape(context) {
     return { rpm, source, gain };
   });
 
-  // Renkaat, tuuli ja kaiteen raapiminen samasta kohinasta
+  // Renkaat, tuuli ja reunan raapiminen samasta kohinasta
   const noise = createNoise(context);
   const squeal = gainTo(master);
   const squealTones = [[860, 24, 5], [1290, 28, 3.2], [2150, 20, 1.4]].map(([frequency, q, level], i) => {
@@ -116,7 +116,7 @@ export function createSoundscape(context) {
   const windTone = filter('lowpass', 300);
   loop(noise, 1.1).connect(windTone).connect(wind);
   const scrape = gainTo(master);
-  loop(noise, 1.5).connect(filter('bandpass', 2600, 3)).connect(scrape);
+  loop(noise, 1.5).connect(filter('bandpass', 1100, 1.2)).connect(scrape);
 
   let time = 0;
   let lastImpact = 0;
@@ -144,14 +144,6 @@ export function createSoundscape(context) {
     thump.connect(envelope(master, 0.9 * level, 0.3));
     thump.start(now);
     thump.stop(now + 0.35);
-    // Kaiteen helinä
-    for (const [frequency, decay] of [[510, 0.5], [1130, 0.38], [1870, 0.25]]) {
-      const ring = context.createOscillator();
-      ring.frequency.value = frequency * (0.97 + Math.random() * 0.06);
-      ring.connect(envelope(master, 0.09 * level, decay));
-      ring.start(now);
-      ring.stop(now + decay + 0.05);
-    }
   }
 
   return {

@@ -1,9 +1,16 @@
+import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 import { YAW_INERTIA, velocityOf } from './vehicle.js';
 
 // Auton kulmat keskipisteestä: [eteenpäin, oikealle]
 const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
 const BOUNCE = 0.2;
 const FRICTION = 0.22;
+
+// Pehmeä piennar jarruttaa sitä enemmän, mitä kauempana tieltä auto on.
+const SOFT_START = ROAD_WIDTH / 2 + 0.3;
+const SOFT_FULL = EDGE_OFFSET - 1.5;
+const SOFT_DRAG = 3; // m/s²
+const SOFT_SPEED_DRAG = 0.35; // 1/s
 
 /** Pistettä (x, z) lähin radan näytepiste, haettuna kohdan from ympäriltä. */
 export function nearestSample(samples, x, z, from, reach) {
@@ -22,8 +29,8 @@ export function nearestSample(samples, x, z, from, reach) {
   return best;
 }
 
-/** Tien kaiteet: kaksi seinää, jotka kulkevat vakioetäisyydellä keskilinjasta. */
-export function createBarriers(samples, offset) {
+/** Tien reunat: hidastava piennar ja sen takana seinä vakioetäisyydellä keskilinjasta. */
+export function createBarriers(samples) {
   let current = null; // auton viimeisin kohta radalla
 
   /** Pisteen sivusiirtymä keskilinjasta; oikea puoli on positiivinen. */
@@ -32,15 +39,27 @@ export function createBarriers(samples, offset) {
     return { right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
   }
 
+  function slowDown(car, dt) {
+    const { lateral } = lateralOffset(car.x, car.z, current);
+    const depth = Math.min(Math.max((Math.abs(lateral) - SOFT_START) / (SOFT_FULL - SOFT_START), 0), 1);
+    const speed = Math.hypot(car.speed, car.sideSpeed);
+    if (depth === 0 || speed < 0.01) return;
+    const drag = depth * (SOFT_DRAG + SOFT_SPEED_DRAG * speed) * dt;
+    const keep = Math.max(1 - drag / speed, 0);
+    car.speed *= keep;
+    car.sideSpeed *= keep;
+  }
+
   return {
     /** Kutsutaan, kun auto siirretään toiseen paikkaan. */
     reset() {
       current = null;
     },
 
-    /** Työntää auton kaiteen sisäpuolelle ja muuttaa sen nopeutta jäykän kappaleen törmäyksenä. */
-    collide(car) {
+    /** Hidastaa autoa pientareella ja törmäyttää sen reunaan jäykkänä kappaleena. */
+    collide(car, dt) {
       current = nearestSample(samples, car.x, car.z, current ?? 0, current === null ? samples.length : 8);
+      slowDown(car, dt);
       const sin = Math.sin(car.heading);
       const cos = Math.cos(car.heading);
       const velocity = velocityOf(car);
@@ -50,11 +69,11 @@ export function createBarriers(samples, offset) {
         const rx = -sin * ahead + cos * side;
         const rz = -cos * ahead - sin * side;
         const { right, lateral } = lateralOffset(car.x + rx, car.z + rz, current);
-        const depth = Math.abs(lateral) - offset;
+        const depth = Math.abs(lateral) - EDGE_OFFSET;
         if (depth <= 0) continue;
         touched = true;
 
-        // Normaali osoittaa kaiteesta tielle, tangentti kaidetta pitkin.
+        // Normaali osoittaa reunasta tielle, tangentti reunaa pitkin.
         const inward = -Math.sign(lateral);
         const nx = right.x * inward;
         const nz = right.z * inward;

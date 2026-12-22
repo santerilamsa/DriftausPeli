@@ -6,7 +6,7 @@ const MAX_ANGLE = 1; // pyörähdyksestä ei saa enempää pisteitä
 const MIN_SPEED = 5;
 const POINTS_PER_METRE = 15; // luisukulman radiaania kohti
 const DRIFT_PAUSE = 0.6; // näin pitkä tauko päättää driftin, suunnanvaihto mutkasta toiseen ei
-const CRASH = 2; // m/s; kovempi osuma kaiteeseen vie käynnissä olevan driftin pisteet
+const CRASH = 2; // m/s; kovempi osuma reunaan vie käynnissä olevan driftin pisteet
 
 /** Yhden kierroksen pisteet ja matka maaliin. */
 export function createRace({ samples, length }) {
