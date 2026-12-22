@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
-const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'decal', 'trim', 'plate', 'steel']);
+const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'trim', 'plate', 'steel']);
 // Ympäristön heijastus: suoraan edestä katsottuna ja kirkkaus
 const MIRRORS = {
-  paint: { facing: 0.16, gloss: 1 },
+  paint: { facing: 0.2, gloss: 1 },
   stripe: { facing: 0.12, gloss: 0.9 },
-  glass: { facing: 0.2, gloss: 1 },
+  glass: { facing: 0.12, gloss: 1, clear: true },
   tailDark: { facing: 0.08, gloss: 0.8 },
 };
 // Korin kallistus radiaaneina jokaista kiihtyvyyden m/s² kohti
@@ -112,7 +112,7 @@ function createHeadGlow(map, model) {
   });
   return [-1, 1].map((side) => {
     const sprite = new THREE.Sprite(material);
-    sprite.position.set(side * (box.max.x - 0.13), (box.min.y + box.max.y) / 2, box.min.z - 0.08);
+    sprite.position.set(side * (box.max.x - 0.13), (box.min.y + box.max.y) / 2, box.min.z - 0.2); // kaltevan keulan edessä
     sprite.scale.setScalar(1.5);
     return sprite;
   });
@@ -193,7 +193,7 @@ export function createCar(renderer, noise, surroundings, prepare) {
       material.envMap = envMap;
       if (material.name === 'paint') {
         material.roughness = 0.15;
-        material.envMapIntensity = 0.8;
+        material.envMapIntensity = 1;
       }
       if (DIRTY_MATERIALS.has(material.name) && !material.userData.dirty) {
         material.userData.dirty = true;
@@ -205,7 +205,10 @@ export function createCar(renderer, noise, surroundings, prepare) {
       }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
       object.castShadow = SHADOW_MATERIALS.has(material.name);
-      if (material.transparent) material.depthWrite = false;
+      if (material.transparent) {
+        material.depthWrite = false;
+        material.side = THREE.FrontSide; // taaempi lasi jää piirtämättä
+      }
     });
     prepare(model);
     model.getObjectByName('Body').add(...createHeadGlow(glowMap, model));
