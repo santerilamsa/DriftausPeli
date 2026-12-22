@@ -56,6 +56,19 @@ export function createBarriers(samples) {
       current = null;
     },
 
+    /** Auton etäisyys keskilinjasta; oikea puoli on positiivinen. */
+    offsetOf: ({ x, z }) => (current === null ? 0 : lateralOffset(x, z, current).lateral),
+
+    /** Siirtää auton lähellä olevan pisteen, kuten kameran, takaisin radan reunojen sisään. */
+    keepInside(point) {
+      if (current === null) return;
+      const { position, right } = samples[nearestSample(samples, point.x, point.z, current, 14)];
+      const lateral = (point.x - position.x) * right.x + (point.z - position.z) * right.z;
+      const excess = lateral - Math.min(Math.max(lateral, -EDGE_OFFSET), EDGE_OFFSET);
+      point.x -= right.x * excess;
+      point.z -= right.z * excess;
+    },
+
     /** Hidastaa autoa pientareella ja törmäyttää sen reunaan jäykkänä kappaleena. */
     collide(car, dt) {
       current = nearestSample(samples, car.x, car.z, current ?? 0, current === null ? samples.length : 8);

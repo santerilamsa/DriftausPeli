@@ -1,30 +1,50 @@
 import * as THREE from 'three';
-import { TOP_SPEED } from './vehicle.js';
+import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
+import { TOP_SPEED, velocityOf } from './vehicle.js';
 
-const DISTANCE = 6;
-const HEIGHT = 2;
 const TURN_RATE = 4.5; // kuinka nopeasti kamera kääntyy auton perään
 const DRIFT_VIEW = 0.6; // 0 = kamera seuraa keulaa, 1 = kulkusuuntaa
-const BASE_FOV = 60;
+const FULL_RUSH = TOP_SPEED * 0.8; // tässä vauhdissa vaikutus on täysi (m/s)
 
-/** Auton takana kulkeva kamera, joka jää mutkissa hieman jälkeen. */
+// Vauhdissa kuvakulma levenee ja kamera laskeutuu lähemmäs: auto pysyy samankokoisena, mutta reunat syöksyvät ohi.
+const FOV = [58, 82];
+const DISTANCE = [6.2, 5.2];
+const HEIGHT = [2.05, 1.5];
+
+const DRIFT_ROOM = 1.5; // lisää etäisyyttä luisussa, jotta poikittainen auto mahtuu kuvaan
+const PULL = 0.075; // metriä jokaista kiihtyvyyden m/s² kohti
+const ROLL = 0.0045; // kallistus radiaaneina jokaista sivunopeuden m/s kohti
+const MAX_ROLL = 0.055;
+
+/** Pehmeä satunnainen heilunta välillä -1…1. */
+const sway = (time, seed) => (Math.sin(time * 7.3 + seed) + Math.sin(time * 12.7 + seed * 2.1) + Math.sin(time * 19.1 + seed * 3.7)) / 3;
+
+/** Auton takana kulkeva kamera, joka jää kiihdytyksessä jälkeen, kallistuu luisussa ja tärisee vauhdissa. */
 export function createChaseCamera() {
-  const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 600);
+  const camera = new THREE.PerspectiveCamera(FOV[0], 1, 0.1, 600);
+  const { lerp, clamp } = THREE.MathUtils;
   let heading = 0;
-  let pull = 0;
+  let rush = 0; // vauhdin tuntu 0…1
+  let acceleration = 0;
+  let previousSpeed = 0;
+  let room = 0;
+  let roll = 0;
   let time = 0;
 
-  function place({ x, z }) {
-    const distance = DISTANCE + pull;
-    camera.position.set(x + Math.sin(heading) * distance, HEIGHT, z + Math.cos(heading) * distance);
-    camera.lookAt(x - Math.sin(heading) * 4, 0.9, z - Math.cos(heading) * 4);
+  function place({ x, z }, barriers) {
+    const distance = lerp(...DISTANCE, rush) + acceleration * PULL + room;
+    camera.position.set(x + Math.sin(heading) * distance, lerp(...HEIGHT, rush), z + Math.cos(heading) * distance);
+    barriers?.keepInside(camera.position);
+    camera.lookAt(x - Math.sin(heading) * 4, 0.95, z - Math.cos(heading) * 4);
+    camera.fov = lerp(...FOV, rush);
+    camera.updateProjectionMatrix();
   }
 
   return {
     camera,
     snap(vehicle) {
       heading = vehicle.heading;
-      pull = 0;
+      rush = acceleration = previousSpeed = room = roll = 0;
       place(vehicle);
     },
     /** Valikon taustakuva: auto etuviistosta, hitaasti keinuva kamera. */
@@ -32,27 +52,39 @@ export function createChaseCamera() {
       const angle = facing + Math.PI + 0.7 + 0.3 * Math.sin(seconds * 0.2);
       const [ax, az] = [Math.sin(angle), Math.cos(angle)];
       // Leveällä ruudulla auto siirtyy oikealle valikon viereen.
-      const shift = THREE.MathUtils.clamp(camera.aspect - 1, 0, 0.8) * 3.4;
+      const shift = clamp(camera.aspect - 1, 0, 0.8) * 3.4;
       camera.fov = 50;
       camera.updateProjectionMatrix();
       camera.position.set(x + ax * 7.6, 1.6, z + az * 7.6);
       camera.lookAt(x - az * shift, 0.8, z + ax * shift);
     },
-    update(vehicle, dt) {
+    update(vehicle, dt, barriers = null) {
+      const ease = (rate) => 1 - Math.exp(-rate * dt);
       // Driftissä kamera katsoo enemmän kulkusuuntaan, joten auton kylki näkyy.
       const target = vehicle.heading + vehicle.driftAngle * DRIFT_VIEW;
-      heading += (target - heading) * (1 - Math.exp(-TURN_RATE * dt));
-      const speed = Math.min(Math.hypot(vehicle.speed, vehicle.sideSpeed) / TOP_SPEED, 1);
-      pull += (speed * 1.2 - pull) * (1 - Math.exp(-3 * dt));
-      camera.fov = BASE_FOV + speed * 14;
-      camera.updateProjectionMatrix();
-      place(vehicle);
+      heading += (target - heading) * ease(TURN_RATE);
 
-      // Törmäyksen tärähdys
+      const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
+      rush += (Math.min(speed / FULL_RUSH, 1) ** 1.4 - rush) * ease(3.5);
+      acceleration += (clamp((speed - previousSpeed) / dt, -5, 9) - acceleration) * ease(4);
+      previousSpeed = speed;
+      room += (Math.min(Math.abs(vehicle.driftAngle) / 0.6, 1) * DRIFT_ROOM - room) * ease(4);
+
+      // Kallistus sen mukaan, kuinka nopeasti auto liukuu kuvassa sivulle
+      const velocity = velocityOf(vehicle);
+      const slide = velocity.x * Math.cos(heading) - velocity.z * Math.sin(heading);
+      roll += (clamp(slide * ROLL, -MAX_ROLL, MAX_ROLL) - roll) * ease(5);
+      place(vehicle, barriers);
+
+      // Tien tärinä kasvaa vauhdin mukana ja on pientareella kovempaa. Törmäys tärähtää erikseen.
       time += dt;
-      const shake = Math.min(vehicle.impact * 0.014, 0.16);
-      camera.position.x += Math.sin(time * 71) * shake;
-      camera.position.y += Math.sin(time * 93) * shake;
+      const offset = Math.abs(barriers?.offsetOf(vehicle) ?? 0);
+      const rough = clamp((offset - ROAD_WIDTH / 2) / (EDGE_OFFSET - ROAD_WIDTH / 2), 0, 1);
+      const rumble = rush ** 2 * 0.018 + rough * Math.min(speed / 15, 1) * 0.035;
+      const hit = Math.min(vehicle.impact * 0.016, 0.18);
+      camera.position.x += sway(time * 1.6, 1) * rumble + Math.sin(time * 71) * hit;
+      camera.position.y += sway(time * 2.1, 5) * rumble + Math.sin(time * 93) * hit;
+      camera.rotateZ(roll + sway(time, 9) * rumble * 0.12 + Math.sin(time * 61) * hit * 0.12);
     },
   };
 }
