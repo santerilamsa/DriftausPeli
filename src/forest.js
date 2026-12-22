@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { createRandom } from './random.js';
-import { RAIL_OFFSET } from './road.js';
+import { EDGE_OFFSET } from './road.js';
 import { createPlantTextures } from './textures.js';
 
 const TREE_COUNT = 2100;
 const GRASS_COUNT = 2600;
 const CHUNKS = 20; // lohkoista piirretään vain ne, jotka kamera näkee
-const CLEARANCE = 11; // puun rungon pienin etäisyys tien keskilinjasta
+const ROCK_COUNT = 1300;
+const CLEARANCE = 12; // puun rungon pienin etäisyys tien keskilinjasta
 const DETAILED_REACH = 15; // näin lähellä tietä kasvavilla puilla on oikeat oksat
 const MODEL_HEIGHT = 13; // korkeus, jolle oksien kulmat on suunniteltu
 
@@ -132,6 +133,23 @@ function createFoliageMaterial(map, brightness) {
   return material;
 }
 
+/** Epäsäännöllinen lohkare, jonka säde on noin 1. */
+function createRock(random) {
+  const geometry = new THREE.IcosahedronGeometry(1, 1);
+  const position = geometry.getAttribute('position');
+  const bumps = new Map(); // sama kulma saa saman siirron joka pinnassa
+  const corner = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    corner.fromBufferAttribute(position, i);
+    const key = corner.toArray().map((value) => value.toFixed(3)).join();
+    if (!bumps.has(key)) bumps.set(key, 0.78 + random() * 0.36);
+    corner.multiplyScalar(bumps.get(key));
+    position.setXYZ(i, corner.x, corner.y, corner.z);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function createForest({ samples }) {
   const random = createRandom(7);
   const textures = createPlantTextures();
@@ -146,8 +164,9 @@ export function createForest({ samples }) {
     detailed: { geometry: createDetailedSpruce(random), material: createFoliageMaterial(textures.bough, 2.6) },
     distant: { geometry: createCrossedCards(3, 2.5, 0.55), material: createFoliageMaterial(textures.spruce, 2.6) },
     grass: { geometry: createCrossedCards(2, 0.8, 0.35), material: createFoliageMaterial(textures.grass, 1.5) },
+    rock: { geometry: createRock(random), material: new THREE.MeshLambertMaterial({ color: 0x8a8d8c }) },
   };
-  const chunks = Array.from({ length: CHUNKS }, () => ({ trunk: [], detailed: [], distant: [], grass: [] }));
+  const chunks = Array.from({ length: CHUNKS }, () => ({ trunk: [], detailed: [], distant: [], grass: [], rock: [] }));
   const dummy = new THREE.Object3D();
 
   /** Istuttaa kasveja satunnaisiin paikkoihin tien molemmin puolin. */
@@ -180,12 +199,27 @@ export function createForest({ samples }) {
       chunk.distant.push(item);
     }
   });
-  plant(GRASS_COUNT, RAIL_OFFSET + 0.5, 9, (chunk) => {
+  plant(GRASS_COUNT, EDGE_OFFSET - 1.4, 9, (chunk) => {
     const size = 0.7 + random() * 0.8;
     dummy.scale.set(size, 0.35 + random() * 0.6, size);
     dummy.updateMatrix();
     chunk.grass.push({ matrix: dummy.matrix.clone(), color: tint(0.13 + random() * 0.12, 0.2, 0.5 + random() * 0.3) });
   });
+
+  // Kivirivi näyttää, mihin ajettava alue päättyy.
+  for (let i = 0; i < ROCK_COUNT; i++) {
+    const along = (i / ROCK_COUNT) * samples.length;
+    const { position, right } = samples[Math.floor(along)];
+    const size = 0.45 + random() ** 2 * 0.6;
+    const offset = (i % 2 ? 1 : -1) * (EDGE_OFFSET + size + random() * 0.4);
+    dummy.position.copy(position).addScaledVector(right, offset);
+    dummy.rotation.y = random() * Math.PI * 2;
+    dummy.scale.set(size, size * (0.6 + random() * 0.35), size * (0.75 + random() * 0.5));
+    dummy.updateMatrix();
+    chunks[Math.floor((along / samples.length) * CHUNKS)].rock.push({
+      matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.12, 0.08, 0.35 + random() * 0.3),
+    });
+  }
 
   const group = new THREE.Group();
   for (const chunk of chunks) {

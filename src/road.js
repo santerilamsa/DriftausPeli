@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export const ROAD_WIDTH = 12;
-export const RAIL_OFFSET = ROAD_WIDTH / 2 + 1.6; // kaiteen etäisyys keskilinjasta
+export const EDGE_OFFSET = ROAD_WIDTH / 2 + 4.4; // ajettavan alueen reunan etäisyys keskilinjasta
 const SAMPLES = 800;
 
 /** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. */
@@ -56,9 +56,6 @@ export function createRoad({ samples }, surfaces) {
   const asphalt = ground(0x2b2d31, { wetness: 1, grain: 0.9 });
   const white = ground(0xb9bdc2, { wetness: 1, grain: 0.7 });
   const yellow = ground(0xb98724, { wetness: 1, grain: 0.7 });
-  const steel = new THREE.MeshStandardMaterial({
-    color: 0x8b929a, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide,
-  });
 
   const line = (center, width, material) =>
     ribbon(samples, [center - width / 2, 0.06], [center + width / 2, 0.06], material);
@@ -71,23 +68,6 @@ export function createRoad({ samples }, surfaces) {
     line(-half + 0.45, 0.16, white),
     line(half - 0.45, 0.16, white),
   );
-
-  // Kaiteet ja niiden tolpat
-  const posts = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.12, 0.75, 0.12), steel, Math.ceil(samples.length / 3) * 2,
-  );
-  const matrix = new THREE.Matrix4();
-  let index = 0;
-  for (const side of [-1, 1]) {
-    group.add(ribbon(samples, [side * RAIL_OFFSET, 0.42], [side * RAIL_OFFSET, 0.76], steel));
-    for (let i = 0; i < samples.length; i += 3) {
-      const { position, right } = samples[i];
-      const offset = side * (RAIL_OFFSET + 0.1);
-      matrix.makeTranslation(position.x + right.x * offset, 0.375, position.z + right.z * offset);
-      posts.setMatrixAt(index++, matrix);
-    }
-  }
-  group.add(posts);
   return group;
 }
 

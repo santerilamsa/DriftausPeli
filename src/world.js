@@ -4,11 +4,11 @@ import { createBarriers } from './barriers.js';
 import { createFinishLine } from './finishLine.js';
 import { createForest } from './forest.js';
 import { createLamps } from './lamps.js';
-import { RAIL_OFFSET, createGround, createRoad, createTrack } from './road.js';
+import { createGround, createRoad, createTrack } from './road.js';
 
 const LANE = 2.6; // oikean kaistan keskikohta
 
-/** Rakentaa kentän: tien, maiseman, valot ja kaiteet. */
+/** Rakentaa kentän: tien, maiseman, valot ja reunat. */
 export function createWorld(level, surfaces) {
   const track = createTrack(level.points);
   const lamps = createLamps(track);
@@ -22,7 +22,7 @@ export function createWorld(level, surfaces) {
     object,
     track,
     lamps,
-    barriers: createBarriers(track.samples, RAIL_OFFSET),
+    barriers: createBarriers(track.samples),
     // Auto lähtee oikealta kaistalta tien suuntaan
     start: {
       x: position.x + right.x * LANE,

@@ -215,6 +215,6 @@ export function updateVehicle(car, controls, dt, barriers = null) {
   for (let i = 0; i < steps; i++) {
     step(car, controls, dt / steps);
     car.impact *= Math.exp((-IMPACT_FADE * dt) / steps);
-    barriers?.collide(car);
+    barriers?.collide(car, dt / steps);
   }
 }

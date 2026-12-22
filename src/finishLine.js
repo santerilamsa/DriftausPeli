@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FINISH_SAMPLE } from './race.js';
-import { RAIL_OFFSET, ROAD_WIDTH } from './road.js';
+import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 
 const HEIGHT = 5.2; // banderollin alareuna
 const BANNER = 1.3;
@@ -18,7 +18,7 @@ function createCheckers(columns, rows, text) {
     }
   }
   if (text) {
-    const width = canvas.width * 0.42;
+    const width = canvas.width * 0.3;
     context.fillStyle = '#15181c';
     context.fillRect((canvas.width - width) / 2, 0, width, canvas.height);
     context.fillStyle = '#e2a52f';
@@ -48,7 +48,7 @@ export function createFinishLine({ samples }) {
   group.add(strip);
 
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  const reach = RAIL_OFFSET + 0.5;
+  const reach = EDGE_OFFSET + 0.5;
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, HEIGHT + BANNER, 0.22), metal);
     post.position.set(side * reach, (HEIGHT + BANNER) / 2, 0);
@@ -56,7 +56,7 @@ export function createFinishLine({ samples }) {
   }
 
   // Banderolli hohtaa hieman itse, jotta maali näkyy pimeässäkin.
-  const banner = createCheckers(48, 4, 'MAALI');
+  const banner = createCheckers(60, 4, 'MAALI');
   for (const turn of [0, Math.PI]) {
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(reach * 2, BANNER),

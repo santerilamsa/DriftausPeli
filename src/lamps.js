@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { ROAD_WIDTH } from './road.js';
+import { EDGE_OFFSET } from './road.js';
 
 const LAMP_SPACING = 28; // näytepisteitä lamppujen välissä
 const LAMP_HEIGHT = 7.5;
+const POLE_OFFSET = EDGE_OFFSET + 0.6; // tolppa ajettavan alueen ulkopuolella
+const ARM = POLE_OFFSET - 5.5; // varsi, joka tuo lampun tien reunan ylle
 const LAMP_BRIGHTNESS = 420;
 const LAMP_COLOR = 0xdce9ff;
 const REAL_LIGHTS = 2; // oikeat valot seuraavat autoa, muut lamput ovat kevyitä valeita
@@ -68,7 +70,7 @@ export function createLamps({ samples }) {
     const side = places.length % 2 === 0 ? 1 : -1;
     // Lampun paikallinen +x osoittaa tielle päin.
     const lamp = new THREE.Object3D();
-    lamp.position.copy(position).addScaledVector(right, side * (ROAD_WIDTH / 2 + 2.1));
+    lamp.position.copy(position).addScaledVector(right, side * POLE_OFFSET);
     lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);
     lamp.updateMatrix();
     places.push(lamp.matrix.clone());
@@ -83,18 +85,18 @@ export function createLamps({ samples }) {
   };
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
   repeat(new THREE.CylinderGeometry(0.07, 0.11, LAMP_HEIGHT, 8), metal, 0, LAMP_HEIGHT / 2);
-  repeat(new THREE.BoxGeometry(2.4, 0.09, 0.09), metal, 1.2, LAMP_HEIGHT);
+  repeat(new THREE.BoxGeometry(ARM, 0.09, 0.09), metal, ARM / 2, LAMP_HEIGHT);
   repeat(
-    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: LAMP_COLOR }), 2.6, LAMP_HEIGHT - 0.06,
+    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: LAMP_COLOR }), ARM, LAMP_HEIGHT - 0.06,
   );
 
   const glowTexture = createGlowTexture();
   repeat(new THREE.PlaneGeometry(22, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
     map: glowTexture, color: LAMP_COLOR, transparent: true, opacity: 0.2, fog: false,
     blending: THREE.AdditiveBlending, depthWrite: false,
-  }), 4.5, 0.08);
+  }), ARM + 1.9, 0.08);
   const beam = repeat(
-    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(), 3.2, LAMP_HEIGHT / 2 - 0.05,
+    new THREE.CylinderGeometry(0.25, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
   );
   beam.renderOrder = 1;
 
@@ -103,12 +105,12 @@ export function createLamps({ samples }) {
   });
   const heads = places.map((matrix) => {
     const halo = new THREE.Sprite(glow);
-    halo.position.set(2.6, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
+    halo.position.set(ARM, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
     halo.scale.setScalar(6.5);
     group.add(halo);
     return {
-      light: new THREE.Vector3(2.6, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
-      target: new THREE.Vector3(4.5, 0, 0).applyMatrix4(matrix),
+      light: new THREE.Vector3(ARM, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
+      target: new THREE.Vector3(ARM + 1.9, 0, 0).applyMatrix4(matrix),
     };
   });
 

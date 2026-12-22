@@ -51,3 +51,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 11. Drifti lähtee myös kaasulla ilman käsijarrua
 - [x] 12. Pelivalikko: kentän valinta ja tauko
 - [x] 13. Pisteet ja maali
+- [x] 14. Kaiteiden tilalle hidastava piennar ja kiviä
