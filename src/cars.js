@@ -48,7 +48,7 @@ export const CARS = [
     id: 'karhu',
     name: 'Volvo 740',
     description: 'Kulmikas farmari',
-    color: '#7d828c',
+    color: '#a5a5a9',
     // Raskas ja pehmeä: paino heilahtaa hitaasti, ja pitkä luisu pysyy rauhallisena.
     handling: {
       engine: 7.6, topSpeed: 46, response: 5, brake: 10.5, frontGrip: 5.2, rearGrip: 5.9, yawInertia: 2.35, steering: 0.92,

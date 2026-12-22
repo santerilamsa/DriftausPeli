@@ -81,8 +81,11 @@ export function createSurroundings(renderer, scene) {
       uniforms.probeMix.value = mix;
     },
 
-    /** Lisää materiaaliin heijastuksen. facing on heijastus suoraan edestä katsottuna, gloss kirkkaus. */
-    apply(material, { facing, gloss, dirty }) {
+    /**
+     * Lisää materiaaliin heijastuksen. facing on heijastus suoraan edestä katsottuna, gloss kirkkaus.
+     * Läpinäkyvä (clear) pinta peittää sitä enemmän, mitä kirkkaampi heijastus siinä on.
+     */
+    apply(material, { facing, gloss, dirty, clear }) {
       const compile = material.onBeforeCompile;
       const key = material.customProgramCacheKey();
       material.onBeforeCompile = (shader, ...rest) => {
@@ -112,12 +115,14 @@ export function createSurroundings(renderer, scene) {
               mirrored *= 1.0 + 1.6 * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
               float grazing = pow(1.0 - clamp(dot(normal, eyeRay), 0.0, 1.0), 5.0);
               float amount = mix(${facing.toFixed(3)}, 1.0, grazing) * ${gloss.toFixed(2)};
-              outgoingLight += mirrored * amount${dirty ? ' * (1.0 - dirt)' : ''};
+              vec3 shine = mirrored * amount${dirty ? ' * (1.0 - dirt)' : ''};
+              outgoingLight += shine;
+              ${clear ? 'diffuseColor.a = max(diffuseColor.a, clamp(1.4 * max(shine.r, max(shine.g, shine.b)), 0.0, 1.0));' : ''}
             }
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `${key}|surroundings ${facing} ${gloss} ${dirty}`;
+      material.customProgramCacheKey = () => `${key}|surroundings ${facing} ${gloss} ${dirty} ${clear}`;
     },
   };
 }
