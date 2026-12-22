@@ -52,10 +52,31 @@ function startDrift() {
   return drive(car, { throttle: 1, steer: 1 }, 1.5);
 }
 
-test('ilman käsijarrua auto pitää kiinni tiestä', () => {
+test('ilman kaasua auto pitää kiinni tiestä', () => {
   const car = drive(createVehicle(), { throttle: 1 }, 3);
-  drive(car, { throttle: 1, steer: 1 }, 2);
+  drive(car, { steer: 1 }, 1.5);
   assert.ok(Math.abs(degrees(car.driftAngle)) < 10);
+});
+
+test('kaasu ja ohjaus aloittavat driftin ilman käsijarrua', () => {
+  for (const runUp of [1.5, 2, 3, 4]) {
+    const car = drive(createVehicle(), { throttle: 1 }, runUp);
+    drive(car, { throttle: 1, steer: 1 }, 1.4);
+    for (let i = 0; i < 8; i++) {
+      const angle = degrees(-car.driftAngle);
+      assert.ok(angle > 20 && angle < 60, `luisukulma ${angle}, kiihdytys ${runUp} s`);
+      drive(car, { throttle: 1, steer: 1 }, 0.5);
+    }
+  }
+});
+
+test('lyhyt ohjausliike kaasu pohjassa ei irrota takapäätä', () => {
+  const car = drive(createVehicle(), { throttle: 1 }, 3);
+  for (let i = 0; i < 6; i++) {
+    drive(car, { throttle: 1, steer: i % 2 ? 1 : -1 }, 0.2);
+    drive(car, { throttle: 1 }, 0.4);
+    assert.ok(Math.abs(degrees(car.driftAngle)) < 10);
+  }
 });
 
 test('käsijarru aloittaa driftin, ja kaasu pitää sen yllä pyörähtämättä', () => {
@@ -93,7 +114,7 @@ test('pelkkä kaasu ei heilauta autoa vastakkaiseen driftiin', () => {
 test('takarenkaat raapivat driftissä mutta eivät tavallisessa ajossa', () => {
   assert.ok(startDrift().rearSlide > 0.8);
   const car = drive(createVehicle(), { throttle: 1 }, 3);
-  drive(car, { throttle: 1, steer: 1 }, 2);
+  drive(car, { steer: 1 }, 1.5);
   assert.ok(car.rearSlide < 0.08 && car.frontSlide === 0);
 });
 

@@ -25,6 +25,11 @@ const TYRE_SHAPE = 1.4;
 const HANDBRAKE_GRIP = 0.35; // takarenkaiden sivuttaispidosta jäljellä, kun ne lukittuvat
 const POWER_SLIDE = 0.42; // kuinka paljon kaasu vie takapitoa, kun auto jo luisuu
 
+// Kaasu ja ohjaus pohjassa takarenkaat alkavat sutia, ja auto lähtee luisuun ilman käsijarrua.
+const WHEELSPIN_GRIP_LOSS = 0.62;
+const WHEELSPIN_RISE = 3.5; // 1/s; lyhyt ohjausliike ei vielä irrota takapäätä
+const WHEELSPIN_FALL = 5;
+
 const MAX_STEER = 0.6;
 const STEER_RATE = 7;
 const STEER_MARGIN = 0.1; // sallittu eturenkaan sortokulma täydellä ohjauksella
@@ -64,6 +69,7 @@ export function createVehicle({ x = 0, z = 0, heading = 0 } = {}) {
     steer: 0,
     driftAngle: 0, // kulkusuunnan ja keulan välinen kulma
     rearSlip: 0, // takarenkaiden sortokulma
+    wheelspin: 0, // takarenkaiden sutiminen kaasulla mutkassa, 0–1
     stability: 0, // driftin vakautuksen voimakkuus 0–1
     frontSlide: 0, // kuinka paljon renkaat raapivat asfalttia, 0–1
     rearSlide: 0,
@@ -128,7 +134,10 @@ function step(car, controls, dt) {
   const rearSlip = Math.atan2(sideSpeed - AXLE * yawRate, reference);
 
   const sliding = smoothstep(Math.abs(rearSlip), 0.1, 0.35);
-  const rearGrip = REAR_GRIP * (1 - POWER_SLIDE * throttle * sliding) * (1 - (1 - HANDBRAKE_GRIP) * handbrake);
+  const spinning = throttle * smoothstep(Math.abs(controls.steer), 0.5, 1) * smoothstep(speed, 6, 9);
+  car.wheelspin = approach(car.wheelspin, spinning, (spinning > car.wheelspin ? WHEELSPIN_RISE : WHEELSPIN_FALL) * dt);
+  const breakaway = WHEELSPIN_GRIP_LOSS * smoothstep(car.wheelspin, 0.4, 1) * (1 - sliding);
+  const rearGrip = REAR_GRIP * (1 - POWER_SLIDE * throttle * sliding - breakaway) * (1 - (1 - HANDBRAKE_GRIP) * handbrake);
 
   // Hiljaisessa vauhdissa ja peruuttaessa renkaat vain vierivät: silloin käytetään tarkkaa vierintämallia.
   const total = Math.hypot(speed, sideSpeed);
