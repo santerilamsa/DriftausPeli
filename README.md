@@ -49,7 +49,8 @@ Kierros päättyy maaliviivalle ja kestää 1–2 minuuttia.
 
 ## Autojen mallit
 
-Autot (viima, kulma, jyry, varjo ja karhu) mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
+Autot ovat Nissan Skyline GT-R R34 (`viima`), Toyota Corolla AE86 (`kulma`), Ford Mustang (`jyry`), Mazda RX-7 (`varjo`) ja Volvo 740 (`karhu`).
+Ne mallinnetaan skriptillä, joka vaatii Blender 5.3:n. Peliä varten sitä ei tarvitse ajaa.
 
 ```
 blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public/models/kulma.glb
@@ -87,3 +88,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 28. Parempi ajotuntuma: painonsiirto, vaiheittainen pito ja viisi erilaista autoa
 - [x] 29. Pidemmät kentät: noin kahden kilometrin radat ja 1–2 minuutin kierrokset
 - [x] 30. Peliä voi pelata PS5-ohjaimella
+- [x] 31. Autoille oikeat nimet

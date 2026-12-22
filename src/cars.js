@@ -1,19 +1,19 @@
 /**
- * Valittavat autot. Mallit tehdään skriptillä tools/blender/car.py.
+ * Valittavat autot. Mallit tehdään skriptillä tools/blender/car.py, ja id on mallitiedoston nimi.
  * handling kertoo, missä auton ajettavuus poikkeaa perusarvoista (HANDLING tiedostossa vehicle.js).
  */
 export const CARS = [
   {
     id: 'viima',
-    name: 'Viima',
-    description: 'Katucoupé',
+    name: 'Nissan Skyline GT-R',
+    description: 'R34-katucoupé',
     color: '#b9c0cb',
     // Tasapainoinen ja nopea: pitää hyvin ja oikenee varmasti.
     handling: { engine: 8.8, topSpeed: 52, frontGrip: 5.5, rearGrip: 6.2, recovery: 3.6, angle: 0.7 },
   },
   {
     id: 'kulma',
-    name: 'Kulma',
+    name: 'Toyota Corolla AE86',
     description: '80-luvun viistoperä',
     color: '#c42a22',
     // Kevyt ja ketterä: vähän tehoa, mutta kääntyy ja vaihtaa puolta herkästi.
@@ -24,7 +24,7 @@ export const CARS = [
   },
   {
     id: 'jyry',
-    name: 'Jyry',
+    name: 'Ford Mustang',
     description: 'Leveä V8',
     color: '#e07b16',
     // Raaka V8: kaasu irrottaa perän heti, ja luisu on syvä.
@@ -35,7 +35,7 @@ export const CARS = [
   },
   {
     id: 'varjo',
-    name: 'Varjo',
+    name: 'Mazda RX-7',
     description: 'Matala leveäkorinen',
     color: '#5d6673',
     // Matala ja jäykkä: terävä ohjaus ja paljon pitoa, mutta turbo herää viiveellä.
@@ -46,7 +46,7 @@ export const CARS = [
   },
   {
     id: 'karhu',
-    name: 'Karhu',
+    name: 'Volvo 740',
     description: 'Kulmikas farmari',
     color: '#7d828c',
     // Raskas ja pehmeä: paino heilahtaa hitaasti, ja pitkä luisu pysyy rauhallisena.

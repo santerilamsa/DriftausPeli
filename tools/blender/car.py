@@ -3,7 +3,8 @@
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --out public/models/car.glb
 blender -b --factory-startup -P tools/blender/car.py -- --car viima --preview kansio [--views front,rear,side,top]
 
-Autot ovat viima, kulma, jyry, varjo ja karhu. Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
+Autot ovat viima (Nissan Skyline GT-R R34), kulma (Toyota Corolla AE86), jyry (Ford Mustang),
+varjo (Mazda RX-7) ja karhu (Volvo 740). Akseliväli ja renkaat ovat kaikissa samat, koska ajomalli on yhteinen.
 
 Mitat metreinä. Blenderissä keula osoittaa +Y-suuntaan (pelissä -z).
 """
@@ -50,7 +51,7 @@ STYLES = {
         belt=0.935, rear_glass=0.97, pillar=-0.50, quarter=(0.14, 0.46), door_shift=-0.05,
         paint=(0.46, 0.018, 0.014), metal=0.15, accent=(0.012, 0.013, 0.015), rim=(0.72, 0.74, 0.76),
         spokes=(8, 0.017), lights='square', tail='blocks', spoiler='lip', livery='two-tone', exhausts=(0.42,),
-        plate='DRIFT-2', flare=0.05, crease=0.009, number='84', tyre='ROUTA', badge='KULMA',
+        plate='DRIFT-2', flare=0.05, crease=0.009, number='86', tyre='ROUTA', badge='COROLLA',
     ),
     # Leveä ja pitkäkeulainen V8-coupé
     'jyry': dict(
@@ -64,7 +65,7 @@ STYLES = {
         belt=0.975, rear_glass=1.0, pillar=-0.62, quarter=(0.06, 0.52), door_shift=-0.20,
         paint=(0.72, 0.17, 0.012), metal=0.3, accent=(0.010, 0.010, 0.012), rim=(0.30, 0.31, 0.33),
         spokes=(5, 0.040), lights='grille', tail='bars', spoiler='duck', livery='stripes', exhausts=(-0.50, 0.50),
-        plate='DRIFT-3', flare=0.04, crease=0.016, number='08', tyre='JYLHÄ', badge='JYRY',
+        plate='DRIFT-3', flare=0.04, crease=0.016, number='08', tyre='JYLHÄ', badge='MUSTANG',
     ),
     # Matala ja pyöreälinjainen japanilaiscoupé leveällä korisarjalla
     'varjo': dict(
@@ -78,7 +79,7 @@ STYLES = {
         belt=0.925, rear_glass=0.965, pillar=-0.52, quarter=(0.20, 0.72), door_shift=-0.06,
         paint=(0.0075, 0.008, 0.0095), metal=0.35, accent=(0.012, 0.012, 0.013), rim=(0.022, 0.023, 0.025),
         spokes=(5, 0.028), lights='slim', tail='ovals', spoiler='swan', livery='plain', exhausts=(0.36,),
-        plate='DRIFT-4', flare=0.052, crease=0.012, stickers=False, tyre='VARJO',
+        plate='DRIFT-4', flare=0.052, crease=0.012, stickers=False, tyre='KUURA',
     ),
     # Kulmikas pohjoismainen farmari
     'karhu': dict(
@@ -1183,7 +1184,7 @@ def build_stickers(m, look):
         for side in (-1, 1):
             parts.append(lettering(body, size, on_side(side, y, z, 0.006, slant), (side, 0, 0), mat, spacing))
 
-    # Keksityt tukijat: oikeiden merkkien nimiä ei käytetä
+    # Auton nimi on oikea, mutta tukijat ovat keksittyjä
     if look == 'two-tone':
         for side in (-1, 1):
             parts.append(roundel(side, 0.10, 0.655, 0.165, white, 0.0035))
@@ -1193,7 +1194,7 @@ def build_stickers(m, look):
         side_text('KUURA', 0.045, 1.98, 0.62, white)
         side_text('RALLI', 0.05, 0.84, 0.80, white)
     else:
-        side_text('JYRY', 0.17, -0.10, 0.60, m['stripe'], 0.2, 1.12)
+        side_text('MUSTANG', 0.12, -0.10, 0.60, m['stripe'], 0.2, 1.12)
         side_text('5.8 V8', 0.05, 0.98, 0.785, white)
         side_text('JYLHÄ', 0.05, -1.88, 0.60, dark)
         for side in (-1, 1):
@@ -1220,7 +1221,7 @@ def build_stickers(m, look):
         parts.append(lettering(STYLE['badge'], 0.085, on_back(0, 0.75, -2.253), (0, -1, 0), m['steel'], 1.5))
     else:
         parts.append(lettering(STYLE['badge'], 0.042, on_back(-0.52, 0.845), (0, -1, 0), m['steel'], 1.2))
-        parts.append(lettering('2.0 GT', 0.042, on_back(0.52, 0.845), (0, -1, 0), m['steel'], 1.1))
+        parts.append(lettering('1.6 GT', 0.042, on_back(0.52, 0.845), (0, -1, 0), m['steel'], 1.1))
     return parts
 
 
