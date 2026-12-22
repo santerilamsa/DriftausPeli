@@ -29,18 +29,31 @@ export function nearestSample(samples, x, z, from, reach) {
   return best;
 }
 
+/** Pisteen sivusiirtymä keskilinjasta näytepisteen from lähellä; oikea puoli on positiivinen. */
+function lateralOffset(samples, x, z, from) {
+  const { position, right } = samples[nearestSample(samples, x, z, from, 5)];
+  return { right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
+}
+
+/** Auton kulman paikka auton keskipisteestä maailman akseleilla. */
+const cornerOffset = ([ahead, side], sin, cos) => ({ rx: -sin * ahead + cos * side, rz: -cos * ahead - sin * side });
+
+/** Auton lähimmän kulman etäisyys radan reunasta (m), kun auto on näytepisteen from kohdalla. */
+export function edgeGap(samples, { x, z, heading }, from) {
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  return Math.min(...CORNERS.map((corner) => {
+    const { rx, rz } = cornerOffset(corner, sin, cos);
+    return EDGE_OFFSET - Math.abs(lateralOffset(samples, x + rx, z + rz, from).lateral);
+  }));
+}
+
 /** Tien reunat: hidastava piennar ja sen takana seinä vakioetäisyydellä keskilinjasta. */
 export function createBarriers(samples) {
   let current = null; // auton viimeisin kohta radalla
 
-  /** Pisteen sivusiirtymä keskilinjasta; oikea puoli on positiivinen. */
-  function lateralOffset(x, z, from) {
-    const { position, right } = samples[nearestSample(samples, x, z, from, 5)];
-    return { right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
-  }
-
   function slowDown(car, dt) {
-    const { lateral } = lateralOffset(car.x, car.z, current);
+    const { lateral } = lateralOffset(samples, car.x, car.z, current);
     const depth = Math.min(Math.max((Math.abs(lateral) - SOFT_START) / (SOFT_FULL - SOFT_START), 0), 1);
     const speed = Math.hypot(car.speed, car.sideSpeed);
     if (depth === 0 || speed < 0.01) return;
@@ -57,7 +70,7 @@ export function createBarriers(samples) {
     },
 
     /** Auton etäisyys keskilinjasta; oikea puoli on positiivinen. */
-    offsetOf: ({ x, z }) => (current === null ? 0 : lateralOffset(x, z, current).lateral),
+    offsetOf: ({ x, z }) => (current === null ? 0 : lateralOffset(samples, x, z, current).lateral),
 
     /** Siirtää auton lähellä olevan pisteen, kuten kameran, takaisin radan reunojen sisään. */
     keepInside(point) {
@@ -79,10 +92,9 @@ export function createBarriers(samples) {
       const { yawInertia } = car.handling;
       let touched = false;
 
-      for (const [ahead, side] of CORNERS) {
-        const rx = -sin * ahead + cos * side;
-        const rz = -cos * ahead - sin * side;
-        const { right, lateral } = lateralOffset(car.x + rx, car.z + rz, current);
+      for (const corner of CORNERS) {
+        const { rx, rz } = cornerOffset(corner, sin, cos);
+        const { right, lateral } = lateralOffset(samples, car.x + rx, car.z + rz, current);
         const depth = Math.abs(lateral) - EDGE_OFFSET;
         if (depth <= 0) continue;
         touched = true;

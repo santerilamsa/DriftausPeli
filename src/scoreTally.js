@@ -1,19 +1,15 @@
-const STEEP = 0.65; // osuus suurimmasta kertymästä, jolla kulma on jyrkkä
-const FULL = 0.97;
-const FAST = 25; // m/s
-const LABEL_HOLD = 0.6; // s; teksti ei saa vilkkua rajan molemmin puolin
+// Harvinaisin ensin: pitkän driftin bonus on usein voimassa muidenkin aikana, ja kerroin näyttää summan.
+const LABELS = [['wall', 'Seinän vieressä'], ['speed', 'Kova vauhti'], ['long', 'Pitkä drifti']];
+const LABEL_HOLD = 0.6; // s; kahden voimassa olevan bonuksen tekstit eivät saa vilkkua vuorotellen
 const BANKED = 0.7; // s, näin kauan varmistunut drifti näkyy
 const LOST = 1.4;
 const LANDING = 0.3; // s, tässä ajassa driftin pisteet ehtivät kokonaispisteiden kohdalle
 
 const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
-/** Mitä ajossa tapahtuu juuri nyt. Teksti kuvaa tilannetta, se ei lupaa lisäpisteitä. */
-function situation(rate, speed) {
-  if (rate >= FULL) return 'Täysi kulma';
-  if (rate >= STEEP) return 'Jyrkkä kulma';
-  return speed >= FAST ? 'Kova vauhti' : 'Drifti';
-}
+/** Bonukset, jotka kasvattavat pisteitä juuri nyt. Suunnanvaihdossa kulma käy nollassa eikä pisteitä kerry. */
+const activeLabels = ({ rate, bonus }) =>
+  rate > 0 ? LABELS.filter(([kind]) => bonus[kind] > 0).map(([, label]) => label) : [];
 
 /**
  * Laskurin näkyvät arvot kierroksen pisteistä (race.js). Vaihe on 'idle', 'drift', 'banked' (pisteet
@@ -29,13 +25,13 @@ export function createScoreTally({ calm = () => false } = {}) {
   let amount;
 
   const tally = {
-    update(race, speed, dt) {
+    update(race, dt) {
       if (race !== current) {
         current = race;
         seen = { score: race.score, lost: race.lost };
         left = hold = delay = amount = 0;
         total = race.score;
-        Object.assign(tally, { phase: 'idle', label: '', amount: 0, level: 0 });
+        Object.assign(tally, { phase: 'idle', label: '', multiplier: 1, amount: 0, level: 0 });
       }
       const banked = race.score - seen.score;
       const lost = Math.round(race.lost - seen.lost);
@@ -62,11 +58,13 @@ export function createScoreTally({ calm = () => false } = {}) {
 
       if (tally.phase === 'idle' || tally.phase === 'drift' || left <= 0) {
         if (race.drift >= 1) {
-          if (tally.phase !== 'drift') show('drift', situation(race.rate, speed), 0, 0);
+          if (tally.phase !== 'drift') show('drift', '', 0, 0);
           amount = calm() ? race.drift : approach(amount, race.drift, 14, dt);
-          // Suunnanvaihdossa kulma käy nollassa, mutta drifti jatkuu.
-          const next = race.rate > 0 ? situation(race.rate, speed) : tally.label;
-          if (next !== tally.label && hold <= 0) {
+          tally.multiplier = race.multiplier;
+          const labels = activeLabels(race);
+          // Päättyneen bonuksen teksti ei jää näkyviin.
+          const [next = ''] = labels;
+          if (next !== tally.label && (hold <= 0 || !labels.includes(tally.label))) {
             tally.label = next;
             hold = LABEL_HOLD;
           }
@@ -83,6 +81,7 @@ export function createScoreTally({ calm = () => false } = {}) {
     },
     phase: 'idle',
     label: '',
+    multiplier: 1, // käynnissä olevan driftin kerroin
     amount: 0, // driftin pisteet
     total: 0, // kokonaispisteet
     level: 0, // palkin täyttö 0…1

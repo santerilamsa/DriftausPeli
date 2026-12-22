@@ -173,7 +173,8 @@
   margin: 0;
 }
 .result-score,
-.result-details {
+.result-details,
+.result-bonuses {
   margin: 0;
 }
 .result-score {
@@ -181,8 +182,9 @@
   font-size: 2rem;
   font-weight: 700;
 }
-.result-details {
+.result-bonuses {
   margin-bottom: 0.75rem;
+  color: var(--quiet);
 }
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
 @media (max-height: 1050px) {

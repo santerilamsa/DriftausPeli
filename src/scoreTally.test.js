@@ -3,14 +3,16 @@ import { test } from 'node:test';
 import { createScoreTally } from './scoreTally.js';
 
 const DT = 1 / 60;
-const newRace = () => ({ score: 0, drift: 0, rate: 0, lost: 0 });
+/** Bonukset ja niistä laskettu kerroin. */
+const bonus = ({ long = 0, speed = 0, wall = 0 }) => ({ bonus: { long, speed, wall }, multiplier: 1 + long + speed + wall });
+const newRace = () => ({ score: 0, drift: 0, rate: 0, lost: 0, ...bonus({}) });
 
 function setup(options) {
   const race = newRace();
   const tally = createScoreTally(options);
-  const run = (seconds, state = {}, speed = 15) => {
+  const run = (seconds, state = {}) => {
     Object.assign(race, state);
-    for (let i = 0; i < Math.round(seconds / DT); i++) tally.update(race, speed, DT);
+    for (let i = 0; i < Math.round(seconds / DT); i++) tally.update(race, DT);
   };
   run(DT);
   return { race, tally, run };
@@ -41,27 +43,39 @@ test('palkki seuraa pisteiden kertymää ja tyhjenee luisun loputtua', () => {
   assert.equal(tally.level, 0);
 });
 
-test('teksti kertoo tilanteen eikä vilku', () => {
+test('teksti kertoo, mistä bonus tulee, ja näkyy vain bonuksen aikana', () => {
   const { tally, run } = setup();
   run(1, { drift: 50, rate: 0.4 });
-  assert.equal(tally.label, 'Drifti');
-  run(1, {}, 30);
-  assert.equal(tally.label, 'Kova vauhti');
-  run(1, { rate: 0.7 }, 30);
-  assert.equal(tally.label, 'Jyrkkä kulma');
-  run(1, { rate: 1 });
-  assert.equal(tally.label, 'Täysi kulma');
-  run(0.3, { rate: 0 });
-  assert.equal(tally.label, 'Täysi kulma'); // suunnanvaihto
+  assert.deepEqual([tally.phase, tally.label, tally.multiplier], ['drift', '', 1]);
+  run(DT, bonus({ long: 0.5 }));
+  assert.deepEqual([tally.label, tally.multiplier], ['Pitkä drifti', 1.5]);
+  run(1, bonus({ long: 0.5, speed: 1 }));
+  assert.deepEqual([tally.label, tally.multiplier], ['Kova vauhti', 2.5]);
+  run(1, bonus({ long: 0.5, speed: 1, wall: 1.5 }));
+  assert.deepEqual([tally.label, tally.multiplier], ['Seinän vieressä', 4]);
+  run(DT, bonus({ long: 0.5 }));
+  assert.equal(tally.label, 'Pitkä drifti'); // päättyneen bonuksen teksti ei jää
+  run(DT, { rate: 0 });
+  assert.deepEqual([tally.phase, tally.label, tally.multiplier], ['drift', '', 1.5]); // suunnanvaihto
+  run(DT, { rate: 0.4 });
+  assert.equal(tally.label, 'Pitkä drifti');
+  run(DT, bonus({}));
+  assert.equal(tally.label, '');
+});
 
-  let changes = 0;
+test('teksti ei vilku, kun kaksi bonusta on voimassa vuorotellen', () => {
+  const { tally, run } = setup();
+  run(1, { drift: 50, rate: 0.4 });
+  run(1, bonus({ long: 1 }));
+  let steady = 0;
   let last = tally.label;
   for (let i = 0; i < 60; i++) {
-    run(DT, { rate: i % 2 ? 0.64 : 0.66 });
-    if (tally.label !== last) changes++;
+    // Pitkä drifti jatkuu koko ajan, vauhti käy rajalla.
+    run(DT, bonus({ long: 1, speed: i % 2 ? 0.5 : 0 }));
+    if (tally.label !== last) steady++;
     last = tally.label;
   }
-  assert.ok(changes <= 2, `${changes} vaihtoa sekunnissa`);
+  assert.ok(steady <= 4, `${steady} vaihtoa sekunnissa`);
 });
 
 test('päättynyt drifti siirtyy kokonaispisteisiin', () => {
@@ -104,7 +118,7 @@ test('törmäys ilman driftiä ei näytä mitään', () => {
 test('uusi ajo alkaa nollasta', () => {
   const { tally, run } = setup();
   run(2, { score: 700, drift: 200, rate: 0.8, lost: 50 });
-  tally.update(newRace(), 0, DT);
+  tally.update(newRace(), DT);
   assert.deepEqual([tally.phase, tally.amount, tally.total, tally.level], ['idle', 0, 0, 0]);
 });
 

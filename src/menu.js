@@ -72,6 +72,7 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
       <h2>Maalissa</h2>
       <p class="result-score"></p>
       <p class="result-details"></p>
+      <p class="result-bonuses"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
@@ -119,9 +120,9 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
   }
 
   function showRecords() {
-    for (const element of root.querySelectorAll('[data-record]')) {
-      const record = readRecord(element.dataset.record);
-      element.textContent = record ? `Ennätys ${points(record)}` : '';
+    for (const level of levels) {
+      const record = readRecord(level);
+      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${points(record)}` : '';
     }
   }
 
@@ -130,6 +131,11 @@ export function createMenu({ levels, cars, onSelectLevel, onSelectCar, onPlay, o
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
         `${isRecord ? 'Uusi ennätys! ' : ''}Paras drifti ${points(race.bestDrift)}. Aika ${time(race.time)}.`;
+      const { long, speed, wall } = race.earned;
+      const bonuses = [['pitkä drifti', long], ['kova vauhti', speed], ['seinän vieressä', wall]]
+        .filter(([, value]) => value >= 1)
+        .map(([name, value]) => `${name} ${Math.round(value).toLocaleString('fi-FI')}`);
+      root.querySelector('.result-bonuses').textContent = bonuses.length ? `Bonuksista: ${bonuses.join(', ')}.` : '';
     },
 
     /** Peliohjaimen toiminto valikossa: up, down, left, right, accept tai back. */
