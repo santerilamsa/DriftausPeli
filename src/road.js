@@ -53,14 +53,16 @@ function ribbon(samples, from, to, material) {
   return mesh;
 }
 
-export function createRoad({ samples }) {
+/** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
+export function createRoad({ samples }, surfaces) {
   const group = new THREE.Group();
   const half = ROAD_WIDTH / 2;
 
-  const gravel = new THREE.MeshLambertMaterial({ color: 0x3b382f });
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x34373c, roughness: 0.75 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.6 });
-  const yellow = new THREE.MeshStandardMaterial({ color: 0xd09a2c, roughness: 0.6 });
+  const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
+  const gravel = ground(0x3b382f, { wetness: 0, grain: 1.4 });
+  const asphalt = ground(0x2b2d31, { wetness: 1, grain: 0.9 });
+  const white = ground(0xb9bdc2, { wetness: 1, grain: 0.7 });
+  const yellow = ground(0xb98724, { wetness: 1, grain: 0.7 });
   const steel = new THREE.MeshStandardMaterial({
     color: 0x8b929a, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide,
   });
@@ -94,4 +96,16 @@ export function createRoad({ samples }) {
   }
   group.add(posts);
   return group;
+}
+
+/** Metsän pohja tien ympärillä. */
+export function createGround(surfaces) {
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(1200, 1200),
+    surfaces.apply(new THREE.MeshLambertMaterial({ color: 0x23261a }), { wetness: 0, grain: 1.6 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(-120, 0, -50);
+  ground.receiveShadow = true;
+  return ground;
 }

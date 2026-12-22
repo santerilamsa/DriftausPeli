@@ -43,3 +43,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 7. Rengassavu ja jarrutusjäljet
 - [x] 8. Törmäykset kaiteisiin
 - [x] 9. Äänet
+- [x] 10. Aidompi maisema: kuuset, märkä tie, sumu ja yötaivas

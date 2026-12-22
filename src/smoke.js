@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FOG_AMOUNT } from './atmosphere.js';
 import { velocityOf, wheelPositions } from './vehicle.js';
 
 const MAX_PUFFS = 140;
@@ -33,7 +34,9 @@ const vertexShader = /* glsl */ `
   varying float vAlpha;
   varying float vLight;
   varying float vDepth;
+  varying float vHeight;
   void main() {
+    vHeight = center.y;
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     float c = cos(look.z), s = sin(look.z);
     view.xy += mat2(c, s, -s, c) * position.xy * look.x;
@@ -49,18 +52,18 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 fogColor;
-  uniform float fogDensity;
   varying vec2 vUv;
   varying float vAlpha;
   varying float vLight;
   varying float vDepth;
+  varying float vHeight;
+  ${FOG_AMOUNT}
   void main() {
     float alpha = texture2D(map, vUv).a * vAlpha;
     if (alpha < 0.004) discard;
     // Yläreuna saa enemmän valoa kuin alareuna.
     vec3 color = vec3(0.80, 0.86, 0.96) * vLight * (0.75 + 0.5 * vUv.y);
-    float fog = 1.0 - exp(-fogDensity * fogDensity * vDepth * vDepth);
-    gl_FragColor = vec4(mix(color, fogColor, fog), alpha);
+    gl_FragColor = vec4(mix(color, fogColor, fogAmount(vDepth, vHeight)), alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -70,7 +73,7 @@ const fragmentShader = /* glsl */ `
  * Luisuvien takarenkaiden savu yhtenä piirtokutsuna.
  * brightnessAt(x, z) kertoo katuvalojen kirkkauden välillä 0–1.
  */
-export function createSmoke(fog, brightnessAt) {
+export function createSmoke(fogColor, brightnessAt) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = quad.index;
@@ -87,8 +90,7 @@ export function createSmoke(fog, brightnessAt) {
     fragmentShader,
     uniforms: {
       map: { value: createPuffTexture() },
-      fogColor: { value: fog.color },
-      fogDensity: { value: fog.density },
+      fogColor: { value: new THREE.Color(fogColor) },
     },
     transparent: true,
     depthWrite: false,
