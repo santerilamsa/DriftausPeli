@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { onlyNear } from './detail.js';
 import { distanceToRoad } from './proximity.js';
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -238,6 +239,28 @@ export function repeatModel(geometry, material, places) {
     mesh.setColorAt(i, color.set(tint));
   });
   return mesh;
+}
+
+const TYRE_CHUNK = 48; // pinoja yhdessä piirtokutsussa
+
+/** Kolmen renkaan pinot: { x, z, color }. Peräkkäiset pinot piirretään yhdessä, joten niiden pitää olla lähellä toisiaan. */
+export function createTyreStacks(places) {
+  const profile = [];
+  for (let tyre = 0; tyre < 3; tyre++) {
+    for (const [radius, height] of [[0.4, 0], [0.5, 0.07], [0.5, 0.2], [0.4, 0.27]]) {
+      profile.push(new THREE.Vector2(radius, tyre * 0.28 + height));
+    }
+  }
+  profile.push(new THREE.Vector2(0.2, 0.83));
+  const geometry = new THREE.LatheGeometry(profile, 10);
+  const plain = new THREE.CylinderGeometry(0.48, 0.48, 0.83, 6).translate(0, 0.415, 0);
+  const material = new THREE.MeshLambertMaterial();
+  const group = new THREE.Group();
+  for (let first = 0; first < places.length; first += TYRE_CHUNK) {
+    const chunk = places.slice(first, first + TYRE_CHUNK);
+    group.add(onlyNear([repeatModel(geometry, material, chunk)], 50, repeatModel(plain, material, chunk)));
+  }
+  return group;
 }
 
 /** Laatikoista koottu kappale yhdellä piirtokutsulla. parts: [koko, paikka, väri, kallistus]. */

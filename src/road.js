@@ -28,8 +28,8 @@ export function createTrack(points) {
   return { samples, length };
 }
 
-/** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. */
-function ribbon(samples, from, to, material, open = false) {
+/** Tietä seuraava nauha kahden poikkileikkauspisteen [sivusiirtymä, korkeus] välissä. Sivusiirtymä voi olla myös funktio näytepisteen numerosta. */
+export function ribbon(samples, from, to, material, open = false) {
   const vertices = [];
   const uvs = []; // sivusiirtymä ja matka metreinä
   const indices = [];
@@ -40,7 +40,8 @@ function ribbon(samples, from, to, material, open = false) {
   const last = open ? count - 1 : count;
   for (let i = 0; i <= last; i++) {
     const { position, right } = samples[i % count];
-    for (const [offset, height] of [from, to]) {
+    for (const [place, height] of [from, to]) {
+      const offset = typeof place === 'function' ? place(i % count) : place;
       vertices.push(position.x + right.x * offset, height, position.z + right.z * offset);
       uvs.push(offset, i * spacing);
     }
@@ -61,14 +62,14 @@ function ribbon(samples, from, to, material, open = false) {
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [] }, { color: groundColor, look }) {
+export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], racingLine }, { color: groundColor, look }) {
   const group = new THREE.Group();
   const half = ROAD_WIDTH / 2;
 
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
-  const edge = pavement ? 'gutter' : verge;
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, edge });
+  const edge = racingLine ? null : pavement ? 'gutter' : verge;
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, edge, racing: Boolean(racingLine) });
   const paint = { wetness, snow, grain: 0.3, asphalt: true, paintedOn: asphaltColor };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
@@ -91,7 +92,9 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
       group.add(ribbon(samples, ...(side < 0 ? [[-to, height], [-from, height]] : [[from, height], [to, height]]), material));
     }
   };
-  if (pavement) {
+  if (racingLine) {
+    // Kilparadan reunat tekee createCircuit.
+  } else if (pavement) {
     // Reunakivi ja laatoitettu jalkakäytävä
     const slabs = ground(pavement, { wetness: 0, grain: 0.7, paving: true });
     const kerb = ground(0x8d8d92, { wetness: 0, grain: 0.7 });
@@ -106,10 +109,17 @@ export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge
   const line = (center, width, material) =>
     ribbon(samples, [center - width / 2, 0.06], [center + width / 2, 0.06], material);
 
+  const surface = ribbon(samples, [-half, 0.04], [half, 0.04], asphalt);
+  if (racingLine) {
+    const sides = surface.geometry.getAttribute('position').count;
+    surface.geometry.setAttribute('racing', new THREE.Float32BufferAttribute(
+      Array.from({ length: sides }, (_, i) => racingLine[(i >> 1) % racingLine.length]), 1,
+    ));
+  } else {
+    group.add(line(-0.17, 0.14, yellow), line(0.17, 0.14, yellow));
+  }
   group.add(
-    ribbon(samples, [-half, 0.04], [half, 0.04], asphalt),
-    line(-0.17, 0.14, yellow),
-    line(0.17, 0.14, yellow),
+    surface,
     line(-half + 0.45, 0.16, white),
     line(half - 0.45, 0.16, white),
   );

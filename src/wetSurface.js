@@ -39,6 +39,15 @@ const LOOKS = {
       float sand = texture2D(asphaltMap, vGround.zx * 0.71).r;
       return base * (0.35 + 1.0 * stone + 0.75 * sand);
     }`,
+  /** Lyhyeksi leikattu nurmi: leikkuuraidat, korsien vaihtelu ja kellastuneita läiskiä. */
+  grass: /* glsl */ `
+    vec3 grassLook(vec3 base) {
+      vec3 blades = texture2D(litterMap, vGround.xz * 0.47).rgb;
+      float clumps = texture2D(litterMap, vGround.zx * 0.093 + 0.21).g;
+      float mown = smoothstep(-0.25, 0.25, sin((vGround.x + 0.6 * vGround.z) * 0.62));
+      vec3 color = base * mix(vec3(1.0), vec3(1.5, 1.12, 0.8), smoothstep(0.5, 0.68, patches));
+      return color * (0.35 + 3.4 * blades.g) * (0.55 + 2.0 * clumps) * (0.88 + 0.24 * mown);
+    }`,
 };
 
 /**
@@ -82,21 +91,23 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
      * asphalt tekee pinnasta karkean tien: uv on silloin (sivusiirtymä, matka) metreinä. paintedOn on väri,
      * joka paljastuu kuluneen maalin alta. edge on soran väri, johon tien reuna murenee, tai 'gutter' eli
      * kadun likainen vesiuoma. paving latoo pinnan kivilaatoista. look on maan pinta (LOOKS), ja into on
-     * { color, look }, johon pientareen ulkoreuna sulautuu epätasaisesti.
+     * { color, look }, johon pientareen ulkoreuna sulautuu epätasaisesti. racing on kilparadan ehjä asfaltti,
+     * jossa kumi on tummentanut ajolinjan; linjan sivusiirtymä on geometrian attribuutissa racing.
      */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null }) {
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false }) {
       material.userData.ground = true;
       const wet = wetness > 0;
       const looks = [...new Set([look, into?.look])].filter(Boolean);
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nvarying vec2 vRoad;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvRoad = uv;');
+          .replace('#include <common>', `#include <common>\nvarying vec3 vGround;\nvarying vec2 vRoad;${racing ? '\nattribute float racing;\nvarying float vLine;' : ''}`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvRoad = uv;${racing ? '\nvLine = racing;' : ''}`);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
             varying vec3 vGround;
             varying vec2 vRoad;
+            ${racing ? 'varying float vLine;' : ''}
             uniform sampler2D wetNoise;
             uniform sampler2D asphaltMap;
             uniform sampler2D wearMap;
@@ -113,8 +124,15 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             patches = texture2D(wetNoise, vGround.xz * 0.021).g;
             ${asphalt ? /* glsl */ `
               // Renkaiden kiillottamat ajourat kummallakin kaistalla. Vesi kerääntyy uriin ja tien reunoille.
-              float track = abs(abs(abs(vRoad.x) - 3.0) - 0.8);
-              float polished = exp(-track * track * 9.0);
+              ${racing ? /* glsl */ `
+                float track = vRoad.x - vLine;
+                float polished = exp(-track * track * 0.2);
+                // Kumi on tarttunut pitkinä vetoina ajosuuntaan.
+                float rubber = polished * (0.45 + 1.1 * texture2D(wetNoise, vec2(vRoad.x * 0.31, vRoad.y * 0.0031)).r);
+              ` : /* glsl */ `
+                float track = abs(abs(abs(vRoad.x) - 3.0) - 0.8);
+                float polished = exp(-track * track * 9.0);
+              `}
               float rim = smoothstep(4.4, 6.0, abs(vRoad.x));
               float hollow = patches + 0.035 * polished + 0.05 * rim + 0.05 * (fineNoise.r - 0.5);
             ` : 'float hollow = patches;'}
@@ -135,7 +153,9 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
                 diffuseColor.rgb = mix(${glslColor(paintedOn)}, diffuseColor.rgb, 0.15 + 0.85 * worn);
               ` : ''}
               diffuseColor.rgb *= 0.42 + 1.35 * mix(grit, 0.42, 0.55 * wear.b);
-              diffuseColor.rgb *= (1.0 - 0.16 * polished) * mix(1.0, wear.r, 0.45 + 0.55 * smoothstep(0.38, 0.55, patches)) * (0.4 + 1.2 * wear.g);
+              ${racing
+    ? 'diffuseColor.rgb *= (1.0 - 0.62 * rubber) * mix(1.0, wear.r, 0.3) * (0.8 + 0.4 * wear.g);'
+    : 'diffuseColor.rgb *= (1.0 - 0.16 * polished) * mix(1.0, wear.r, 0.45 + 0.55 * smoothstep(0.38, 0.55, patches)) * (0.4 + 1.2 * wear.g);'}
               ${edge === 'gutter' ? 'diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(5.2, 6.0, abs(vRoad.x) + 0.7 * (fineNoise.r - 0.5));' : ''}
               ${edge !== null && edge !== 'gutter' ? /* glsl */ `
                 float broken = smoothstep(5.72, 5.86, abs(vRoad.x) + 0.34 * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5) + 0.25 * (stones.r - 0.4));
@@ -211,7 +231,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}`;
       return material;
     },
   };

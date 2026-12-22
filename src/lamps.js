@@ -1,12 +1,18 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EDGE_OFFSET } from './road.js';
 import { tunnelRange } from './tunnel.js';
 
-const LAMP_SPACING = 28; // näytepisteitä lamppujen välissä
-const LAMP_HEIGHT = 7.5;
-const POLE_OFFSET = EDGE_OFFSET + 0.6; // tolppa ajettavan alueen ulkopuolella
-const ARM = POLE_OFFSET - 5.5; // varsi, joka tuo lampun tien reunan ylle
-const LAMP_BRIGHTNESS = 420;
+/**
+ * Valaisinten mitat (m): offset on tolpan etäisyys keskilinjasta, arm varren pituus tielle päin
+ * aim valon keskikohta lampusta tielle päin
+ * ja spacing näytepisteiden määrä valaisinten välissä.
+ */
+const STYLES = {
+  street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: EDGE_OFFSET - 4.9, aim: 1.9, halo: 6.5, brightness: 420 },
+  /** Kilparadan valonheitinmasto muurin takana. */
+  flood: { spacing: 23, height: 13.5, offset: EDGE_OFFSET + 2.5, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
+};
 const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
 
 function createGlowTexture() {
@@ -79,17 +85,18 @@ function createHaloMaterial(map, color) {
 }
 
 /** Tunnelissa valo tulee katosta, joten siellä lampuilla ei ole tolppaa. */
-export function createLamps({ samples }, lampColor, tunnel) {
+export function createLamps({ samples }, lampColor, tunnel, style = 'street') {
+  const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
   const group = new THREE.Group();
   const places = [];
   const standing = [];
   const [tunnelStart, tunnelEnd] = tunnelRange(tunnel, samples.length);
-  for (let i = 8; i < samples.length; i += LAMP_SPACING) {
+  for (let i = 8; i < samples.length; i += spacing) {
     const { position, right } = samples[i];
     const side = places.length % 2 === 0 ? 1 : -1;
     // Lampun paikallinen +x osoittaa tielle päin.
     const lamp = new THREE.Object3D();
-    lamp.position.copy(position).addScaledVector(right, side * POLE_OFFSET);
+    lamp.position.copy(position).addScaledVector(right, side * offset);
     lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);
     lamp.updateMatrix();
     places.push(lamp.matrix.clone());
@@ -104,35 +111,51 @@ export function createLamps({ samples }, lampColor, tunnel) {
     return mesh;
   };
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  repeat(new THREE.CylinderGeometry(0.07, 0.11, LAMP_HEIGHT, 8), metal, 0, LAMP_HEIGHT / 2);
-  repeat(new THREE.BoxGeometry(ARM, 0.09, 0.09), metal, ARM / 2, LAMP_HEIGHT);
-  repeat(
-    new THREE.BoxGeometry(0.8, 0.1, 0.28), new THREE.MeshBasicMaterial({ color: lampColor }), ARM, LAMP_HEIGHT - 0.06,
-  );
-
+  const bulbs = new THREE.MeshBasicMaterial({ color: lampColor });
   const glowTexture = createGlowTexture();
-  const beam = repeat(
-    new THREE.CylinderGeometry(0.3, 4.4, LAMP_HEIGHT - 0.2, 28, 1, true), createBeamMaterial(lampColor), ARM + 0.6, LAMP_HEIGHT / 2 - 0.05,
-  );
-  beam.renderOrder = 1;
+  if (style === 'flood') {
+    repeat(new THREE.CylinderGeometry(0.11, 0.24, height + 0.9, 8), metal, 0, height / 2 + 0.45);
+    repeat(new THREE.CylinderGeometry(0.42, 0.46, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x86857f }), 0, 0.35);
+    // Kaksi riviä heittimiä kallistettuna kohti rataa
+    const frames = [];
+    const lenses = [];
+    for (const row of [0, 1]) {
+      for (const z of [-1.35, -0.45, 0.45, 1.35]) {
+        const tilt = (geometry, out) => geometry.translate(0, out, 0).rotateZ(0.75).translate(row * -0.55, row * 0.75, z);
+        frames.push(tilt(new THREE.BoxGeometry(0.72, 0.26, 0.76), 0));
+        lenses.push(tilt(new THREE.BoxGeometry(0.6, 0.04, 0.64), -0.14));
+      }
+    }
+    frames.push(new THREE.BoxGeometry(0.12, 0.12, 3.6).translate(-0.5, 0.2, 0), new THREE.BoxGeometry(arm, 0.14, 0.14).translate(-arm / 2, 0.2, 0));
+    repeat(mergeGeometries(frames), metal, arm, height);
+    repeat(mergeGeometries(lenses), bulbs, arm, height);
+  } else {
+    repeat(new THREE.CylinderGeometry(0.07, 0.11, height, 8), metal, 0, height / 2);
+    repeat(new THREE.BoxGeometry(arm, 0.09, 0.09), metal, arm / 2, height);
+    repeat(new THREE.BoxGeometry(0.8, 0.1, 0.28), bulbs, arm, height - 0.06);
+    const beam = repeat(
+      new THREE.CylinderGeometry(0.3, 4.4, height - 0.2, 28, 1, true), createBeamMaterial(lampColor), arm + 0.6, height / 2 - 0.05,
+    );
+    beam.renderOrder = 1;
+  }
 
-  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(6.5, 6.5), createHaloMaterial(glowTexture, lampColor), standing.length);
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(halo, halo), createHaloMaterial(glowTexture, lampColor), standing.length);
   const head = new THREE.Vector3();
   standing.forEach((matrix, i) => {
-    head.set(ARM, LAMP_HEIGHT - 0.06, 0).applyMatrix4(matrix);
+    head.set(arm, height - 0.06, 0).applyMatrix4(matrix);
     halos.setMatrixAt(i, new THREE.Matrix4().setPosition(head));
   });
   halos.frustumCulled = false;
   group.add(halos);
   const heads = places.map((matrix) => ({
-    light: new THREE.Vector3(ARM, LAMP_HEIGHT - 0.2, 0).applyMatrix4(matrix),
-    target: new THREE.Vector3(ARM + 1.9, 0, 0).applyMatrix4(matrix),
+    light: new THREE.Vector3(arm, height - 0.2, 0).applyMatrix4(matrix),
+    target: new THREE.Vector3(arm + aim, 0, 0).applyMatrix4(matrix),
   }));
 
   const byDistance = (x, z) => heads
     .map((head) => ({ head, distance: Math.hypot(head.target.x - x, head.target.z - z) }))
     .sort((a, b) => a.distance - b.distance);
-  const reflectionColor = new THREE.Color(lampColor).multiplyScalar(LAMP_BRIGHTNESS);
+  const reflectionColor = new THREE.Color(lampColor).multiplyScalar(brightness);
 
   return {
     object: group,

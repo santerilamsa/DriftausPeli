@@ -198,7 +198,7 @@ function createSnowbanks(samples, random) {
 }
 
 /** Ristikkäiset kuvapinnat kaukana oleville puille ja ruohotuppaille. Korkeus on 1. */
-function createCrossedCards(planes, halfWidth, dark) {
+export function createCrossedCards(planes, halfWidth, dark) {
   const quads = new QuadBuilder();
   for (let i = 0; i < planes; i++) {
     const angle = (i / planes) * Math.PI;
@@ -231,7 +231,7 @@ function createTrunkMaterial(options = { color: 0x4a3a2c }) {
 }
 
 /** sprites: montako kuvaa tekstuurissa on vierekkäin ja mistä tämän lajin puu arpoo omansa. */
-function createFoliageMaterial(map, brightness, sprites = null) {
+export function createFoliageMaterial(map, brightness, sprites = null) {
   const material = new THREE.MeshLambertMaterial({
     map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true,
   });
