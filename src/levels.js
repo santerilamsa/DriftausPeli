@@ -24,7 +24,7 @@ export const LEVELS = [
       cabins: [[0.12, 1, 21], [0.24, -1, 19], [0.36, 1, 20], [0.43, -1, 19], [0.54, 1, 21], [0.66, 1, 19], [0.78, -1, 20], [0.9, 1, 19]], // osuus kierroksesta, puoli ja etäisyys tiestä
       moose: [0.09, 0.22, 0.39, 0.57, 0.71, 0.93],
       fog: 0x17212b,
-      sky: { zenith: 0x060f1d, hills: 1, aurora: 0, city: 0 },
+      sky: { zenith: 0x060f1d, hills: 1, aurora: 0, city: 0, overcast: 1 },
       ambient: { sky: 0x8495ab, ground: 0x23261f, intensity: 1.7 },
       moonlight: 0.7,
       lamps: 0xdce9ff,
@@ -49,7 +49,7 @@ export const LEVELS = [
       cabins: [[0.09, -1, 19], [0.19, 1, 20], [0.29, -1, 19], [0.38, 1, 20], [0.51, 1, 19], [0.63, -1, 20], [0.74, 1, 19], [0.87, -1, 19]],
       moose: [0.06, 0.33, 0.55, 0.78],
       fog: 0x1a2a3d,
-      sky: { zenith: 0x071426, hills: 1, aurora: 1, city: 0 },
+      sky: { zenith: 0x071426, hills: 1, aurora: 1, city: 0, overcast: 0.6 },
       ambient: { sky: 0x86a6d6, ground: 0x50607a, intensity: 1.5 },
       moonlight: 1,
       lamps: 0xffe2b8,
@@ -98,7 +98,7 @@ export const LEVELS = [
       tunnel: [0.515, 0.603], // osuus kierroksesta
       square: { x: -193, z: -98, radius: 35.5 }, // aukio, jonka rata kiertää
       fog: 0x1b1728,
-      sky: { zenith: 0x090a18, hills: 0, aurora: 0, city: 1 },
+      sky: { zenith: 0x090a18, hills: 0, aurora: 0, city: 1, overcast: 1 },
       ambient: { sky: 0x8a86b0, ground: 0x2a2230, intensity: 1.35 },
       moonlight: 0.5,
       lamps: 0xffd9b0,

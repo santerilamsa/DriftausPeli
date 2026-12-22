@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createSky } from './atmosphere.js';
 import { PIT_SIDE, findRacingLine, isOutside, pitLaneAt, planCircuit } from './circuitPlan.js';
 import { overlaps, planCity } from './city.js';
 import { placeEdges, planMasts, planYard } from './harbour.js';
@@ -17,6 +18,15 @@ const levelOf = (id) => {
   const track = trackOf(level);
   return { samples: track.samples, track, theme: level.theme };
 };
+
+test('kentällä, jolla sataa vettä tai lunta, ei ole tähtiä eikä kuuta', () => {
+  for (const { id, theme } of LEVELS) {
+    const falling = Boolean(theme.rain) || theme.scenery === 'winter';
+    const { stars, overcast } = createSky(theme, null).material.uniforms;
+    assert.equal(stars.value, falling ? 0 : 1, id);
+    assert.equal(overcast.value > 0, falling, id);
+  }
+});
 
 test('roadside: +x osoittaa tielle', () => {
   const sample = { position: { x: 0, z: 0 }, right: { x: 1, z: 0 } };
