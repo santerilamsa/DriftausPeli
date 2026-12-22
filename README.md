@@ -64,3 +64,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --car kulma --out public
 - [x] 23. Valikon väri
 - [x] 24. Neljäs kenttä: Kaupunki
 - [x] 25. Vauhdin tuntu: elävä kamera ja reunojen sumennus
+- [x] 26. Autot heijastavat ympäristönsä valot

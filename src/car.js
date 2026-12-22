@@ -3,8 +3,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
 const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'decal', 'trim', 'plate', 'steel']);
+// Ympäristön heijastus: suoraan edestä katsottuna ja kirkkaus
+const MIRRORS = {
+  paint: { facing: 0.16, gloss: 1 },
+  stripe: { facing: 0.12, gloss: 0.9 },
+  glass: { facing: 0.2, gloss: 1 },
+  tailDark: { facing: 0.08, gloss: 0.8 },
+};
 const FRONT = -2.3;
 const ROAD_LEVEL = 0.05;
+const BEAM = 900; // ajovalojen kirkkaus
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
 const FRONT_PARTS = ['WheelFL', 'WheelFR', 'CaliperFL', 'CaliperFR'];
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
@@ -59,15 +67,17 @@ function createContactShadow() {
   return shadow;
 }
 
+/** Kirkkaasta keskustasta häipyvä hehku. */
+const createGlowMap = () => createGradient(128, 128, (context) => {
+  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+  [[0, 0.75], [0.12, 0.42], [0.35, 0.12], [0.7, 0.025], [1, 0]].forEach(([at, alpha]) =>
+    gradient.addColorStop(at, `rgba(255,255,255,${alpha})`));
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+});
+
 /** Takavalojen hehku kameran linssissä. */
-function createTailGlow() {
-  const map = createGradient(128, 128, (context) => {
-    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-    [[0, 0.75], [0.12, 0.42], [0.35, 0.12], [0.7, 0.025], [1, 0]].forEach(([at, alpha]) =>
-      gradient.addColorStop(at, `rgba(255,255,255,${alpha})`));
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 128, 128);
-  });
+function createTailGlow(map) {
   const material = new THREE.SpriteMaterial({
     map, color: 0xff2a14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   });
@@ -85,6 +95,23 @@ function createTailGlow() {
       glow.children.forEach((sprite) => sprite.scale.setScalar(1.1 + 0.5 * strength));
     },
   };
+}
+
+/** Ajovalojen hehku umpioiden kohdalla. Edestä katsottuna se on kirkkain. */
+function createHeadGlow(map, model) {
+  const box = new THREE.Box3();
+  model.traverse((object) => {
+    if (object.isMesh && object.material.name === 'head') box.expandByObject(object);
+  });
+  const material = new THREE.SpriteMaterial({
+    map, color: 0xdfeaff, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  return [-1, 1].map((side) => {
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(side * (box.max.x - 0.13), (box.min.y + box.max.y) / 2, box.min.z - 0.08);
+    sprite.scale.setScalar(1.5);
+    return sprite;
+  });
 }
 
 /** Ajossa tarttunut lika: helmoissa, pyörien takana ja perässä. Lika peittää myös kiillon. */
@@ -132,18 +159,21 @@ function readParts(model, frontSpin, rearSpin) {
   });
   let tail = null;
   model.traverse(({ material }) => {
-    if (material?.name === 'tail') tail = material;
+    if (material?.name !== 'tail') return;
+    tail = material;
+    tail.emissive.setRGB(1, 0, 0.004); // kirkas punainen haalistuisi sävytyksessä oranssiksi
   });
-  return { model, body: model.getObjectByName('Body'), wheels, tail, tailIntensity: tail.emissiveIntensity };
+  return { model, body: model.getObjectByName('Body'), wheels, tail, tailIntensity: tail.emissiveIntensity * 0.55 };
 }
 
 /**
  * Pelaajan auto. Keula osoittaa paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0.
  * Malli vaihdetaan show-kutsulla, ja jo ladatut mallit pysyvät muistissa.
  */
-export function createCar(renderer, noise, prepare) {
+export function createCar(renderer, noise, surroundings, prepare) {
   const loader = new GLTFLoader();
   const envMap = createReflections(renderer);
+  const glowMap = createGlowMap();
   const frontSpin = new THREE.Quaternion();
   const rearSpin = new THREE.Quaternion();
   const turn = new THREE.Quaternion();
@@ -159,28 +189,34 @@ export function createCar(renderer, noise, prepare) {
       material.envMap = envMap;
       if (material.name === 'paint') {
         material.roughness = 0.15;
-        material.envMapIntensity = 1.25;
+        material.envMapIntensity = 0.8;
       }
       if (DIRTY_MATERIALS.has(material.name) && !material.userData.dirty) {
         material.userData.dirty = true;
         addDirt(material, noise);
+      }
+      if (MIRRORS[material.name] && !material.userData.mirror) {
+        material.userData.mirror = true;
+        surroundings.apply(material, { ...MIRRORS[material.name], dirty: DIRTY_MATERIALS.has(material.name) });
       }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
       object.castShadow = SHADOW_MATERIALS.has(material.name);
       if (material.transparent) material.depthWrite = false;
     });
     prepare(model);
+    model.getObjectByName('Body').add(...createHeadGlow(glowMap, model));
     return readParts(model, frontSpin, rearSpin);
   }
 
   const car = new THREE.Group();
 
   // Molempien ajovalojen yhteinen valokeila
-  const beam = new THREE.SpotLight(0xe8f0ff, 900, 70, 0.45, 0.7, 1.8);
+  const beam = new THREE.SpotLight(0xe8f0ff, BEAM, 70, 0.45, 0.7, 1.8);
   beam.position.set(0, 0.62, FRONT - 0.1);
   beam.target.position.set(0, 0, -18);
-  const tailGlow = createTailGlow();
-  car.add(beam, beam.target, createContactShadow(), tailGlow.object);
+  const tailGlow = createTailGlow(glowMap);
+  const shadow = createContactShadow();
+  car.add(beam, beam.target, shadow, tailGlow.object);
   let brakeLight = 0;
 
   /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
@@ -230,5 +266,11 @@ export function createCar(renderer, noise, prepare) {
     return TAIL_LIGHTS.map((place) => ({ position: car.localToWorld(place.clone()), color }));
   }
 
-  return { object: car, show, applyVehicle, tailLights };
+  /** Piilottaa auton ympäristökuvien ajaksi. Valo jää paikalleen sammutettuna, jotta varjostimia ei käännetä uudelleen. */
+  function setVisible(visible) {
+    beam.intensity = visible ? BEAM : 0;
+    for (const part of [parts?.model, shadow, tailGlow.object]) if (part) part.visible = visible;
+  }
+
+  return { object: car, setVisible, show, applyVehicle, tailLights };
 }
