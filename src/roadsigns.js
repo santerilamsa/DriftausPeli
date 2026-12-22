@@ -94,6 +94,7 @@ export function createRoadsigns({ samples }, { snowy = false, posts = true, moos
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vEmissiveMapUv.x = (uv.x + image) / 3.0;');
     };
     material.customProgramCacheKey = () => 'roadsign';
+    material.userData.retro = 3; // heijastava kalvo hohtaa ajovaloissa
     geometry.setAttribute('image', new THREE.InstancedBufferAttribute(Float32Array.from(boards, ({ image }) => image), 1));
     const faces = new THREE.InstancedMesh(geometry, material, boards.length);
     boards.forEach(({ x, y, z, turn, size }, i) => {
@@ -118,7 +119,11 @@ export function createRoadsigns({ samples }, { snowy = false, posts = true, moos
       ? [[0.045, tall, 0xb8561c], [0.05, 0.14, 0xffffff, tall - 0.25]]
       : [[0.11, tall, 0xc9ccca], [0.118, 0.24, 0x17181a, tall - 0.28], [0.122, 0.13, 0xffffff, tall - 0.23]];
     parts.forEach(([width, height, color, base = 0], part) => {
-      const material = part === parts.length - 1 ? new THREE.MeshBasicMaterial({ color: 0x9aa4ac }) : new THREE.MeshLambertMaterial({ color });
+      const material = new THREE.MeshLambertMaterial({ color });
+      if (part === parts.length - 1) {
+        material.emissive.set(0x4a5054);
+        material.userData.retro = 6;
+      }
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(width, height, width).translate(0, base + height / 2, 0), material, places.length);
       places.forEach(({ x, z, turn }, i) => mesh.setMatrixAt(i, dummy.matrix.makeRotationY(turn).setPosition(x, 0, z)));
       group.add(mesh);

@@ -90,7 +90,7 @@ export const SKY_COLOR = /* glsl */ `
 
     vec3 cell = floor(d * 330.0);
     float star = step(0.9955, hash(cell)) * smoothstep(0.5, 0.05, length(fract(d * 330.0) - 0.5));
-    color += vec3(0.55, 0.62, 0.75) * star * smoothstep(0.12, 0.4, up) * (0.3 + 0.7 * hash(cell + 7.0));
+    color += (1.0 - 0.8 * city) * vec3(0.55, 0.62, 0.75) * star * smoothstep(0.12, 0.4, up) * (0.3 + 0.7 * hash(cell + 7.0));
 
     float a = atan(d.x, d.z);
     if (aurora > 0.0) {
@@ -118,12 +118,14 @@ export const SKY_COLOR = /* glsl */ `
       float window = step(0.8, hash(vec3(floor(grid), 4.0))) * step(0.3, fract(grid.x)) * step(0.4, fract(grid.y));
       color = mix(color, horizon * 0.5 + window * vec3(0.5, 0.33, 0.15), step(d.y, roof));
     }
-    float ridge = 0.075 + 0.028 * sin(a * 3.0 + 1.0) + 0.018 * sin(a * 7.0 + 4.0)
-      + 0.006 * sin(a * 23.0) + 0.003 * abs(sin(a * 190.0)) + 0.002 * abs(sin(a * 411.0));
-    // Kaukainen, usvan läpi näkyvä harjanne lähemmän takana
-    float far = 0.135 + 0.035 * sin(a * 2.0 + 2.2) + 0.022 * sin(a * 5.0 + 0.6) + 0.003 * sin(a * 31.0) + 0.0015 * abs(sin(a * 263.0)) + 0.001 * abs(sin(a * 617.0));
-    color = mix(horizon * mix(1.75, 1.15, smoothstep(0.04, far, d.y)), color, max(smoothstep(far - 0.003, far + 0.003, d.y), 1.0 - hills));
-    color = mix(horizon * 0.62, color, max(smoothstep(ridge - 0.002, ridge + 0.002, d.y), 1.0 - hills));
+    if (hills > 0.0) {
+      float ridge = 0.075 + 0.028 * sin(a * 3.0 + 1.0) + 0.018 * sin(a * 7.0 + 4.0)
+        + 0.006 * sin(a * 23.0) + 0.003 * abs(sin(a * 190.0)) + 0.002 * abs(sin(a * 411.0));
+      // Kaukainen, usvan läpi näkyvä harjanne lähemmän takana
+      float far = 0.135 + 0.035 * sin(a * 2.0 + 2.2) + 0.022 * sin(a * 5.0 + 0.6) + 0.003 * sin(a * 31.0) + 0.0015 * abs(sin(a * 263.0)) + 0.001 * abs(sin(a * 617.0));
+      color = mix(horizon * mix(1.75, 1.15, smoothstep(0.04, far, d.y)), color, max(smoothstep(far - 0.003, far + 0.003, d.y), 1.0 - hills));
+      color = mix(horizon * 0.8, color, max(smoothstep(ridge - 0.002, ridge + 0.002, d.y), 1.0 - hills));
+    }
     color = mix(horizon, color, smoothstep(-0.01, mix(0.07, 0.015, city), d.y));
     return color;
   }

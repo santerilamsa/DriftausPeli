@@ -103,3 +103,12 @@ test('yhtenäinen osuus voi jatkua lähtöpaikan yli', () => {
   assert.deepEqual(findRuns(20, 1, () => true), [{ side: 1, first: 0, length: 20 }]);
   assert.deepEqual(findRuns(20, 1, () => false), []);
 });
+
+test('pudonneet kivet ovat ajettavan alueen ulkopuolella ja maassa', () => {
+  assert.ok(plan.stones.length > 150);
+  for (const { x, y, z, offset, scale } of plan.stones) {
+    assert.ok(offset - scale >= EDGE_OFFSET - 1e-9);
+    const near = Math.min(...samples.map(({ position }) => (Math.abs(position.y - y) < 4 ? flat(position, { x, z }) : Infinity)));
+    assert.ok(near - scale > EDGE_OFFSET - 0.4, `${near.toFixed(2)} m, kivi ${scale.toFixed(2)} m`);
+  }
+});

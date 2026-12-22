@@ -5,17 +5,19 @@ import { createCircuit, createFlatGround } from './circuit.js';
 import { findRacingLine, planCircuit } from './circuitPlan.js';
 import { createCity } from './city.js';
 import { createFinishLine } from './finishLine.js';
-import { createForest } from './forest.js';
+import { createForest, wind } from './forest.js';
 import { createHarbour } from './harbour.js';
 import { createLake } from './lake.js';
 import { createLamps } from './lamps.js';
 import { createMountain } from './mountain.js';
 import { planMountain } from './mountainPlan.js';
+import { createRainfall } from './rainfall.js';
 import { createRandom } from './random.js';
 import { createGround, createRoad } from './road.js';
 import { createSnowfall } from './snowfall.js';
 import { createHeightField, createTerrainTiles } from './terrain.js';
 import { trackOf } from './track.js';
+import { tunnelRange } from './tunnel.js';
 
 const LANE = 2.6; // oikean kaistan keskikohta
 
@@ -38,6 +40,9 @@ export function createWorld(level, surfaces) {
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
   const snowfall = snowy ? createSnowfall() : null;
+  const rainfall = theme.rain ? createRainfall(theme.rain) : null;
+  const [roofFrom, roofTo] = tunnelRange(theme.tunnel, track.samples.length);
+  const roofed = track.samples.slice(roofFrom, roofTo);
   const object = new THREE.Group();
   const sky = createSky(theme, surfaces.noise);
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
@@ -47,6 +52,7 @@ export function createWorld(level, surfaces) {
     scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
+  if (rainfall) object.add(rainfall.object);
   // Maisema pysyy paikallaan, joten kappaleiden paikat lasketaan vain kerran.
   object.updateMatrixWorld(true);
   object.traverse((part) => {
@@ -58,8 +64,10 @@ export function createWorld(level, surfaces) {
     object,
     track,
     lamps,
-    updateWeather(dt) {
+    updateWeather(dt, { x, z }) {
+      wind.value = (wind.value + dt) % 3600;
       snowfall?.update(dt);
+      rainfall?.update(dt, roofed.some(({ position }) => Math.hypot(position.x - x, position.z - z) < 9));
       city?.update(dt);
       for (const lake of lakes) lake.update(dt);
     },

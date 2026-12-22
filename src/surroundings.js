@@ -12,6 +12,32 @@ export function pickProbes(progress, count) {
   return { first, second: (first + 1) % count, mix: place - Math.floor(place) };
 }
 
+/** Ympäristökuvat varjostimessa. seenFrom katsoo kuvaa kohdasta at suuntaan ray ja korjaa kuvauspaikan eron. */
+export const PROBES = /* glsl */ `
+  uniform samplerCube probeA;
+  uniform samplerCube probeB;
+  uniform vec3 placeA;
+  uniform vec3 placeB;
+  uniform float probeMix;
+  vec3 seenFrom(samplerCube probe, vec3 place, vec3 at, vec3 ray, float blur, float lowest) {
+    vec3 from = at - place;
+    float along = dot(from, ray);
+    float t = -along + sqrt(max(along * along - dot(from, from) + ${(RADIUS ** 2).toFixed(1)}, 1.0));
+    vec3 toward = from + ray * t;
+    toward.y = max(toward.y, lowest);
+    return textureCube(probe, toward, blur).rgb;
+  }
+  /** lowest rajaa katseen: maan pinta ei saa peilata maata (m kuvauspaikan yläpuolella). */
+  vec3 surroundings(vec3 at, vec3 ray, float blur, float lowest) {
+    // Suurimman osan matkasta riittää yksi kuva; ristihäivytys tehdään kuvauspaikkojen puolivälissä.
+    float share = smoothstep(0.3, 0.7, probeMix);
+    vec3 seen = vec3(0.0);
+    if (share < 1.0) seen += (1.0 - share) * seenFrom(probeA, placeA, at, ray, blur, lowest);
+    if (share > 0.0) seen += share * seenFrom(probeB, placeB, at, ray, blur, lowest);
+    return seen;
+  }
+`;
+
 /**
  * Ympäristön heijastukset auton maalissa ja laseissa. Kentän varrelta kuvataan etukäteen pieniä
  * ympäristökuvia, joten ajon aikana maisemaa ei piirretä uudelleen.
@@ -38,6 +64,8 @@ export function createSurroundings(renderer, scene) {
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     setCarVisible(false);
+    // Märkä tie lukee samoja kuvia, eikä kuvaa voi lukea sitä piirrettäessä.
+    uniforms.probeA.value = uniforms.probeB.value = null;
     eye.renderTarget = targets[captured];
     eye.position.copy(places[captured]);
     eye.update(renderer, scene);
@@ -47,6 +75,8 @@ export function createSurroundings(renderer, scene) {
   }
 
   return {
+    uniforms,
+
     /** Uusi kenttä: kuvat otetaan uudelleen work-kutsuilla. */
     begin(track) {
       samples = track.samples;
@@ -92,25 +122,13 @@ export function createSurroundings(renderer, scene) {
         compile.call(material, shader, ...rest);
         Object.assign(shader.uniforms, uniforms);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', /* glsl */ `#include <common>
-            uniform samplerCube probeA;
-            uniform samplerCube probeB;
-            uniform vec3 placeA;
-            uniform vec3 placeB;
-            uniform float probeMix;
-            vec3 seenFrom(samplerCube probe, vec3 place, vec3 at, vec3 ray) {
-              vec3 from = at - place;
-              float along = dot(from, ray);
-              float t = -along + sqrt(max(along * along - dot(from, from) + ${(RADIUS ** 2).toFixed(1)}, 1.0));
-              return textureCube(probe, from + ray * t).rgb;
-            }
-          `)
+          .replace('#include <common>', `#include <common>\n${PROBES}`)
           .replace('#include <opaque_fragment>', /* glsl */ `
             {
               vec3 eyeRay = normalize(vViewPosition);
               vec3 bounce = inverseTransformDirection(reflect(-eyeRay, normal), viewMatrix);
               vec3 at = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-              vec3 mirrored = mix(seenFrom(probeA, placeA, at, bounce), seenFrom(probeB, placeB, at, bounce), probeMix);
+              vec3 mirrored = surroundings(at, bounce, 0.0, -1000.0);
               mirrored = min(mirrored, vec3(6.0));
               mirrored *= 1.0 + 1.6 * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
               float grazing = pow(1.0 - clamp(dot(normal, eyeRay), 0.0, 1.0), 5.0);

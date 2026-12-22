@@ -28,6 +28,7 @@ export const LEVELS = [
       ambient: { sky: 0x8495ab, ground: 0x23261f, intensity: 1.7 },
       moonlight: 0.7,
       lamps: 0xdce9ff,
+      rain: 0.35,
       road: { asphalt: 0x3d3e40, verge: 0x3b382f, wetness: 1, snow: 0 },
       ground: { color: 0x4a4a35, look: 'litter' },
     },
@@ -101,7 +102,8 @@ export const LEVELS = [
       ambient: { sky: 0x8a86b0, ground: 0x2a2230, intensity: 1.35 },
       moonlight: 0.5,
       lamps: 0xffd9b0,
-      lampPower: 0.8,
+      lampPower: 1.05,
+      rain: 0.8,
       road: {
         asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0, pavement: 0x46464c,
         crossings: [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985],
@@ -146,7 +148,7 @@ export const LEVELS = [
       lampStyle: 'flood',
       lampPower: 6, // mastot ovat korkealla ja kaukana ajoradasta
       road: { asphalt: 0x3f4043, verge: 0x3f4043, wetness: 0, snow: 0 },
-      ground: { color: 0x3c4f26, look: 'grass' },
+      ground: { color: 0x3f4729, look: 'grass' },
     },
   },
   {

@@ -14,7 +14,7 @@ export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15],
 const REFLECT_REACH = '150.0'; // heijastuksen suurin etäisyys kamerasta (m)
 const REFLECT_BELOW = 16; // tätä korkeammalla olevat valot eivät heijastu katuun
 const STREET = 0.075;
-const STRETCH = '0.5'; // heijastuksen venymä kyltin korkeuksina
+const STRETCH = '0.8'; // heijastuksen venymä kyltin korkeuksina
 
 /** R = valkoisena hehkuva putki, G = värillinen hehku sen ympärillä. */
 function createAtlas() {
@@ -215,18 +215,21 @@ function createReflectionMaterial(uniforms) {
         vec4 grain = texture2D(noise, street.xz * 0.42);
         float puddle = smoothstep(0.50, 0.62, texture2D(noise, street.xz * 0.021).g);
         vec2 uv = gl_FrontFacing ? vec2(1.0 - vSign.x, vSign.y) : vSign;
-        uv += (grain.ba - 0.5) * mix(0.55, 0.06, puddle);
+        uv += (grain.ba - 0.5) * mix(0.75, 0.07, puddle);
         // Korkeus kyltissä 0…1 ja siitä ylöspäin venymä, jossa valo hiipuu.
         float climb = dot(vSign - 0.5, vRise) + 0.5;
-        float over = max(climb - 0.75, 0.0);
+        float over = max(climb - 0.7, 0.0);
         vec2 turned = gl_FrontFacing ? vec2(-vRise.x, vRise.y) : vRise;
         uv -= turned * over * 0.9;
-        vec2 smear = turned * mix(0.24, 0.07, puddle);
-        float blur = mix(4.2, 1.6, puddle) + 2.0 * over;
+        vec2 smear = turned * mix(0.42, 0.10, puddle);
+        float blur = mix(5.0, 1.8, puddle) + 1.6 * over;
         vec3 color = (neon(uv + smear * 0.6, blur) + neon(uv - smear * 0.6, blur)) * 0.5;
         float beside = dot(vSign - 0.5, vRise.yx) + 0.5;
-        vec2 edge = vec2(smoothstep(0.0, 0.2, beside) * smoothstep(1.0, 0.8, beside), smoothstep(0.0, 0.35, climb) * smoothstep(1.5, 0.7, climb));
-        edge *= edge;
+        // Karhea pinta levittää valon ilman rajoja: kirkkain kohta on keskellä ja häntä venyy katsojaa kohti.
+        float middle = clamp(1.0 - 4.0 * (beside - 0.5) * (beside - 0.5) * mix(1.0, 0.75, puddle), 0.0, 1.0);
+        middle *= smoothstep(0.0, 0.12, beside) * smoothstep(1.0, 0.88, beside);
+        float tail = smoothstep(0.0, 0.5, climb) * exp(-1.9 * max(climb - 0.55, 0.0)) * smoothstep(1.8, 1.25, climb);
+        vec2 edge = vec2(middle * middle, tail);
         float facing = -normalize(ray).y;
         float fresnel = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
         float seen = length(ray);

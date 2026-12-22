@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBackdrop } from './mountainBackdrop.js';
 import { WALL_KIND, createSlopeMaterial, createWallMaterial } from './mountainMaterials.js';
+import { onlyNear } from './detail.js';
+import { createRock, createRockMaterial } from './forest.js';
 import { MOUNTAIN_MODELS, createMirrorTexture, createSignTexture } from './mountainModels.js';
 import { LAYBY, WALL, planMountain } from './mountainPlan.js';
 import { createMountainForest } from './mountainTrees.js';
-import { MODELS, buildModel, createPropMaterial, repeatModel } from './props.js';
+import { MODELS, buildModel, byArea, createPropMaterial, repeatModel } from './props.js';
+import { createRandom } from './random.js';
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 
 const CHUNK = 40; // näytepisteitä yhdessä tien vieruksen lohkossa
@@ -320,6 +323,10 @@ export function createMountain(track, surfaces, { ground, lamps, fog }, plan = p
   const drains = new THREE.Mesh(mergeGeometries(plan.walls.map((run) => sweep(samples, run, [[WALL - 1.0, 0.035], [WALL - 0.2, 0.035]]))), gutter);
   drains.receiveShadow = true;
   group.add(drains, createRails(shape, plan.rails), createTunnel(shape, wall, earth, lamps));
+
+  const rock = createRock(createRandom(5));
+  const boulders = createRockMaterial(surfaces.noise);
+  for (const area of byArea(plan.stones)) group.add(onlyNear([repeatModel(rock, boulders, area)], 70));
 
   const props = createPropMaterial();
   const models = { ...MOUNTAIN_MODELS, sedan: MODELS.sedan, van: MODELS.van };

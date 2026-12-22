@@ -72,7 +72,7 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
   const edge = racingLine ? null : pavement ? 'gutter' : verge;
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, edge, racing: Boolean(racingLine) });
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, edge, racing: Boolean(racingLine), strewn: look === 'litter' });
   const paint = { wetness, snow, grain: 0.3, asphalt: true, paintedOn: asphaltColor };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
@@ -99,7 +99,7 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
     // Kilparadan reunat tekee createCircuit.
   } else if (pavement) {
     // Reunakivi ja laatoitettu jalkakäytävä
-    const slabs = ground(pavement, { wetness: 0, grain: 0.7, paving: true });
+    const slabs = ground(pavement, { wetness: 0.55, grain: 0.7, paving: true });
     const kerb = ground(0x8d8d92, { wetness: 0, grain: 0.7 });
     beside(half + 0.2, EDGE_OFFSET + 3.5, 0.05, slabs);
     beside(half, half + 0.26, 0.058, kerb);

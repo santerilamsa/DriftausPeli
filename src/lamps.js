@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lampTone } from './lampLight.js';
 import { EDGE_OFFSET } from './road.js';
 import { tunnelRange } from './tunnel.js';
 
@@ -39,7 +40,9 @@ function createBeamMaterial(color) {
       varying float vFade;
       varying vec3 vNormalView;
       varying vec3 vToEye;
+      varying vec3 vTone;
       void main() {
+        vTone = instanceColor;
         mat4 placed = modelViewMatrix * instanceMatrix;
         vec4 view = placed * vec4(position, 1.0);
         vFade = uv.y;
@@ -53,12 +56,13 @@ function createBeamMaterial(color) {
       varying float vFade;
       varying vec3 vNormalView;
       varying vec3 vToEye;
+      varying vec3 vTone;
       void main() {
         float dist = length(vToEye);
         float edge = abs(dot(normalize(vNormalView), vToEye / dist));
         // Valo on kirkkainta kuvun alla ja häviää sumuun ennen maata. Reunat ovat pehmeät.
-        float strength = (0.05 * pow(vFade, 5.0) + 0.022 * vFade * vFade) * edge * edge * edge * exp(-dist * 0.012) * smoothstep(2.0, 9.0, dist);
-        gl_FragColor = vec4(color * strength, 1.0);
+        float strength = (0.05 * pow(vFade, 7.0) + 0.009 * vFade * vFade) * edge * edge * edge * edge * exp(-dist * 0.012) * smoothstep(2.0, 9.0, dist);
+        gl_FragColor = vec4(color * vTone * strength, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -106,10 +110,16 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
   if (spots) spots.forEach(stand);
   else for (let i = 8; i < samples.length; i += spacing) stand({ i, side: places.length % 2 === 0 ? 1 : -1 });
 
-  /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. */
-  const repeat = (geometry, material, x, y) => {
+  const lightOf = (matrix) => new THREE.Vector3(arm, height - 0.2, 0).applyMatrix4(matrix);
+  const tones = standing.map((matrix) => lampTone(lightOf(matrix)));
+
+  /** Sama osa jokaiseen lamppuun yhdellä piirtokutsulla. toned antaa osalle lampun oman sävyn. */
+  const repeat = (geometry, material, x, y, toned = false) => {
     const mesh = new THREE.InstancedMesh(geometry.translate(x, y, 0), material, standing.length);
-    standing.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    standing.forEach((matrix, i) => {
+      mesh.setMatrixAt(i, matrix);
+      if (toned) mesh.setColorAt(i, tones[i]);
+    });
     group.add(mesh);
     return mesh;
   };
@@ -131,13 +141,13 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
     }
     frames.push(new THREE.BoxGeometry(0.12, 0.12, 3.6).translate(-0.5, 0.2, 0), new THREE.BoxGeometry(arm, 0.14, 0.14).translate(-arm / 2, 0.2, 0));
     repeat(mergeGeometries(frames), metal, arm, height);
-    repeat(mergeGeometries(lenses), bulbs, arm, height);
+    repeat(mergeGeometries(lenses), bulbs, arm, height, true);
   } else {
     repeat(new THREE.CylinderGeometry(0.07, 0.11, height, 8), metal, 0, height / 2);
     repeat(new THREE.BoxGeometry(arm, 0.09, 0.09), metal, arm / 2, height);
-    repeat(new THREE.BoxGeometry(0.8, 0.1, 0.28), bulbs, arm, height - 0.06);
+    repeat(new THREE.BoxGeometry(0.8, 0.1, 0.28), bulbs, arm, height - 0.06, true);
     const beam = repeat(
-      new THREE.CylinderGeometry(0.3, 4.4, height - 0.2, 28, 1, true), createBeamMaterial(lampColor), arm + 0.6, height / 2 - 0.05,
+      new THREE.CylinderGeometry(0.3, 4.4, height - 0.2, 28, 1, true), createBeamMaterial(lampColor), arm + 0.6, height / 2 - 0.05, true,
     );
     beam.renderOrder = 1;
   }
@@ -147,11 +157,12 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
   standing.forEach((matrix, i) => {
     head.set(arm, height - 0.06, 0).applyMatrix4(matrix);
     halos.setMatrixAt(i, new THREE.Matrix4().setPosition(head));
+    halos.setColorAt(i, tones[i]);
   });
   halos.frustumCulled = false;
   group.add(halos);
   const heads = places.map((matrix) => ({
-    light: new THREE.Vector3(arm, height - 0.2, 0).applyMatrix4(matrix),
+    light: lightOf(matrix),
     target: new THREE.Vector3(arm + aim, 0, 0).applyMatrix4(matrix),
   }));
 
@@ -172,7 +183,7 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
       const { distance: next } = nearest[count];
       return nearest.slice(0, count).map(({ head, distance }) => ({
         position: head.light,
-        color: reflectionColor.clone().multiplyScalar(THREE.MathUtils.clamp((next - distance) / 15, 0, 1)),
+        color: lampTone(head.light).multiply(reflectionColor).multiplyScalar(THREE.MathUtils.clamp((next - distance) / 15, 0, 1)),
       }));
     },
   };

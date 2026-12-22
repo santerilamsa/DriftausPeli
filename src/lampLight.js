@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HEADLIGHT } from './headlights.js';
 
 const TEXEL = 0.9; // kartan ruudun suurin leveys (m)
 const MARGIN = 45; // kartan reuna radan ulkopuolella (m)
@@ -8,12 +9,53 @@ const BRIGHTNESS = 560;
 const SPILL = 0.2; // kuvun ohi joka suuntaan karkaava valo
 
 /**
+ * Lampun yksilöllinen sävy: vanhat lamput ovat himmeämpiä ja keltaisempia kuin uudet. Sama kaava on varjostimessa,
+ * joten hehku ja valo ovat samanväriset. Paikka pyöristetään kartan tarkkuuteen.
+ */
+export function lampTone({ x, z }, tone = new THREE.Color()) {
+  const [a, b] = [x, z].map((value) => Math.floor(THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(value))));
+  const age = (((a * 0.7549 + b * 0.5698) % 1) + 1) % 1;
+  return tone.setRGB(1.08 - 0.34 * age, 1.08 - 0.42 * age, 1.12 - 0.62 * age);
+}
+
+/** Katuvalojen ja ajovalojen yhteinen osa: lampLight laskee pisteeseen place osuvan valon lampulle number. */
+const LAMPS = /* glsl */ `
+  uniform sampler2D lampMap;
+  uniform vec3 lampArea;
+  uniform vec3 lampColor;
+  uniform float lampHeight;
+  uniform bool lampLevels;
+  uniform bool lampPair;
+  ${HEADLIGHT}
+  vec3 lampTone(vec2 at) {
+    float age = fract(dot(floor(at), vec2(0.7549, 0.5698)));
+    return vec3(1.08, 1.08, 1.12) - vec3(0.34, 0.42, 0.62) * age;
+  }
+  /** Suora valo (rgb) ja kuvun ohi karkaavan valon määrä (a). direction on suunta lamppuun. */
+  vec4 lampLight(vec4 stored, int number, vec3 place, out vec3 direction) {
+    vec2 at = number == 0 ? stored.rg : stored.ba;
+    float lampTop = lampLevels ? stored.b : lampHeight;
+    vec3 toLamp = vec3(at.x - place.x, lampTop - place.y, at.y - place.z);
+    float d2 = dot(toLamp, toLamp);
+    direction = toLamp * inversesqrt(d2);
+    float fade = clamp(1.0 - d2 * d2 / ${(REACH ** 4).toFixed(1)}, 0.0, 1.0);
+    if (fade <= 0.0) return vec4(0.0);
+    fade *= fade;
+    if (lampLevels) fade *= smoothstep(-0.8, 0.8, toLamp.y); // ylempää rinnettä alempi lamppu ei valaise
+    // Kuvun optiikka levittää valon tien suuntaan, ja kuvun reuna katkaisee sen pehmeästi.
+    float cone = smoothstep(0.34, 0.9, direction.y);
+    return vec4(lampColor * lampTone(at) * (${BRIGHTNESS.toFixed(1)} * cone * fade / d2), ${(BRIGHTNESS * SPILL).toFixed(1)} * fade / (d2 + 8.0));
+  }
+`;
+
+/**
  * Kaikkien katuvalojen valaistus yhdellä tekstuurihaulla. Karttaan on tallennettu ylhäältä katsottuna
  * kahden lähimmän lampun paikat, joten varjostin laskee valon tarkasti ilman erillisiä valonlähteitä
- * eikä lamppujen väliin jää valon rajaa.
+ * eikä lamppujen väliin jää valon rajaa. Samassa kohdassa lasketaan auton ajovalot (headlights.js).
  */
-export function createLampLighting() {
+export function createLampLighting(headlights) {
   const uniforms = {
+    ...headlights,
     lampMap: { value: null },
     lampArea: { value: new THREE.Vector3() }, // kartan kulma (x, z) ja 1 / leveys
     lampColor: { value: new THREE.Color() },
@@ -22,46 +64,72 @@ export function createLampLighting() {
     lampPair: { value: false }, // lasketaanko kaksi lamppua myös muille kuin maapinnoille
   };
 
-  /** both: lasketaanko aina kaksi lähintä lamppua vai vain kentän niin määrätessä. */
-  function light(shader, both) {
+  /**
+   * ground: maan pinta, jolle lasketaan aina kaksi lähintä lamppua. retro: kuinka voimakkaasti pinta
+   * heijastaa ajovalot takaisin kuljettajalle, kuten merkit ja tiemaalaukset. beams: osuvatko ajovalot
+   * pintaan; auton omaan koriin ne eivät osu.
+   */
+  function light(shader, { ground, retro = 0, beams = true }) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        uniform sampler2D lampMap;
-        uniform vec3 lampArea;
-        uniform vec3 lampColor;
-        uniform float lampHeight;
-        uniform bool lampLevels;
-        uniform bool lampPair;
-      `)
+      .replace('#include <common>', `#include <common>\n${LAMPS}`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
           vec4 stored = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z);
-          vec4 lamps = stored - place.xzxz;
-          float lampTop = lampLevels ? stored.b : lampHeight;
           for (int i = 0; i < 2; i++) {
-            if (i == 1 && ${both ? 'lampLevels' : '!lampPair'}) break;
-            vec2 across = i == 0 ? lamps.rg : lamps.ba;
-            vec3 toLamp = vec3(across.x, lampTop - place.y, across.y);
-            float d2 = dot(toLamp, toLamp);
-            float fade = clamp(1.0 - d2 * d2 / ${(REACH ** 4).toFixed(1)}, 0.0, 1.0);
-            if (fade > 0.0) {
-              fade *= fade;
-              if (lampLevels) fade *= smoothstep(-0.8, 0.8, toLamp.y); // ylempää rinnettä alempi lamppu ei valaise
-              vec3 direction = toLamp * inversesqrt(d2);
+            if (i == 1 && ${ground ? 'lampLevels' : '!lampPair'}) break;
+            vec3 direction;
+            vec4 shone = lampLight(stored, i, place, direction);
+            if (shone.a > 0.0) {
               IncidentLight lamp;
-              lamp.color = lampColor * (${BRIGHTNESS.toFixed(1)} * smoothstep(0.40, 0.95, direction.y) * fade / d2);
+              lamp.color = shone.rgb;
               lamp.direction = (viewMatrix * vec4(direction, 0.0)).xyz;
               lamp.visible = true;
               RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
               float wrap = 0.55 + 0.45 * dot(geometryNormal, lamp.direction);
-              reflectedLight.indirectDiffuse += lampColor * (${(BRIGHTNESS * SPILL).toFixed(1)} * wrap * fade / (d2 + 8.0))
-                * BRDF_Lambert(material.diffuseColor);
+              reflectedLight.indirectDiffuse += lampColor * (shone.a * wrap) * BRDF_Lambert(material.diffuseColor);
             }
           }
+          ${beams ? /* glsl */ `
+          vec3 ray = place - headPlace;
+          vec2 beam = headBeam(ray);
+          ${ground ? /* glsl */ `
+            // Kohoumat, kuten kivet ja urat, näkyvät loivassa valossa.
+            float tilt = clamp(1.0 + 1.6 * dot(geometryNormal - (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, (viewMatrix * vec4(normalize(-ray), 0.0)).xyz), 0.35, 1.9);
+            float steep = clamp(1.6 - 1.6 * inverseTransformDirection(geometryNormal, viewMatrix).y, 0.0, 1.0);
+            float lit = mix(beam.y * tilt * ${(1 + retro).toFixed(2)}, beam.x * max(dot(geometryNormal, (viewMatrix * vec4(normalize(-ray), 0.0)).xyz), 0.0), steep);
+          ` : /* glsl */ `
+            float lit = beam.x * max(dot(geometryNormal, (viewMatrix * vec4(normalize(-ray), 0.0)).xyz), 0.0);
+            ${retro ? `lit += beam.x * ${retro.toFixed(1)} * (1.0 + 0.0012 * dot(ray, ray));` : ''}
+          `}
+          reflectedLight.directDiffuse += headColor * lit * BRDF_Lambert(material.diffuseColor);
+          ` : ''}
         }
       `);
+  }
+
+  /** Lehvästön valaistus kärkipisteissä: päällekkäisiä lehtiä on paljon, joten kuvapisteissä ei lasketa mitään ylimääräistä. */
+  function lightFoliage(shader) {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${LAMPS}\nvarying vec3 vNight;`)
+      .replace('#include <fog_vertex>', /* glsl */ `#include <fog_vertex>
+        {
+          vec3 place = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          vec3 facing = inverseTransformDirection(normalize(transformedNormal), viewMatrix);
+          vec3 direction;
+          vec4 shone = lampLight(texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z), 0, place, direction);
+          float toward = dot(facing, direction);
+          vNight = shone.rgb * max(toward, 0.0) + lampColor * shone.a * (0.55 + 0.45 * toward);
+          vec3 ray = place - headPlace;
+          // Neulaset ja lehdet päästävät osan valosta lävitseen.
+          vNight += headColor * headBeam(ray).x * (0.4 + 0.6 * max(dot(facing, normalize(-ray)), 0.0));
+        }
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vNight;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += vNight * BRDF_Lambert(material.diffuseColor);');
   }
 
   return {
@@ -117,20 +185,22 @@ export function createLampLighting() {
       uniforms.lampPair.value = pair && !levels;
     },
 
-    /** Lisää katuvalot kaikkiin kappaleen materiaaleihin, jotka reagoivat valoon. */
+    /** Lisää katuvalot ja ajovalot kaikkiin kappaleen materiaaleihin, jotka reagoivat valoon. */
     apply(object) {
       object.traverse(({ material }) => {
+        if (material?.userData.headlit) Object.assign(material.uniforms, headlights);
         if (!material || material.userData.lampLit) return;
         if (!material.isMeshLambertMaterial && !material.isMeshStandardMaterial) return;
         material.userData.lampLit = true;
         const { onBeforeCompile } = material;
         // Katuvalojen välissä valon raja näkyy vain maassa, joten muualla riittää lähin lamppu.
         // Kirkkaiden valonheittimien raja näkyisi myös autossa, joten niille lasketaan kaksi.
-        const both = Boolean(material.userData.ground);
-        const key = `${material.customProgramCacheKey()}-lamps-${both}`;
+        const { ground = false, retro = 0, foliage = false } = material.userData;
+        const key = `${material.customProgramCacheKey()}-lamps-${ground}-${retro}-${foliage}`;
         material.onBeforeCompile = (shader, renderer) => {
           onBeforeCompile.call(material, shader, renderer);
-          light(shader, both);
+          if (foliage) lightFoliage(shader);
+          else light(shader, { ground, retro, beams: material.isMeshLambertMaterial === true });
         };
         material.customProgramCacheKey = () => key;
       });

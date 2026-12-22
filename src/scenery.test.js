@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PIT_SIDE, findRacingLine, isOutside, pitLaneAt, planCircuit } from './circuitPlan.js';
 import { overlaps, planCity } from './city.js';
-import { planMasts, planYard } from './harbour.js';
+import { placeEdges, planMasts, planYard } from './harbour.js';
 import { LEVELS } from './levels.js';
 import { distanceToRoad } from './proximity.js';
 import { isOffRoad, roadside } from './props.js';
@@ -159,4 +159,19 @@ test('radan varrella on kalustoa joka kohdassa', () => {
   const { samples, track, theme } = levelOf('kaupunki');
   const { range, life: { cars, walkers } } = planCity(track, theme, createRandom(57));
   assert.ok(longestGap([...samples.slice(range[1]), ...samples.slice(0, range[0])], [...cars, ...walkers]) < 30);
+});
+
+test('sataman betoniporsaat ja renkaat jäävät ajettavan alueen ulkopuolelle eikä reunassa ole aukkoja', () => {
+  const { track } = levelOf('satama');
+  const { tyres, barriers } = placeEdges(track, createRandom(21));
+  assert.ok(tyres.length > 200 && barriers.length > 200);
+  for (const [spots, half] of [[tyres, 0.45], [barriers, 0.3]]) {
+    for (const { x, z } of spots) {
+      const near = Math.min(...track.samples.map(({ position }) => Math.hypot(position.x - x, position.z - z)));
+      assert.ok(near - half > EDGE_OFFSET - 0.12, `${near.toFixed(2)} m kohdassa ${x.toFixed(0)}, ${z.toFixed(0)}`);
+    }
+  }
+  for (const [i, { position }] of track.samples.entries()) {
+    if (i % 3 === 0) assert.ok([...tyres, ...barriers].some(({ x, z }) => Math.hypot(x - position.x, z - position.z) < EDGE_OFFSET + 2.5));
+  }
 });
