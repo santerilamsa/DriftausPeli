@@ -15,8 +15,8 @@ function toTexture(canvas) {
   return texture;
 }
 
-/** Kuusen oksa ylhäältä: tyvi vasemmalla, kärki oikealla. */
-function drawBough(random) {
+/** Kuusen oksa ylhäältä: tyvi vasemmalla, kärki oikealla. snowy peittää osan neulasista lumella. */
+function drawBough(random, snowy) {
   const { canvas, context } = createCanvas(512, 320);
   const middle = 160;
   context.lineCap = 'round';
@@ -31,7 +31,8 @@ function drawBough(random) {
         const a = angle + side * (0.55 + random() * 0.5);
         const reach = 8 + random() * 7;
         const light = 24 + random() * 20;
-        context.strokeStyle = `hsl(${100 + random() * 45} ${12 + random() * 12}% ${light}%)`;
+        const covered = snowy && random() < 0.6;
+        context.strokeStyle = covered ? `hsl(212 22% ${62 + random() * 28}%)` : `hsl(${100 + random() * 45} ${12 + random() * 12}% ${light}%)`;
         context.lineWidth = 1.8 + random() * 1.2;
         context.beginPath();
         context.moveTo(x, y);
@@ -86,14 +87,14 @@ function drawSpruce(bough, random) {
   return canvas;
 }
 
-function drawGrass(random) {
+function drawGrass(random, snowy) {
   const { canvas, context } = createCanvas(256, 128);
   context.lineCap = 'round';
   for (let i = 0; i < 230; i++) {
     const x = 20 + random() * 216;
     const height = 35 + random() * 85 * Math.sin((Math.PI * x) / 256);
     const lean = (random() - 0.5) * 50;
-    context.strokeStyle = `hsl(${60 + random() * 45} ${20 + random() * 18}% ${20 + random() * 22}%)`;
+    context.strokeStyle = snowy ? `hsl(${35 + random() * 12} 16% ${38 + random() * 34}%)` : `hsl(${60 + random() * 45} ${20 + random() * 18}% ${20 + random() * 22}%)`;
     context.lineWidth = 1.5 + random() * 2;
     context.beginPath();
     context.moveTo(x, 128);
@@ -103,13 +104,13 @@ function drawGrass(random) {
   return canvas;
 }
 
-export function createPlantTextures() {
+export function createPlantTextures(snowy) {
   const random = createRandom(11);
-  const bough = drawBough(random);
+  const bough = drawBough(random, snowy);
   return {
     bough: toTexture(bough),
     spruce: toTexture(drawSpruce(bough, random)),
-    grass: toTexture(drawGrass(random)),
+    grass: toTexture(drawGrass(random, snowy)),
   };
 }
 

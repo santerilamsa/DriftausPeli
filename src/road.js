@@ -47,15 +47,15 @@ function ribbon(samples, from, to, material) {
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples }, surfaces) {
+export function createRoad({ samples }, surfaces, { asphalt: asphaltColor, verge, wetness, snow }) {
   const group = new THREE.Group();
   const half = ROAD_WIDTH / 2;
 
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
-  const gravel = ground(0x3b382f, { wetness: 0, grain: 1.4 });
-  const asphalt = ground(0x2b2d31, { wetness: 1, grain: 0.9 });
-  const white = ground(0xb9bdc2, { wetness: 1, grain: 0.7 });
-  const yellow = ground(0xb98724, { wetness: 1, grain: 0.7 });
+  const gravel = ground(verge, { wetness: 0, grain: snow ? 0.4 : 1.4 });
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.9 });
+  const white = ground(0xb9bdc2, { wetness, snow, grain: 0.7 });
+  const yellow = ground(0xb98724, { wetness, snow, grain: 0.7 });
 
   const line = (center, width, material) =>
     ribbon(samples, [center - width / 2, 0.06], [center + width / 2, 0.06], material);
@@ -71,14 +71,14 @@ export function createRoad({ samples }, surfaces) {
   return group;
 }
 
-/** Metsän pohja tien ympärillä. */
-export function createGround(surfaces) {
+/** Maa tien ympärillä. eastEdge katkaisee maan itäreunasta, esimerkiksi laituriin. */
+export function createGround(surfaces, { color, snowy, eastEdge }) {
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1200, 1200),
-    surfaces.apply(new THREE.MeshLambertMaterial({ color: 0x23261a }), { wetness: 0, grain: 1.6 }),
+    surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: snowy ? 0.4 : 1.6 }),
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-120, 0, -50);
+  ground.position.set(eastEdge === undefined ? -120 : eastEdge - 600, 0, -50);
   ground.receiveShadow = true;
   return ground;
 }

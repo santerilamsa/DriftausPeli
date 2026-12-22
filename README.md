@@ -1,6 +1,6 @@
 # DriftausPeli
 
-Selaimessa pyörivä 3D-driftauspeli: yöllinen metsätie, katuvalot ja sivuluisu.
+Selaimessa pyörivä 3D-driftauspeli: kolme yöllistä kenttää, katuvalot ja sivuluisu.
 Tehty Three.js:llä ja Vitellä.
 
 ## Käynnistys
@@ -52,3 +52,4 @@ blender -b --factory-startup -P tools/blender/car.py -- --out public/models/car.
 - [x] 12. Pelivalikko: kentän valinta ja tauko
 - [x] 13. Pisteet ja maali
 - [x] 14. Kaiteiden tilalle hidastava piennar ja kiviä
+- [x] 15. Uudet kentät: Talvitie ja Satama

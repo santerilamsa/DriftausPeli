@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FOG_COLOR, installHeightFog } from './atmosphere.js';
+import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createControls } from './controls.js';
@@ -28,9 +28,10 @@ document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
 installHeightFog(scene);
-scene.add(new THREE.HemisphereLight(0x6f8fc0, 0x1a2015, 1.6));
+const ambient = new THREE.HemisphereLight();
+scene.add(ambient);
 
-const surfaces = createWetSurfaces(createNoiseTexture(), FOG_COLOR);
+const surfaces = createWetSurfaces(createNoiseTexture());
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
@@ -50,8 +51,20 @@ moon.shadow.normalBias = 0.03;
 scene.add(moon);
 
 const skidMarks = createSkidMarks();
-const smoke = createSmoke(FOG_COLOR, (x, z) => world.lamps.brightnessAt(x, z));
+const smoke = createSmoke((x, z) => world.lamps.brightnessAt(x, z));
 scene.add(skidMarks.object, smoke.object);
+
+/** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
+function applyTheme({ fog, ambient: light, moonlight }) {
+  scene.fog.color.set(fog);
+  surfaces.setSky(fog);
+  smoke.setFog(fog);
+  ambient.color.set(light.sky);
+  ambient.groundColor.set(light.ground);
+  ambient.intensity = light.intensity;
+  moon.intensity = moonlight;
+}
+applyTheme(level.theme);
 
 const chase = createChaseCamera();
 const { camera } = chase;
@@ -91,6 +104,7 @@ function selectLevel(id) {
   world.dispose();
   world = createWorld(level, surfaces);
   scene.add(world.object);
+  applyTheme(level.theme);
   restart();
 }
 
@@ -161,6 +175,7 @@ renderer.setAnimationLoop((now) => {
   car.applyVehicle(vehicle);
   moon.position.copy(car.object.position).add(moonOffset);
   world.lamps.update(vehicle);
+  if (mode !== 'paused') world.updateWeather(Math.min(elapsed, 0.1));
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
