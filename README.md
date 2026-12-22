@@ -10,14 +10,10 @@ npm install
 npm run dev
 ```
 
-## Työtapa
-
-Peliä kehitetään askel kerrallaan: yksi askel = yksi haara = yksi commit ja push.
-
 ## Askeleet
 
 - [x] 1. Yöllinen tie, metsä ja paikallaan oleva auto
-- [ ] 2. Aidomman näköinen auto
+- [x] 2. Aidomman näköinen auto
 - [ ] 3. Auton ajaminen (kaasu, jarru, ohjaus) ja seuraava kamera
 - [ ] 4. Driftausfysiikka ja käsijarru
 - [ ] 5. Rengassavu ja jarrutusjäljet
