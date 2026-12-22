@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { FOG_AMOUNT } from './atmosphere.js';
 import { NEON, SHOP_WORDS, createNeon } from './neon.js';
+import { CROSS_FRONT, createCrossStreets, onCrossStreet, planClosures, planCrossStreets } from './crossStreets.js';
 import { onlyNear } from './detail.js';
 import { distanceToRoad } from './proximity.js';
 import { MODELS, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createShopfronts } from './shopfront.js';
+import { createSquare, planSquare } from './square.js';
 import { createTunnel, tunnelRange } from './tunnel.js';
+import { findTurns } from './turns.js';
 
 const FRONT = EDGE_OFFSET + 3.4; // talojen julkisivu keskilinjasta
 const CLEARANCE = EDGE_OFFSET + 2.6;
@@ -24,6 +27,8 @@ const NEON_POWER = 1.9; // kylttien valo seinissä
 
 /** Kahden kierretyn suorakulmion törmäys ylhäältä katsottuna. */
 export function overlaps(a, b) {
+  // Kaukana toisistaan olevat eivät voi osua, joten kulmia ei tarvitse laskea.
+  if (Math.hypot(a.x - b.x, a.z - b.z) > (a.width + a.depth + b.width + b.depth) / 2) return false;
   const corners = ({ x, z, width, depth, angle }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
     const [u, v] = [(i * width) / 2, (j * depth) / 2];
     return [x + u * Math.cos(angle) + v * Math.sin(angle), z - u * Math.sin(angle) + v * Math.cos(angle)];
@@ -36,8 +41,8 @@ export function overlaps(a, b) {
   });
 }
 
-/** Talot kadun varrelle ja korkeammat tornit niiden taakse. */
-export function planBuildings(samples, tunnel, random) {
+/** Talot kadun, poikkikatujen ja aukion varrelle ja korkeammat tornit niiden taakse. */
+export function planBuildings(samples, tunnel, random, streets = [], square = null) {
   const spacing = samples[0].position.distanceTo(samples[1].position);
   const placed = [];
   const isClear = (building) => {
@@ -47,34 +52,50 @@ export function planBuildings(samples, tunnel, random) {
         const [u, v] = [(i / 4) * width, (j / 4) * depth];
         const px = x + u * Math.cos(angle) + v * Math.sin(angle);
         const pz = z - u * Math.sin(angle) + v * Math.cos(angle);
-        if (distanceToRoad(samples, px, pz, CLEARANCE) < CLEARANCE) return false;
+        if (distanceToRoad(samples, px, pz, CLEARANCE) < CLEARANCE || onCrossStreet(streets, px, pz)) return false;
+        if (square && Math.hypot(px - square.x, pz - square.z) < square.radius + 1) return false;
       }
     }
     return placed.every((other) => Math.hypot(other.x - x, other.z - z) > 60 || !overlaps(building, other));
   };
 
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < samples.length;) {
-      const width = 11 + random() * 11;
-      const middle = i + Math.round(width / 2 / spacing);
-      const inTunnel = middle > tunnel[0] - 4 && middle < tunnel[1] + 4;
-      const { position, right } = samples[middle % samples.length];
-      const depth = 11 + random() * 5;
-      const building = {
-        x: position.x + right.x * side * (FRONT + depth / 2),
-        z: position.z + right.z * side * (FRONT + depth / 2),
-        width, depth,
-        height: 11 + random() ** 1.6 * 24,
-        angle: Math.atan2(-right.x * side, -right.z * side), // julkisivu (+z) kadulle päin
-        street: true,
-      };
-      if (inTunnel || !isClear(building)) {
-        i += 3;
-        continue;
+  /** Talorivi linjan molemmin puolin, julkisivut etäisyydellä front keskilinjasta. */
+  const placeRow = (line, front, isHidden = () => false) => {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < line.length;) {
+        const width = 11 + random() * 11;
+        const middle = i + Math.round(width / 2 / spacing);
+        const { position, right } = line[middle % line.length];
+        const depth = 11 + random() * 5;
+        const building = {
+          x: position.x + right.x * side * (front + depth / 2),
+          z: position.z + right.z * side * (front + depth / 2),
+          width, depth,
+          height: 11 + random() ** 1.6 * 24,
+          angle: Math.atan2(-right.x * side, -right.z * side), // julkisivu (+z) kadulle päin
+          street: true,
+        };
+        if (isHidden(middle) || !isClear(building)) {
+          i += 3;
+          continue;
+        }
+        placed.push(building);
+        i += Math.ceil((width + (random() < 0.15 ? 4 : 0.3)) / spacing);
       }
-      placed.push(building);
-      i += Math.ceil((width + (random() < 0.15 ? 4 : 0.3)) / spacing);
     }
+  };
+  placeRow(samples, FRONT, (middle) => middle > tunnel[0] - 4 && middle < tunnel[1] + 4);
+  for (const { line } of streets) placeRow(line, CROSS_FRONT);
+  // Poikkikadun päätteenä on talo ja aukion avoimella sivulla talorivi.
+  for (const { x, z, along, length } of streets) {
+    const building = { x: x + along.x * (length + 7), z: z + along.z * (length + 7), width: 17, depth: 13, height: 15 + random() * 18, angle: Math.atan2(-along.x, -along.z), street: true };
+    if (isClear(building)) placed.push(building);
+  }
+  for (let angle = 0; square && angle < Math.PI * 2; angle += 0.05) {
+    const [width, depth] = [13 + random() * 5, 12];
+    const away = square.radius + 6 + depth / 2;
+    const building = { x: square.x + Math.sin(angle) * away, z: square.z + Math.cos(angle) * away, width, depth, height: 13 + random() * 15, angle: angle + Math.PI, street: true };
+    if (isClear(building)) placed.push(building);
   }
   const towerCount = Math.round(samples.length * spacing * TOWERS);
   for (let tries = 0, towers = 0; tries < towerCount * 28 && towers < towerCount; tries++) {
@@ -340,8 +361,8 @@ function createPools(pools) {
   const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), material, pools.length);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
-  pools.forEach(({ position, color: hex }, i) => {
-    matrix.makeScale(12, 1, 12).setPosition(position.x, 0.072, position.z);
+  pools.forEach(({ position, color: hex, size = 12 }, i) => {
+    matrix.makeScale(size, 1, size).setPosition(position.x, 0.072, position.z);
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, color.set(hex));
   });
@@ -443,8 +464,8 @@ function createDetails(plan, random) {
   return group;
 }
 
-/** Pysäköidyt autot, kulkijat ja liikennevalot. Kaikki ovat ajettavan alueen ulkopuolella. */
-export function planStreetLife(samples, [first, last], crossings, random) {
+/** Pysäköidyt autot, kulkijat ja liikennevalot. Kaikki ovat ajettavan alueen ulkopuolella eivätkä kohdissa, jotka isTaken varaa. */
+export function planStreetLife(samples, [first, last], crossings, random, isTaken = () => false) {
   const count = samples.length;
   const spacing = samples[0].position.distanceTo(samples[1].position);
   const near = (i, center, reach) => Math.abs(((i - center + count * 1.5) % count) - count / 2) < reach;
@@ -454,7 +475,7 @@ export function planStreetLife(samples, [first, last], crossings, random) {
   for (const side of [-1, 1]) {
     for (let i = 4; i < count - 4;) {
       const spot = roadside(samples[i], side, PARKED);
-      const free = !inTunnel(i) && signalPosts.every((post) => !near(i, post, 7)) && isOffRoad(samples, spot, 1.9, 4.8, EDGE_OFFSET + 0.35);
+      const free = !inTunnel(i) && signalPosts.every((post) => !near(i, post, 7)) && isOffRoad(samples, spot, 1.9, 4.8, EDGE_OFFSET + 0.35) && !isTaken(spot.x, spot.z);
       if (!free || random() < 0.3) {
         if (free && random() < 0.75) {
           const offset = EDGE_OFFSET + 1.1 + random() * 1.7;
@@ -522,20 +543,55 @@ const signalGlow = (signals) => signals.flatMap(({ x, z, turn }) => {
   }));
 });
 
-/** Yöllinen kaupunki: talot, neonvalot, tunneli, pollarit ja kadun elämä. */
-export function createCity({ samples }, noise, { tunnel, road: { crossings } }) {
-  const random = createRandom(57);
+/** Pysäköidyt autot poikkikatujen varrella sulkuaitojen takana. */
+function planCrossParking(samples, streets, random) {
+  return streets.flatMap(({ line }) => [-1, 1].flatMap((side) => {
+    const cars = [];
+    for (let i = 14; i < line.length - 3; i += 5 + Math.floor(random() * 5)) {
+      const spot = roadside(line[i], side, 3.3);
+      if (random() < 0.4 || !isOffRoad(samples, spot, 1.9, 4.8, EDGE_OFFSET + 3)) continue;
+      cars.push({ ...spot, model: ['sedan', 'hatch', 'van'][Math.floor(random() * 3)], color: PAINTS[Math.floor(random() * PAINTS.length)] });
+    }
+    return cars;
+  }));
+}
+
+/** Kaupungin pohjakaava: poikkikadut, aukio, talot, sulkuaidat ja kadun elämä. */
+export function planCity({ samples, length }, { tunnel, square, road: { crossings } }, random) {
   const range = tunnelRange(tunnel, samples.length);
-  const plan = planBuildings(samples, range, random).map((building) => ({ ...building, seed: random() }));
+  const { turns } = findTurns({ samples, length });
+  const isHidden = (i) => i > range[0] - 6 && i < range[1] + 6;
+  const streets = planCrossStreets(samples, turns.filter(({ from, to }) => !isHidden(from) && !isHidden(to)), square);
+  const buildings = planBuildings(samples, range, random, streets, square);
+  const closures = planClosures(samples, turns, streets, isHidden);
+  const life = planStreetLife(samples, range, crossings, random, (x, z) => (
+    onCrossStreet(streets, x, z, 7) || closures.boards.some((board) => Math.hypot(board.x - x, board.z - z) < 5.5)
+    || Math.hypot(square.x - x, square.z - z) < square.radius + 4
+  ));
+  const furniture = planSquare(square, random);
+  life.cars.push(...planCrossParking(samples, streets, random));
+  life.walkers.push(...furniture.walkers);
+  return { range, streets, buildings, closures, life, furniture };
+}
+
+/** Yöllinen kaupunki: talot, neonvalot, tunneli, pollarit ja kadun elämä. */
+export function createCity(track, surfaces, theme) {
+  const { samples } = track;
+  const { noise } = surfaces;
+  const { square, road } = theme;
+  const random = createRandom(57);
+  const { range, streets, buildings, closures, life, furniture } = planCity(track, theme, random);
+  const plan = buildings.map((building) => ({ ...building, seed: random() }));
   const { signs, pools, shops } = planSigns(plan, random);
   const passage = createTunnel(samples, range);
-  const life = planStreetLife(samples, range, crossings, random);
-  const neon = createNeon([...signs, ...passage.signs, ...signalGlow(life.signals)], noise, random);
+  const corners = createCrossStreets(samples, streets, closures, surfaces, road);
+  const plaza = createSquare(square, furniture, surfaces, road.pavement, random);
+  const neon = createNeon([...signs, ...passage.signs, ...corners.signs, ...plaza.signs, ...signalGlow(life.signals)], noise, random);
   const shopfronts = createShopfronts(shops);
   const object = new THREE.Group();
   object.add(
     createBuildings(plan, random, noise), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
-    passage.object, shopfronts.object, createPools(pools), neon.object,
+    passage.object, corners.object, plaza.object, shopfronts.object, createPools([...pools, ...plaza.pools]), neon.object,
   );
   return {
     object,

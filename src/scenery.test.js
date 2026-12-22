@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WALL, findRacingLine, pitLaneAt, planCircuit } from './circuitPlan.js';
-import { overlaps, planStreetLife } from './city.js';
+import { overlaps, planCity } from './city.js';
 import { planMasts, planYard } from './harbour.js';
 import { LEVELS } from './levels.js';
 import { distanceToRoad } from './proximity.js';
@@ -10,11 +10,11 @@ import { createRandom } from './random.js';
 import { EDGE_OFFSET, ROAD_WIDTH, createTrack } from './road.js';
 import { findBends } from './roadsigns.js';
 import { createHeightField } from './terrain.js';
-import { tunnelRange } from './tunnel.js';
 
 const levelOf = (id) => {
   const { points, theme } = LEVELS.find((level) => level.id === id);
-  return { samples: createTrack(points).samples, theme };
+  const track = createTrack(points);
+  return { samples: track.samples, track, theme };
 };
 
 test('roadside: +x osoittaa tielle', () => {
@@ -27,8 +27,8 @@ test('roadside: +x osoittaa tielle', () => {
 });
 
 test('kaupungin autot, kulkijat ja liikennevalot ovat ajettavan alueen ulkopuolella', () => {
-  const { samples, theme } = levelOf('kaupunki');
-  const { cars, walkers, signals } = planStreetLife(samples, tunnelRange(theme.tunnel, samples.length), theme.road.crossings, createRandom(3));
+  const { samples, track, theme } = levelOf('kaupunki');
+  const { cars, walkers, signals } = planCity(track, theme, createRandom(57)).life;
   assert.ok(cars.length > 80 && walkers.length > 40 && signals.length > 16);
   for (const car of cars) assert.ok(isOffRoad(samples, car, 1.84, 4.7, EDGE_OFFSET));
   for (const walker of walkers) assert.ok(isOffRoad(samples, walker, 0.6, 0.6, EDGE_OFFSET));
@@ -36,14 +36,17 @@ test('kaupungin autot, kulkijat ja liikennevalot ovat ajettavan alueen ulkopuole
 });
 
 test('sataman hallit, rekat ja koneet ovat ajettavan alueen ulkopuolella', () => {
-  const { samples } = levelOf('satama');
-  const masts = planMasts(samples);
-  assert.ok(masts.length > 20);
+  const { samples, theme: { hall, ground: { eastEdge, northEdge } } } = levelOf('satama');
+  const masts = planMasts(samples, northEdge);
+  assert.ok(masts.length > 16);
   for (const mast of masts) assert.ok(isOffRoad(samples, { ...mast, turn: 0 }, 2, 2, EDGE_OFFSET));
-  const { yard } = planYard(samples, masts, createRandom(21));
+  const { yard } = planYard(samples, masts, createRandom(21), { hall, northEdge });
   for (const [model, size] of Object.entries({ shed: [15, 35], truck: [2.8, 15.5], stacker: [4, 9], cargo: [4.6, 2.2] })) {
     assert.ok(yard[model].length > 0, model);
-    for (const spot of yard[model]) assert.ok(isOffRoad(samples, spot, ...size, EDGE_OFFSET), model);
+    for (const spot of yard[model]) {
+      assert.ok(isOffRoad(samples, spot, ...size.map((side) => side * (spot.scale ?? 1)), EDGE_OFFSET), model);
+      assert.ok(spot.x < eastEdge - 5 && spot.z > northEdge + 5, `${model} on laiturilla`);
+    }
   }
 });
 
@@ -139,14 +142,13 @@ test('radan varrella on kalustoa joka kohdassa', () => {
     }
     return longest;
   };
-  const harbour = levelOf('satama').samples;
-  const { yard } = planYard(harbour, planMasts(harbour), createRandom(21));
+  const { samples: harbour, theme: { hall, ground } } = levelOf('satama');
+  const { yard } = planYard(harbour, planMasts(harbour, ground.northEdge), createRandom(21), { hall, northEdge: ground.northEdge });
   assert.ok(longestGap(harbour, Object.values(yard).flat()) < 30);
   const circuit = levelOf('kilparata').samples;
   const { stands, posts, billboards, spares } = planCircuit(circuit, createRandom(9));
   assert.ok(longestGap(circuit, [stands, posts, billboards, ...Object.values(spares)].flat()) < 30);
-  const { samples, theme } = levelOf('kaupunki');
-  const range = tunnelRange(theme.tunnel, samples.length);
-  const { cars, walkers } = planStreetLife(samples, range, theme.road.crossings, createRandom(3));
+  const { samples, track, theme } = levelOf('kaupunki');
+  const { range, life: { cars, walkers } } = planCity(track, theme, createRandom(57));
   assert.ok(longestGap([...samples.slice(range[1]), ...samples.slice(0, range[0])], [...cars, ...walkers]) < 30);
 });

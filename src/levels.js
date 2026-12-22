@@ -1,6 +1,9 @@
+import { roundCorners } from './corners.js';
+
 /**
  * Pelin kentät. points on tien keskilinja ylhäältä katsottuna (x, z) suljettuna lenkkinä,
- * ja theme määrää värit, valon ja maiseman.
+ * ja theme määrää värit, valon ja maiseman. Sataman ja Kaupungin radat annetaan
+ * kulmina [x, z, säde], jotka roundCorners pyöristää.
  */
 export const LEVELS = [
   {
@@ -56,15 +59,14 @@ export const LEVELS = [
   {
     id: 'satama',
     name: 'Satama',
-    description: 'Pitkä laiturisuora ja sen jälkeen tiukkoja mutkia konttien välissä.',
-    points: [
-      [0, 0], [0, -70], [0, -140], [0, -205], [-28, -245], [-85, -250],
-      [-122, -210], [-100, -155], [-62, -115], [-62, -60], [-88, -24], [-135, -28],
-      [-185, -78], [-190, -145], [-210, -205], [-250, -238], [-315, -238], [-358, -208],
-      [-355, -150], [-315, -108], [-265, -75], [-245, -20], [-285, 22], [-350, 30],
-      [-388, 68], [-388, 130], [-350, 170], [-285, 172], [-235, 145], [-205, 95],
-      [-155, 78], [-118, 115], [-90, 165], [-40, 170], [-5, 130], [0, 70],
-    ],
+    description: 'Hiusneula laiturin päässä, pujottelua konttirivien välissä ja kierto hallin ympäri.',
+    points: roundCorners([
+      [0, 0], [0, -138, 28], [-56, -138, 28], [-56, -38, 30], // laiturin pää
+      [-132, -110, 36], [-196, -62, 36], [-260, -110, 36], [-324, -62, 36], [-380, -106, 34], [-444, -60, 30], // pujottelu
+      [-444, 8, 26], [-504, 8, 28], [-504, 102, 28], [-420, 102, 28], [-420, 44, 26], // hallin ympäri
+      [-292, 44, 26], [-292, 156, 28], [-236, 156, 28], [-236, 10, 28], [-164, 10, 28], [-164, 156, 28],
+      [-72, 156, 28], [-72, 90, 26], [0, 90, 27],
+    ]),
     theme: {
       scenery: 'harbour',
       fog: 0x231d1e,
@@ -73,25 +75,26 @@ export const LEVELS = [
       moonlight: 0.6,
       lamps: 0xffb468,
       road: { asphalt: 0x3a3a3b, verge: 0x3f3f3f, wetness: 1, snow: 0 },
-      ground: { color: 0x48474a, look: 'concrete', eastEdge: 36 },
+      ground: { color: 0x48474a, look: 'concrete', eastEdge: 36, northEdge: -161 },
+      hall: { x: -462, z: 55, scale: 1.25 }, // halli, jonka rata kiertää
     },
   },
   {
     id: 'kaupunki',
     name: 'Kaupunki',
-    description: 'Neonvaloja ja märkiä katuja. Pitkiä suoria, jyrkkiä kulmia ja tunneli.',
-    points: [
-      [0, 0], [0, -70], [0, -140], [0, -215], [-12, -250], [-46, -262],
-      [-130, -262], [-200, -260], [-238, -248], [-250, -215], [-248, -165], [-230, -138],
-      [-190, -130], [-128, -126], [-96, -104], [-88, -60], [-98, -22], [-135, -8],
-      [-225, -8], [-310, -10], [-344, -24], [-358, -64], [-364, -125], [-382, -178],
-      [-430, -198], [-472, -172], [-484, -115], [-484, -20], [-484, 78], [-470, 114],
-      [-434, 128], [-350, 128], [-260, 122], [-170, 128], [-90, 130], [-32, 122],
-      [-5, 92],
-    ],
+    description: 'Neonvaloja ja märkiä katuja. Jyrkkiä kadunkulmia, aukion kierto, tunneli ja hiusneula.',
+    points: roundCorners([
+      [0, 0], [0, -124, 28], [-100, -124, 27], [-100, -228, 28], [-206, -228, 28],
+      [-206, -181, 27], [-144, -119, 48], [-144, -50, 48], [-242, -50, 48], [-242, -126, 27], // aukion ympäri
+      [-338, -126, 28], [-338, -230, 28], [-438, -230, 30],
+      [-438, -96, 36], [-384, -30, 36], [-384, 118, 30], // tunnelin S-mutka
+      [-272, 118, 28], [-272, -2, 28], [-215, -2, 28], [-215, 136, 28], // hiusneula
+      [-112, 136, 32], [-76, 76, 30], [0, 76, 28],
+    ]),
     theme: {
       scenery: 'city',
-      tunnel: [0.8, 0.875], // osuus kierroksesta
+      tunnel: [0.515, 0.603], // osuus kierroksesta
+      square: { x: -193, z: -98, radius: 35.5 }, // aukio, jonka rata kiertää
       fog: 0x1b1728,
       sky: { zenith: 0x090a18, hills: 0, aurora: 0, city: 1 },
       ambient: { sky: 0x8a86b0, ground: 0x2a2230, intensity: 1.35 },
@@ -100,7 +103,7 @@ export const LEVELS = [
       lampPower: 0.8,
       road: {
         asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0, pavement: 0x46464c,
-        crossings: [0.028, 0.075, 0.135, 0.19, 0.245, 0.315, 0.365, 0.425, 0.475, 0.53, 0.6, 0.665, 0.715, 0.765, 0.91, 0.965],
+        crossings: [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985],
       },
       ground: { color: 0x2c2c32 },
     },
