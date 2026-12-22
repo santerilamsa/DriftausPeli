@@ -34,14 +34,15 @@ installHeightFog(scene);
 const ambient = new THREE.HemisphereLight();
 scene.add(ambient);
 
-const surfaces = createWetSurfaces(createNoiseTexture(), createAsphaltTexture());
+const noise = createNoiseTexture();
+const surfaces = createWetSurfaces(noise, createAsphaltTexture());
 const lampLighting = createLampLighting();
 let level = LEVELS[0];
 let world = createWorld(level, surfaces);
 let vehicle = createVehicle(world.start);
 let race = createRace(world.track);
 scene.add(world.object);
-const car = createCar(renderer, lampLighting.apply);
+const car = createCar(renderer, noise, lampLighting.apply);
 let carId = CARS[0].id;
 await car.show(carId);
 scene.add(car.object);

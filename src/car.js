@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
+const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'decal', 'trim', 'plate', 'steel']);
 const FRONT = -2.3;
 const ROAD_LEVEL = 0.05;
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
@@ -86,6 +87,38 @@ function createTailGlow() {
   };
 }
 
+/** Ajossa tarttunut lika: helmoissa, pyörien takana ja perässä. Lika peittää myös kiillon. */
+function addDirt(material, noise) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.dirtNoise = { value: noise };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBody;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec3 vBody;
+        uniform sampler2D dirtNoise;
+        float spray(float axle) {
+          float behind = vBody.z - axle;
+          return smoothstep(0.34, 0.40, behind) * (1.0 - smoothstep(0.42, 0.95, behind));
+        }
+      `)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec2 across = vec2(vBody.z + vBody.x * 0.7, vBody.y);
+        float clumps = texture2D(dirtNoise, across * 0.35).g;
+        float specks = texture2D(dirtNoise, across * vec2(1.7, 1.1)).r;
+        float dirt = 0.75 * (1.0 - smoothstep(0.16, 0.52, vBody.y))
+          + 1.0 * (spray(-1.35) + spray(1.35)) * (1.0 - smoothstep(0.28, 0.78, vBody.y))
+          + 0.6 * smoothstep(2.05, 2.27, vBody.z) * (1.0 - smoothstep(0.3, 0.85, vBody.y));
+        dirt = clamp(dirt * (0.1 + 1.1 * clumps + 0.9 * specks) + 0.10 * (clumps - 0.35), 0.0, 0.88);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.045, 0.036) * (0.7 + 0.6 * specks), dirt);
+      `)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, dirt);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - dirt;');
+  };
+  material.customProgramCacheKey = () => 'dirt';
+}
+
 /** Etsii mallista korin ja kääntyvät osat. */
 function readParts(model, frontSpin, rearSpin) {
   const wheels = [...new Set([...WHEELS, ...FRONT_PARTS])].map((name) => {
@@ -108,7 +141,7 @@ function readParts(model, frontSpin, rearSpin) {
  * Pelaajan auto. Keula osoittaa paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0.
  * Malli vaihdetaan show-kutsulla, ja jo ladatut mallit pysyvät muistissa.
  */
-export function createCar(renderer, prepare) {
+export function createCar(renderer, noise, prepare) {
   const loader = new GLTFLoader();
   const envMap = createReflections(renderer);
   const frontSpin = new THREE.Quaternion();
@@ -127,6 +160,10 @@ export function createCar(renderer, prepare) {
       if (material.name === 'paint') {
         material.roughness = 0.15;
         material.envMapIntensity = 1.25;
+      }
+      if (DIRTY_MATERIALS.has(material.name) && !material.userData.dirty) {
+        material.userData.dirty = true;
+        addDirt(material, noise);
       }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
       object.castShadow = SHADOW_MATERIALS.has(material.name);
