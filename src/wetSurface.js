@@ -147,7 +147,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               vec4 stones = texture2D(asphaltMap, vGround.xz * 0.62);
               float grit = 0.62 * stones.r + 0.38 * texture2D(asphaltMap, vGround.zx * 0.117).r;
               // Paikat, halkeamat ja saumat: r = tummuus, g = päällysteen sävy, b = sileys
-              vec4 wear = texture2D(wearMap, vec2(vRoad.x / 12.0 + 0.5, vRoad.y / 36.0));
+              vec4 wear = texture2D(wearMap, vec2(vRoad.x / ${racing ? '15.0' : '12.0'} + 0.5, vRoad.y / 36.0));
               ${paintedOn !== null ? /* glsl */ `
                 float worn = smoothstep(0.30, 0.44, grit + 0.9 * (texture2D(wetNoise, vGround.zx * 0.055).g - 0.5));
                 diffuseColor.rgb = mix(${glslColor(paintedOn)}, diffuseColor.rgb, 0.15 + 0.85 * worn);

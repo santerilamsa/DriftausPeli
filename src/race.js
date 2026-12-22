@@ -1,4 +1,5 @@
 import { edgeGap, nearestSample } from './barriers.js';
+import { ROAD_ROOM } from './room.js';
 
 export const SCORING = 2; // laskutavan versio: kasvata, kun samasta ajosta saa eri pisteet, niin vanhat ennätykset nollautuvat
 export const FINISH_SAMPLE = 10; // lähtö- ja maaliviiva on hieman auton lähtöpaikan edessä
@@ -26,7 +27,7 @@ const TOUCH_PAUSE = 1; // s; reunaan osunut auto ei saa seinäbonusta heti uudel
 const noPoints = () => ({ long: 0, speed: 0, wall: 0 });
 
 /** Yhden kierroksen pisteet ja matka maaliin. */
-export function createRace({ samples, length }) {
+export function createRace({ samples, length, room = ROAD_ROOM }) {
   const count = samples.length;
   const spacing = length / count;
   let index = 0;
@@ -100,7 +101,7 @@ export function createRace({ samples, length }) {
       for (const { from, add } of speeds) if (speed >= from - (fast >= add ? SPEED_SLACK : 0)) bonus.speed = add;
     }
 
-    const gap = edgeGap(samples, vehicle, index);
+    const gap = edgeGap(samples, vehicle, index, room);
     sinceTouch = gap < TOUCH_GAP || vehicle.impact > TOUCH ? 0 : sinceTouch + dt;
     const near = gap < wall.gap + (bonus.wall ? WALL_SLACK : 0);
     bonus.wall = drifting && near && sinceTouch > TOUCH_PAUSE ? wall.add : 0;

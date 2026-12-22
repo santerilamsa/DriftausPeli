@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WALL, findRacingLine, pitLaneAt, planCircuit } from './circuitPlan.js';
+import { PIT_SIDE, findRacingLine, isOutside, pitLaneAt, planCircuit } from './circuitPlan.js';
 import { overlaps, planCity } from './city.js';
 import { planMasts, planYard } from './harbour.js';
 import { LEVELS } from './levels.js';
 import { distanceToRoad } from './proximity.js';
 import { isOffRoad, roadside } from './props.js';
 import { createRandom } from './random.js';
-import { EDGE_OFFSET, ROAD_WIDTH, createTrack } from './road.js';
+import { EDGE_OFFSET } from './road.js';
 import { findBends } from './roadsigns.js';
 import { createHeightField } from './terrain.js';
+import { trackOf } from './track.js';
 
 const levelOf = (id) => {
-  const { points, theme } = LEVELS.find((level) => level.id === id);
-  const track = createTrack(points);
-  return { samples: track.samples, track, theme };
+  const level = LEVELS.find((candidate) => candidate.id === id);
+  const track = trackOf(level);
+  return { samples: track.samples, track, theme: level.theme };
 };
 
 test('roadside: +x osoittaa tielle', () => {
@@ -50,43 +51,50 @@ test('sataman hallit, rekat ja koneet ovat ajettavan alueen ulkopuolella', () =>
   }
 });
 
-test('kilparadan rakennukset, katsomot ja kalusto ovat ajettavan alueen ulkopuolella eivätkä mene päällekkäin', () => {
-  const { samples } = levelOf('kilparata');
-  const { pits, tower, pitWall, stands, posts, billboards, bridges, brakeBoards, spares, trees } = planCircuit(samples, createRandom(9));
-  const groups = { pits, tower, pitWall, stands, posts, billboards, bridges, brakeBoards, ...spares };
+test('kilparadan rakennukset, katsomot ja kalusto ovat muurien ulkopuolella eivätkä mene päällekkäin', () => {
+  const { samples, track, theme } = levelOf('kilparata');
+  const { lampSpots, pits, tower, pitWall, stands, banks, screens, posts, billboards, arches, bridges, brakeBoards, camp, spares, kiosks, flags, trees } = planCircuit(track, createRandom(9), theme);
+  const { van: campers, ...tents } = camp;
+  const groups = { lampSpots, pits, tower, pitWall, stands, banks, screens, posts, billboards, arches, bridges, brakeBoards, campers, ...tents, ...spares, kiosks, flags };
   for (const [name, places] of Object.entries(groups)) {
     assert.ok(places.length > 0, name);
-    for (const spot of places) assert.ok(isOffRoad(samples, spot, ...spot.size, WALL), name);
+    for (const spot of places) assert.ok(isOutside(track, spot, ...spot.size, 0.4), name);
   }
   const areas = Object.values(groups).flat().map(({ x, z, turn, size: [width, depth] }) => ({ x, z, width, depth, angle: turn }));
   areas.forEach((a, i) => areas.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b))));
-  assert.ok(stands.length > 30 && trees.length > 300);
-  for (const { x, z } of trees) assert.ok(distanceToRoad(samples, x, z, 24) >= 24);
+  assert.ok(stands.length > 40 && trees.length > 500 && screens.length === 3 && arches.length === 2 && bridges.length === 4);
+  for (const { x, z } of trees) assert.ok(isOutside(track, { x, z, turn: 0 }, 0, 0, 8));
+  for (const lake of theme.lakes) {
+    for (const { x, z } of [...areas, ...trees]) assert.ok(Math.hypot(lake.x - x, lake.z - z) > lake.radius + 2);
+    assert.ok(isOutside(track, { ...lake, turn: 0 }, lake.radius * 2 + 8, lake.radius * 2 + 8, 2));
+  }
+  // Mastot valaisevat radan joka kohdan.
+  for (const { position } of samples) assert.ok(lampSpots.some(({ x, z }) => Math.hypot(x - position.x, z - position.z) < 22));
 });
 
 test('kilparadan näkyvä reuna on siinä, mihin auto pysähtyy', () => {
-  const { samples } = levelOf('kilparata');
-  const { runoff, wallAt, isGate } = planCircuit(samples, createRandom(9));
+  const { samples, track: { room } } = levelOf('kilparata');
+  const { hasTyres, wallAt, isGate } = planCircuit({ samples, room }, createRandom(9));
   let gates = 0;
   for (const side of [-1, 1]) {
     for (let i = 0; i < samples.length; i++) {
-      const wall = wallAt(side, i);
-      assert.ok(wall > EDGE_OFFSET, `muuri radalla kohdassa ${i}`);
+      const beyond = wallAt(side, i) - room.edgeAt(side, i);
+      assert.ok(beyond > 0 && beyond < 1.3, `muuri radalla kohdassa ${i}`);
       // Muuri on kauempana vain siellä, missä sen edessä on rengasvalli.
-      if (wall > WALL + 1e-9) assert.ok([-2, -1, 0, 1, 2].some((step) => runoff[side][(i + step + samples.length) % samples.length]));
+      if (beyond > 0.081) assert.ok([-2, -1, 0, 1, 2].some((step) => hasTyres(side, i + step)));
       if (isGate(side, i)) gates++;
     }
   }
   assert.ok(gates > 4 && gates < 60);
-  assert.equal(pitLaneAt(samples.length / 2), null);
-  assert.ok(pitLaneAt(0)[0] > WALL);
+  assert.equal(pitLaneAt(samples.length / 2, room.half), null);
+  assert.ok(pitLaneAt(0, room.half)[0] > wallAt(PIT_SIDE, 0));
 });
 
 test('kilparadan ajolinja pysyy asfaltilla ja oikaisee mutkat', () => {
-  const { samples } = levelOf('kilparata');
-  const line = findRacingLine(samples);
+  const { samples, track } = levelOf('kilparata');
+  const line = findRacingLine(track);
   assert.equal(line.length, samples.length);
-  assert.ok(line.every((offset) => Math.abs(offset) < ROAD_WIDTH / 2 - 1));
+  assert.ok(line.every((offset) => Math.abs(offset) < track.room.half - 1));
   const lengthOf = (offsets) => samples.reduce((sum, { position, right }, i) => {
     const n = (i + 1) % samples.length;
     const next = samples[n];
@@ -145,9 +153,9 @@ test('radan varrella on kalustoa joka kohdassa', () => {
   const { samples: harbour, theme: { hall, ground } } = levelOf('satama');
   const { yard } = planYard(harbour, planMasts(harbour, ground.northEdge), createRandom(21), { hall, northEdge: ground.northEdge });
   assert.ok(longestGap(harbour, Object.values(yard).flat()) < 30);
-  const circuit = levelOf('kilparata').samples;
-  const { stands, posts, billboards, spares } = planCircuit(circuit, createRandom(9));
-  assert.ok(longestGap(circuit, [stands, posts, billboards, ...Object.values(spares)].flat()) < 30);
+  const circuit = levelOf('kilparata');
+  const { stands, banks, posts, billboards, kiosks, camp, spares } = planCircuit(circuit.track, createRandom(9), circuit.theme);
+  assert.ok(longestGap(circuit.samples, [stands, banks, posts, billboards, kiosks, ...Object.values(camp), ...Object.values(spares)].flat()) < 30);
   const { samples, track, theme } = levelOf('kaupunki');
   const { range, life: { cars, walkers } } = planCity(track, theme, createRandom(57));
   assert.ok(longestGap([...samples.slice(range[1]), ...samples.slice(0, range[0])], [...cars, ...walkers]) < 30);

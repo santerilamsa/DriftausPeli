@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { FINISH_SAMPLE } from './race.js';
-import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 
 const HEIGHT = 5.2; // banderollin alareuna
 const BANNER = 1.3;
@@ -34,21 +33,21 @@ function createCheckers(columns, rows, text) {
 }
 
 /** Ruutuviiva tiessä ja portti sen yllä. Kierros alkaa ja päättyy tähän. */
-export function createFinishLine({ samples }) {
+export function createFinishLine({ samples, room }) {
   const { position, tangent } = samples[FINISH_SAMPLE];
   const group = new THREE.Group();
   group.position.copy(position);
   group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
 
   const strip = new THREE.Mesh(
-    new THREE.PlaneGeometry(ROAD_WIDTH, 1.5).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ map: createCheckers(24, 3) }),
+    new THREE.PlaneGeometry(room.half * 2, 1.5).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ map: createCheckers(room.half * 4, 3) }),
   );
   strip.position.y = 0.066;
   group.add(strip);
 
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  const reach = EDGE_OFFSET + 0.5;
+  const reach = room.edgeAt(1, FINISH_SAMPLE) + 0.5;
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, HEIGHT + BANNER, 0.22), metal);
     post.position.set(side * reach, (HEIGHT + BANNER) / 2, 0);

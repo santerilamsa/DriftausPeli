@@ -111,27 +111,39 @@ export const LEVELS = [
   {
     id: 'kilparata',
     name: 'Kilparata',
-    description: 'Moottorirata valonheittimien alla. Pitkä pääsuora, S-mutkia ja hiusneula.',
-    points: [
-      [0, 0], [0, -41], [0, -82], [0, -123], [0, -165], [0, -206], [-5, -226], [-19, -241], [-39, -248],
-      [-74, -251], [-110, -254], [-137, -249], [-160, -233], [-168, -224], [-188, -210], [-213, -207], [-236, -215],
-      [-264, -234], [-301, -247], [-339, -239], [-364, -227], [-396, -197], [-405, -155], [-403, -137], [-394, -113],
-      [-375, -97], [-350, -91], [-317, -91], [-284, -92], [-256, -95], [-230, -105], [-198, -122], [-174, -135], [-152, -142],
-      [-135, -137], [-124, -124], [-122, -108], [-126, -77], [-132, -64], [-142, -54], [-155, -50], [-207, -46],
-      [-258, -41], [-309, -37], [-342, -28], [-368, -7], [-392, 22], [-408, 56], [-408, 94], [-402, 117],
-      [-392, 136], [-375, 149], [-353, 154], [-329, 154], [-304, 154], [-287, 151], [-272, 142], [-236, 109], [-211, 97],
-      [-183, 101], [-149, 115], [-131, 127], [-120, 145], [-102, 190], [-88, 208], [-66, 216], [-43, 218],
-      [-22, 214], [-6, 199], [0, 178], [0, 142], [0, 107], [0, 71], [0, 36],
-    ],
+    description: 'Leveä moottorirata valonheittimien alla. Pitkä pääsuora, S-mutkat, hiusneula ja pitkä nopea kaarre.',
+    points: roundCorners([
+      [0, 0], [0, -262, 36], // pääsuora ja ykkösmutka
+      [-112, -198, 42], [-196, -292, 44], [-292, -212, 42], // S-mutkat
+      [-455, -212, 23], [-455, -165, 23], // hiusneula
+      [-120, -94, 71], [-120, 52, 71], // pitkä kaarre
+      [-365, 52, 28], [-365, 154, 56], // kiristyvästä aukeava kaksoismutka
+      [-238, 154, 36], [-174, 226, 36], [0, 226, 52], // sikaani ja viimeinen mutka
+    ]),
+    circuit: {
+      width: 15,
+      verge: 4.5,
+      // Turva-alueet mutkien ulkopuolella ajojärjestyksessä: pinta ja leveys radan reunasta muuriin (m)
+      runoffs: [
+        { ground: 'tarmac', room: 19 }, // ykkösmutka
+        { ground: 'gravel', room: 12 }, { ground: 'gravel', room: 13 }, { ground: 'tarmac', room: 11 }, // S-mutkat
+        { ground: 'gravel', room: 19 }, // hiusneula
+        { ground: 'tarmac', room: 16 }, // pitkä kaarre
+        { ground: 'gravel', room: 15 }, // kaksoismutka
+        { ground: 'tarmac', room: 11 }, { ground: 'gravel', room: 11 }, // sikaani
+        { ground: 'tarmac', room: 13 }, // viimeinen mutka
+      ],
+    },
     theme: {
       scenery: 'circuit',
-      fog: 0x161d29,
-      sky: { zenith: 0x060c18, hills: 1, aurora: 0, city: 0 },
-      ambient: { sky: 0x8d9ab4, ground: 0x2c3028, intensity: 1.5 },
+      lakes: [{ x: -196, z: -22, radius: 33 }], // pitkän kaarteen sisällä
+      fog: 0x1b2434,
+      sky: { zenith: 0x081226, hills: 1, aurora: 0, city: 0.45 },
+      ambient: { sky: 0x8d9ab4, ground: 0x2c3028, intensity: 1.6 },
       moonlight: 0.6,
       lamps: 0xf0f4ff,
       lampStyle: 'flood',
-      lampPower: 3.6, // mastot ovat korkealla ja kaukana ajoradasta
+      lampPower: 6, // mastot ovat korkealla ja kaukana ajoradasta
       road: { asphalt: 0x3f4043, verge: 0x3f4043, wetness: 0, snow: 0 },
       ground: { color: 0x3c4f26, look: 'grass' },
     },

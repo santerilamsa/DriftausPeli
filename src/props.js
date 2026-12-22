@@ -6,7 +6,7 @@ import { distanceToRoad } from './proximity.js';
 const up = new THREE.Vector3(0, 1, 0);
 
 /** Maalaa kappaleen yhdellä värillä. glow on pinnan oma valo. */
-function paint(geometry, color, glow = 0x000000, power = 1) {
+export function paint(geometry, color, glow = 0x000000, power = 1) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   flat.deleteAttribute('uv');
   const count = flat.getAttribute('position').count;

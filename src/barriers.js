@@ -1,16 +1,10 @@
-import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
+import { ROAD_ROOM } from './room.js';
 import { velocityOf } from './vehicle.js';
 
 // Auton kulmat keskipisteestä: [eteenpäin, oikealle]
 const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
 const BOUNCE = 0.2;
 const FRICTION = 0.22;
-
-// Pehmeä piennar jarruttaa sitä enemmän, mitä kauempana tieltä auto on.
-const SOFT_START = ROAD_WIDTH / 2 + 0.3;
-const SOFT_FULL = EDGE_OFFSET - 1.5;
-const SOFT_DRAG = 3; // m/s²
-const SOFT_SPEED_DRAG = 0.35; // 1/s
 
 /** Pistettä (x, z) lähin radan näytepiste, haettuna kohdan from ympäriltä. */
 export function nearestSample(samples, x, z, from, reach) {
@@ -31,33 +25,37 @@ export function nearestSample(samples, x, z, from, reach) {
 
 /** Pisteen sivusiirtymä keskilinjasta näytepisteen from lähellä; oikea puoli on positiivinen. */
 function lateralOffset(samples, x, z, from) {
-  const { position, right } = samples[nearestSample(samples, x, z, from, 5)];
-  return { right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
+  const index = nearestSample(samples, x, z, from, 5);
+  const { position, right } = samples[index];
+  return { index, right, lateral: (x - position.x) * right.x + (z - position.z) * right.z };
 }
+
+const sideOf = (lateral) => (lateral < 0 ? -1 : 1);
 
 /** Auton kulman paikka auton keskipisteestä maailman akseleilla. */
 const cornerOffset = ([ahead, side], sin, cos) => ({ rx: -sin * ahead + cos * side, rz: -cos * ahead - sin * side });
 
 /** Auton lähimmän kulman etäisyys radan reunasta (m), kun auto on näytepisteen from kohdalla. */
-export function edgeGap(samples, { x, z, heading }, from) {
+export function edgeGap(samples, { x, z, heading }, from, room = ROAD_ROOM) {
   const sin = Math.sin(heading);
   const cos = Math.cos(heading);
   return Math.min(...CORNERS.map((corner) => {
     const { rx, rz } = cornerOffset(corner, sin, cos);
-    return EDGE_OFFSET - Math.abs(lateralOffset(samples, x + rx, z + rz, from).lateral);
+    const { lateral, index } = lateralOffset(samples, x + rx, z + rz, from);
+    return room.edgeAt(sideOf(lateral), index) - Math.abs(lateral);
   }));
 }
 
-/** Tien reunat: hidastava piennar ja sen takana seinä vakioetäisyydellä keskilinjasta. */
-export function createBarriers(samples) {
+/** Tien reunat: hidastava piennar tai turva-alue ja sen takana seinä. room kertoo niiden mitat. */
+export function createBarriers(samples, room = ROAD_ROOM) {
   let current = null; // auton viimeisin kohta radalla
 
   function slowDown(car, dt) {
-    const { lateral } = lateralOffset(samples, car.x, car.z, current);
-    const depth = Math.min(Math.max((Math.abs(lateral) - SOFT_START) / (SOFT_FULL - SOFT_START), 0), 1);
+    const { lateral, index } = lateralOffset(samples, car.x, car.z, current);
+    const { depth, drag: flat, speedDrag } = room.groundAt(sideOf(lateral), index, Math.abs(lateral));
     const speed = Math.hypot(car.speed, car.sideSpeed);
     if (depth === 0 || speed < 0.01) return;
-    const drag = depth * (SOFT_DRAG + SOFT_SPEED_DRAG * speed) * dt;
+    const drag = depth * (flat + speedDrag * speed) * dt;
     const keep = Math.max(1 - drag / speed, 0);
     car.speed *= keep;
     car.sideSpeed *= keep;
@@ -69,15 +67,20 @@ export function createBarriers(samples) {
       current = null;
     },
 
-    /** Auton etäisyys keskilinjasta; oikea puoli on positiivinen. */
-    offsetOf: ({ x, z }) => (current === null ? 0 : lateralOffset(samples, x, z, current).lateral),
+    /** Alustan epätasaisuus auton kohdalla: 0 = ajorata, 1 = pehmeä piennar. */
+    roughAt({ x, z }) {
+      if (current === null) return 0;
+      const { lateral, index } = lateralOffset(samples, x, z, current);
+      return room.roughAt(sideOf(lateral), index, Math.abs(lateral));
+    },
 
     /** Siirtää auton lähellä olevan pisteen, kuten kameran, takaisin radan reunojen sisään. */
     keepInside(point) {
       if (current === null) return;
-      const { position, right } = samples[nearestSample(samples, point.x, point.z, current, 14)];
+      const index = nearestSample(samples, point.x, point.z, current, 14);
+      const { position, right } = samples[index];
       const lateral = (point.x - position.x) * right.x + (point.z - position.z) * right.z;
-      const excess = lateral - Math.min(Math.max(lateral, -EDGE_OFFSET), EDGE_OFFSET);
+      const excess = lateral - Math.min(Math.max(lateral, -room.edgeAt(-1, index)), room.edgeAt(1, index));
       point.x -= right.x * excess;
       point.z -= right.z * excess;
     },
@@ -94,15 +97,22 @@ export function createBarriers(samples) {
 
       for (const corner of CORNERS) {
         const { rx, rz } = cornerOffset(corner, sin, cos);
-        const { right, lateral } = lateralOffset(samples, car.x + rx, car.z + rz, current);
-        const depth = Math.abs(lateral) - EDGE_OFFSET;
-        if (depth <= 0) continue;
+        const { right, lateral, index } = lateralOffset(samples, car.x + rx, car.z + rz, current);
+        const side = sideOf(lateral);
+        const past = Math.abs(lateral) - room.edgeAt(side, index);
+        if (past <= 0) continue;
         touched = true;
 
         // Normaali osoittaa reunasta tielle, tangentti reunaa pitkin.
-        const inward = -Math.sign(lateral);
-        const nx = right.x * inward;
-        const nz = right.z * inward;
+        const inward = -side;
+        let nx = right.x * inward;
+        let nz = right.z * inward;
+        let depth = past;
+        if (room.wallNormal) {
+          const normal = room.wallNormal(side, index);
+          depth *= normal.x * nx + normal.z * nz;
+          ({ x: nx, z: nz } = normal);
+        }
         car.x += nx * depth;
         car.z += nz * depth;
 
