@@ -64,8 +64,8 @@ const smoke = createSmoke(lampLighting.uniforms);
 scene.add(skidMarks.object, smoke.object);
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower }) {
-  lampLighting.setLamps(world.lamps.positions, lamps, lampPower);
+function applyTheme({ fog, ambient: light, moonlight, lamps, lampPower, lampStyle }) {
+  lampLighting.setLamps(world.lamps.positions, lamps, lampPower, lampStyle === 'flood');
   lampLighting.apply(world.object);
   scene.fog.color.set(fog);
   surfaces.setSky(fog);
