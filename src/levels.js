@@ -1,5 +1,6 @@
 import { COAST_POINTS, COAST_PROFILE } from './coastShape.js';
 import { roundCorners } from './corners.js';
+import { DESERT_POINTS, DESERT_PROFILE } from './desertShape.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
@@ -24,6 +25,10 @@ const DUST_CLOUD = { most: 88, rate: 9, life: [3.2, 1.6], size: [1.3, 0.6], grow
 const EARTH = {
   clay: 0x6c5138, sand: 0xa68a66, dust: 0xb49872, stone: 0xa39a8b, ochre: 0x9c7446, pale: 0xb79c75, grey: 0x857d74, crushed: 0x8b8780,
   turf: 0x4d5c22, dry: 0x8a7a3c, boulder: 0x9c958a, rubble: 0x9c948a,
+};
+/** Aavikkotien maan värit: hiekka, kova kuori, vaalea tuulihiekka, sora, vyöryt, kallion kerrokset, tummat valumat ja tukimuuri. */
+const DESERT_LAND = {
+  sand: 0xb4795a, crust: 0x96604a, pale: 0xcda88a, stone: 0x90705e, scree: 0x8a5a48, rust: 0x95553f, red: 0xb1705a, cream: 0xcba78a, varnish: 0x5e3b31, wall: 0xd2c3aa,
 };
 
 export const LEVELS = [
@@ -418,6 +423,51 @@ export const LEVELS = [
       ground: { color: 0xa88760 },
       earth: EARTH,
       plants: { needles: 3.0, grass: 2.0, bush: 2.4 },
+    },
+  },
+  {
+    id: 'aavikko',
+    name: 'Aavikkotie',
+    description: 'Vanha maantie hylätyn huoltoaseman ohi punaisten kallioiden väliin. Kaksi hiusneulaa ja mutkainen lasku laaksoon.',
+    points: DESERT_POINTS,
+    heights: DESERT_PROFILE,
+    desert: true,
+    /** Valtava oranssi täysikuu nousee lähtösuoran päässä. Tiellä ei ole katuvaloja. */
+    theme: {
+      scenery: 'desert',
+      view: 3400,
+      fog: 0x14343a,
+      haze: 0.16,
+      sky: { zenith: 0x082a35, desert: { horizon: 0x174a50, moon: [-132, 28, 9], color: 0xf08a50, size: 0.14, band: 0xd89a5c, stars: 0.35 } },
+      ambient: { sky: 0x6a95a4, ground: 0x54443a, intensity: 1.5 },
+      moon: { from: [-24, 11.5, 2.4], color: 0xffcda2, softness: 2 },
+      moonlight: 1.25,
+      lamps: 0xffa24c,
+      lampPower: 0.8,
+      dust: 0xa06e54,
+      snowCloud: { tone: 0xffc4b4, verge: true },
+      skidMarks: { verge: 0.5 },
+      road: { asphalt: 0x70767d, verge: 0x96604a, wetness: 0, snow: 0, drift: [0xa06e58, 0xbe8a6c], glare: { from: [-132, 28, 9], color: 0x6a4a38 } },
+      ground: { color: 0xa06e54 },
+      earth: { dust: 0x9a7058 },
+      land: { ...DESERT_LAND, shade: 0.45 },
+      plants: { bush: 2.0, grass: 1.7 },
+    },
+    /** Kirkas keskipäivä: aurinko on korkealla, ja varjot ovat lyhyitä ja teräviä. */
+    day: {
+      fog: 0xb4c9da,
+      haze: 0.11,
+      sky: { zenith: 0x2a68b0, cloud: 0xffffff, shade: 0xb9c3d2, cover: 0.62, desert: { horizon: 0xb2cde2 } },
+      sun: { from: [13, 23, 12], color: 0xfff3df, light: 5.6, glow: 0.5, softness: 0.8, clear: true },
+      ambient: { sky: 0xb4cbe6, ground: 0xa88068, intensity: 1.8 },
+      dust: 0xbd8262,
+      snowCloud: { verge: true },
+      skidMarks: { verge: 0.5 },
+      road: { asphalt: 0x8d8984, verge: 0x96604a, wetness: 0, snow: 0, drift: [0xa06e58, 0xbe8a6c] },
+      ground: { color: 0xb4795a },
+      earth: { dust: 0xb28a70 },
+      land: { ...DESERT_LAND, shade: 0.62 },
+      plants: { bush: 2.0, grass: 1.7 },
     },
   },
 ];

@@ -77,7 +77,7 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
 }
 
 test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
-  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'parkkitalo', 'rantatie', 'soramonttu']);
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko']);
   for (const level of LEVELS) {
     const key = recordKey(level);
     assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });
@@ -87,7 +87,7 @@ test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () 
 test('vain Vuoristossa ja Rantatiellä on mäkiä ja Parkkitalossa ja Soramontussa ramppeja', () => {
   for (const level of LEVELS) {
     const flat = trackOf(level).samples.every(({ position, grade }) => position.y === 0 && grade === undefined);
-    assert.equal(flat, !['vuoristo', 'parkkitalo', 'rantatie', 'soramonttu'].includes(level.id), level.name);
+    assert.equal(flat, !['vuoristo', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko'].includes(level.id), level.name);
   }
 });
 

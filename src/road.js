@@ -82,7 +82,7 @@ function createDashes(samples, material) {
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], coarse = false, racingLine, dashed = false, glare }, { color: groundColor, look }) {
+export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], coarse = false, racingLine, dashed = false, glare, drift = null }, { color: groundColor, look }) {
   const group = new THREE.Group();
   const { half } = room;
   const loop = samples.length * samples[0].position.distanceTo(samples[1].position); // sama matka kuin nauhan uv:ssä
@@ -90,8 +90,8 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
   const edge = racingLine ? null : pavement ? 'gutter' : verge;
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter' && !dashed, coarse, glare });
-  const paint = { wetness, snow, grain: 0.3, asphalt: true, loop, paintedOn: asphaltColor };
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter' && !dashed, coarse, glare, drift });
+  const paint = { wetness, snow, grain: 0.3, asphalt: true, loop, paintedOn: asphaltColor, drift };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
 
@@ -121,7 +121,7 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
     const kerb = ground(0x8d8d92, { wetness: 0, grain: 0.7 });
     beside(half + 0.2, EDGE_OFFSET + 3.5, 0.05, slabs);
     beside(half, half + 0.26, 0.058, kerb);
-  } else {
+  } else if (drift === null) { // aavikolla pientareen tekee createDesert
     beside(half - 0.1, half + 2.5, 0.02, snow
       ? ground(groundColor, { wetness: 0, grain: 0.4, look })
       : ground(verge, { wetness: 0, grain: 0.5, look: 'gravel', into: { color: groundColor, look } }));

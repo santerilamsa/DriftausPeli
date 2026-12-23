@@ -18,6 +18,8 @@ const SMOKE = {
   dense: 1, // pilven tiheys
   carried: 0.3, // osuus auton nopeudesta, jonka pilvi saa mukaansa
   tinted: false, // onko pilvi pientareen pölyn värinen
+  tone: 0xffffff, // savun sävy yleisvalossa
+  verge: false, // onko pientareella luisuvan renkaan savu pölyn väristä
   near: [1.8, 4.2], // tällä matkalla kamerasta pilvi häivytetään (m)
 };
 const DUST_RATE = 11; // pientareen soralta pölähtäviä pilviä sekunnissa yhtä rengasta kohti
@@ -218,6 +220,7 @@ export function createSmoke(lampUniforms) {
       uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
       uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75 * shade);
+      if (style.tone !== SMOKE.tone) uniforms.ambientColor.value.multiply(new THREE.Color(style.tone));
     },
     clear() {
       puffs = [];
@@ -241,7 +244,7 @@ export function createSmoke(lampUniforms) {
           const t = (i + Math.random()) / count;
           rear.forEach(({ x, y, z }, wheel) => {
             const from = previousRear?.[wheel] ?? { x, y, z };
-            spawn(from.x + (x - from.x) * t, from.y + (y - from.y) * t, from.z + (z - from.z) * t, velocity, slide);
+            spawn(from.x + (x - from.x) * t, from.y + (y - from.y) * t, from.z + (z - from.z) * t, velocity, slide, 0, style.verge && roughAt({ x, z }) > 0.05 ? 4 : 0);
           });
         }
       }
@@ -261,7 +264,7 @@ export function createSmoke(lampUniforms) {
         const { x, z, depth, speed } = vehicle.plough;
         const force = Math.min(depth / 0.7, 1) * Math.min(speed / 14, 1);
         ploughed += PLOUGH_RATE * force * dt;
-        for (; ploughed >= 1; ploughed--) spawn(x + spread(0.4), vehicle.y + 0.2, z + spread(0.4), velocityOf(vehicle), 0.25 + 0.5 * force, 1.3 * force);
+        for (; ploughed >= 1; ploughed--) spawn(x + spread(0.4), vehicle.y + 0.2, z + spread(0.4), velocityOf(vehicle), 0.25 + 0.5 * force, 1.3 * force, style.verge ? 4 : 0);
       }
       tailLights.forEach(({ position, color }, i) => {
         uniforms.tailPosition.value[i].copy(position);
