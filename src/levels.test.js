@@ -75,7 +75,7 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
 }
 
 test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
-  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo']);
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata']);
   for (const level of LEVELS) {
     const key = recordKey(level);
     assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });

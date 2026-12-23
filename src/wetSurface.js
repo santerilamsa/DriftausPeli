@@ -48,6 +48,39 @@ const LOOKS = {
       float spark = step(0.988, grain) * smoothstep(0.5, 0.1, length(fract(cell) - 0.5));
       return color * (1.0 + 1.5 * close * spark);
     }`,
+  /** Avoin järven lumi: hanki, josta tuuli on paikoin puhaltanut sinertävän jään paljaaksi. */
+  lake: /* glsl */ `
+    vec3 lakeLook(vec3 base) {
+      // Laaja hanki on tasaisempi kuin tien varren lumi: läikät erottuisivat aukealla.
+      base /= 1.0 + 0.55 * (patches - 0.5);
+      vec3 color = mix(snowLook(base), base * 0.97, 0.55);
+      float swept = texture2D(wetNoise, vGround.zx * vec2(0.0052, 0.0083) + 0.61).g + 0.16 * (texture2D(wetNoise, vec2(vGround.x * 0.034, vGround.z * 0.10)).g - 0.5);
+      bareIce = smoothstep(0.67, 0.72, swept) * step(vGround.y, 0.03);
+      float crack = 1.0 - smoothstep(0.0, 0.010, abs(texture2D(wetNoise, vGround.zx * 0.026).g - 0.5));
+      vec3 ice = base * vec3(0.27, 0.34, 0.40) * (0.75 + 0.5 * dunes.g) + base * 0.3 * crack;
+      return mix(color, ice, 0.82 * bareIce);
+    }`,
+  /**
+   * Aurattu rata: keskellä tummaa kiiltävää jäätä, reunoilla vaaleaa hiertynyttä lunta. iceMap: R = renkaiden kaapimat vaaleat
+   * raidat, G = tummat renkaanjäljet, B = jään sameus.
+   */
+  ice: /* glsl */ `
+    vec3 iceLook(vec3 base) {
+      vec3 worn = texture2D(iceMap, vec2(vRoad.x / 19.0 + 0.5, vRoad.y * iceRepeat)).rgb;
+      float line = vRoad.x - vLine;
+      float driven = exp(-line * line * 0.055);
+      float side = abs(vRoad.x) / 8.5;
+      float cover = 0.34 + 0.62 * smoothstep(0.42, 0.98, side) - 0.52 * driven + 1.15 * (0.5 - patches) + 0.55 * (worn.b - 0.5) + 0.12 * (fineNoise.r - 0.5);
+      cover += 0.85 * worn.r * (0.35 + 0.65 * side);
+      cover -= 0.75 * worn.g;
+      frost = clamp(smoothstep(0.08, 0.92, cover), 0.0, 1.0);
+      float grain = 0.86 + 0.28 * fineNoise.r;
+      vec3 snow = base * grain * (0.84 + 0.3 * worn.b) * (1.0 - 0.34 * worn.g);
+      float depth = texture2D(wetNoise, vGround.xz * 0.045 + 0.3).g;
+      float crack = 1.0 - smoothstep(0.0, 0.0045, abs(texture2D(wetNoise, vGround.xz * 0.031 + 0.17).g - 0.5));
+      vec3 ice = base * mix(vec3(0.09, 0.125, 0.15), vec3(0.20, 0.26, 0.30), smoothstep(0.35, 0.65, depth)) * (0.9 + 0.2 * fineNoise.r) + base * 0.075 * crack * smoothstep(0.4, 0.6, fineNoise.g);
+      return mix(ice, snow, frost);
+    }`,
   /** Pientareen sora, jossa on kivien varjot. */
   gravel: /* glsl */ `
     vec3 gravelLook(vec3 base) {
@@ -89,6 +122,8 @@ const SUNNY_LOOKS = {
  */
 export function createWetSurfaces(noise, asphalt, wear, litter) {
   const uniforms = {
+    iceMap: { value: null },
+    iceRepeat: { value: 0 },
     wetNoise: { value: noise },
     asphaltMap: { value: asphalt },
     wearMap: { value: wear },
@@ -103,23 +138,31 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
 
   let daylight = false;
   let sunny = false;
+  let moonlit = false;
 
   return {
     noise,
 
     /**
      * Päivän pinnat: tie kuivuu paikoin, ja vesi peilaa kirkasta taivasta. clear on suora auringonpaiste, jossa
-     * varjot ovat terävät (sunShade.js). Kutsuttava ennen kentän materiaalien luontia.
+     * varjot ovat terävät (sunShade.js). moon tuo samat varjot kuutamoon. Kutsuttava ennen kentän materiaalien luontia.
      */
-    setDaylight(on, clear = false) {
+    setDaylight(on, clear = false, moon = false) {
       daylight = on;
       sunny = on && clear;
+      moonlit = !on && moon;
     },
 
     /** Varjot maassa: pilvisellä säällä puiden pehmeä varjo ja lehdet (canopy.js), auringossa sunShade.js. */
     setCanopy({ map, area }) {
       uniforms.canopyMap.value = map;
       uniforms.canopyArea.value.copy(area);
+    },
+
+    /** Jääradan jälkikuvio ja sen toistot metriä kohti. */
+    setIce(map, repeat) {
+      uniforms.iceMap.value = map;
+      uniforms.iceRepeat.value = repeat;
     },
 
     /** Ympäristökuvat (surroundings.js), jotka peilautuvat märkään pintaan. */
@@ -166,25 +209,28 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
       const wet = wetness > 0;
       const day = daylight;
       const sun = sunny;
+      const shaded = sunny || moonlit;
+      const icy = look === 'ice';
+      const lake = look === 'lake';
       const seamless = sun && loop > 0;
-      const looks = [...new Set([look, into?.look])].filter(Boolean);
+      const looks = [...new Set([lake ? 'snow' : null, look, into?.look])].filter(Boolean);
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', `#include <common>\nvarying vec3 vGround;\nvarying vec2 vRoad;${racing ? '\nattribute float racing;\nvarying float vLine;' : ''}`)
-          .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvRoad = uv;${racing ? '\nvLine = racing;' : ''}`);
+          .replace('#include <common>', `#include <common>\nvarying vec3 vGround;\nvarying vec2 vRoad;${racing || icy ? '\nattribute float racing;\nvarying float vLine;' : ''}`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvRoad = uv;${racing || icy ? '\nvLine = racing;' : ''}`);
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
             varying vec3 vGround;
             varying vec2 vRoad;
-            ${racing ? 'varying float vLine;' : ''}
+            ${racing || icy ? 'varying float vLine;' : ''}${icy ? '\nuniform sampler2D iceMap;\nuniform float iceRepeat;\nfloat frost;\nvec4 fineNoise;' : ''}${lake ? '\nfloat bareIce;' : ''}
             uniform sampler2D wetNoise;
             uniform sampler2D asphaltMap;
             uniform sampler2D wearMap;
             uniform sampler2D litterMap;
             uniform vec3 wetSky;
             uniform float windTime;
-            ${day ? 'uniform sampler2D canopyMap;\nuniform vec3 canopyArea;' : ''}
+            ${day || shaded ? 'uniform sampler2D canopyMap;\nuniform vec3 canopyArea;' : ''}
             ${wet || look === 'concrete' ? PROBES : ''}
             uniform vec3 reflectPosition[${MAX_REFLECTIONS}];
             uniform vec3 reflectColor[${MAX_REFLECTIONS}];
@@ -194,7 +240,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             ${looks.map((name) => (sun ? SUNNY_LOOKS[name] : null) ?? LOOKS[name]).join('\n')}
           `)
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-            vec4 fineNoise = texture2D(wetNoise, vGround.xz * 0.42);
+            ${icy ? '' : 'vec4 '}fineNoise = texture2D(wetNoise, vGround.xz * 0.42);
             fineLight = fineNoise.r;
             patches = texture2D(wetNoise, vGround.xz * 0.021).g;
             ${asphalt ? /* glsl */ `
@@ -270,8 +316,8 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float dry = (1.0 - puddle) * smoothstep(0.50, 0.40, patches + 0.10 * (fineNoise.r - 0.5) + 0.05 * rim - 0.035 * polished);
               diffuseColor.rgb *= 1.0 + 0.75 * dry;
             ` : ''}
-            diffuseColor.rgb *= 1.0 - 0.5 * puddle;
-            float snowCover = 0.0;
+            ${icy ? 'puddle = 1.0 - frost;' : 'diffuseColor.rgb *= 1.0 - 0.5 * puddle;'}
+            float snowCover = ${icy ? 'frost' : '0.0'};
             ${snow && asphalt ? /* glsl */ `
               // Renkaat ovat kuluttaneet ajourat paljaiksi. Lunta on jäänyt urien väliin ja aurauksen reunoille.
               float between = 0.42 * smoothstep(0.15, 0.75, track) + 0.55 * smoothstep(4.9, 5.9, abs(vRoad.x)) + 0.12 * smoothstep(1.6, 0.6, abs(vRoad.x));
@@ -297,12 +343,12 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               vec2 relief = (stones.gb - 0.5) * 1.1 * (1.0 - 0.9 * puddle) * (1.0 - 0.7 * snowCover) * (1.0 - 0.5 * wear.b);
               normal = normalize((viewMatrix * vec4(-relief.x, 1.0, -relief.y, 0.0)).xyz);
             ` : ''}
-            ${look === 'snow' ? /* glsl */ `
+            ${look === 'snow' || lake ? /* glsl */ `
               vec2 bumps = (dunes.ba - 0.5) * ${sun ? '0.8' : '1.5'} + (fineNoise.ba - 0.5) * ${sun ? '0.35' : '0.7'};
               normal = normalize(normal + (viewMatrix * vec4(-bumps.x, 0.0, -bumps.y, 0.0)).xyz);
             ` : ''}
           `)
-          .replace('#include <lights_fragment_maps>', sun ? /* glsl */ `#include <lights_fragment_maps>
+          .replace('#include <lights_fragment_maps>', shaded ? /* glsl */ `#include <lights_fragment_maps>
             {
               // Varjoon ei yllä suora aurinko, vaan ainoastaan taivaan sini. Tunneliin ei yllä kumpikaan.
               vec2 shade = texture2D(canopyMap, (vGround.xz - canopyArea.xy) * canopyArea.z).rg;
@@ -357,7 +403,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
       return material;
     },
   };

@@ -29,9 +29,11 @@ export const HANDLING = {
   powerSlide: 0.42, // takapito, jonka kaasu vie luisun aikana
   recovery: 3, // kuinka nopeasti takapito palaa (1/s)
   angle: 0.75, // luisukulma täydellä kaasulla ja ohjauksella (rad)
+  slideDrag: 0.36, // luisu syö vauhtia, joten drifti asettuu mutkiin sopivaan nopeuteen (1/s)
+  settling: 1, // kuinka ripeästi luisu oikenee tai vaihtaa puolta: jäällä perä liukuu pidempään
+  handbrake: 4.5, // käsijarrun hidastus (m/s²)
 };
 
-const HANDBRAKE = 4.5;
 const REVERSE_ACCELERATION = 4;
 const REVERSE_SPEED = 9;
 const ROLLING_DRAG = 0.9;
@@ -61,7 +63,6 @@ const DRIFT_HOLD = 0.42; // kaasu ilman ohjausta
 const DRIFT_COAST = 0.25; // ohjaus ilman kaasua
 const DRIFT_BRAKE = 0.5; // jarrun osuus täyden kaasun kulmasta
 const DRIFT_FAST = 0.8; // kovassa vauhdissa kulma jää loivemmaksi
-const DRIFT_DRAG = 0.36; // luisu syö vauhtia, joten drifti asettuu mutkiin sopivaan nopeuteen
 const DRIFT_TURN = 1.4; // luisun veto mutkan sisään etupitoon verrattuna: ilman sitä auto puskee suoraan, vaikka keula kääntyy
 const DRIFT_SPRING = 9;
 const DRIFT_LIMIT = 1; // tätä jyrkemmästä kulmasta auto palautetaan jämäkämmin (rad)
@@ -110,6 +111,7 @@ export function createVehicle({ x = 0, y = 0, z = 0, heading = 0 } = {}, handlin
     pitchRate: 0,
     roll: 0, // + kiihtyvyys vasemmalle
     rollRate: 0,
+    plough: null, // lumivallia kyntävä kulma: { x, z, depth (m), speed (m/s) }
     impact: 0, // viimeisimmän törmäyksen voima (m/s), hiipuu nopeasti
   };
 }
@@ -128,7 +130,7 @@ function longitudinalForce(car, { throttle, brake, handbrake }, dt) {
     if (speed > 0.1) locked += slow(handling.brake * brake);
     else if (throttle === 0) force += (approach(speed, -REVERSE_SPEED, REVERSE_ACCELERATION * brake * dt) - speed) / dt;
   }
-  if (handbrake > 0) locked += slow(HANDBRAKE * handbrake);
+  if (handbrake > 0) locked += slow(handling.handbrake * handbrake);
   else force += slow((ROLLING_DRAG + Math.abs(speed) * 0.04) * (1 - Math.max(throttle, brake)));
   return { force, locked };
 }
@@ -213,7 +215,7 @@ function step(car, controls, dt) {
   const across = locked * sliding * Math.sin(car.driftAngle);
   const drive = force + locked * (1 - sliding * (1 - Math.cos(car.driftAngle)));
 
-  const scrub = speed > 0 ? DRIFT_DRAG * speed * Math.abs(Math.sin(car.driftAngle)) : 0;
+  const scrub = speed > 0 ? handling.slideDrag * speed * Math.abs(Math.sin(car.driftAngle)) : 0;
 
   const pull = driftPull(car, controls, total) * dynamic;
 
@@ -222,8 +224,8 @@ function step(car, controls, dt) {
   let nextYaw = yawRate + ((AXLE * (front * Math.cos(steer) - rear)) / handling.yawInertia) * dt;
 
   const pathRate = (front + rear + pull) / Math.max(total, 3);
-  const spring = DRIFT_SPRING * (1 + 2 * smoothstep(Math.abs(car.driftAngle), DRIFT_LIMIT - 0.2, DRIFT_LIMIT + 0.2));
-  const stabilise = spring * (car.driftAngle - targetDrift(car, controls)) + DRIFT_DAMPING * (pathRate - yawRate);
+  const spring = DRIFT_SPRING * handling.settling * (1 + 2 * smoothstep(Math.abs(car.driftAngle), DRIFT_LIMIT - 0.2, DRIFT_LIMIT + 0.2));
+  const stabilise = spring * (car.driftAngle - targetDrift(car, controls)) + DRIFT_DAMPING * handling.settling * (pathRate - yawRate);
   car.stability = Math.max(smoothstep(Math.abs(rearSlip), 0.12, 0.3) * dynamic, car.stability - DRIFT_FADE * dt, 0);
   if (speed > 0) nextYaw += stabilise * car.stability * dt;
 

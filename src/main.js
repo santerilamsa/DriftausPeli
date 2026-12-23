@@ -49,7 +49,7 @@ const timeChoice = createTimeChoice();
 let level = LEVELS[0];
 let world = createWorld(atTime(level, timeChoice.get()), surfaces);
 let carId = CARS[0].id;
-let vehicle = createVehicle(world.start, handlingOf(carId));
+let vehicle = createVehicle(world.start, handlingOf(carId, level.grip));
 let race = createRace(world.track);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
@@ -78,7 +78,7 @@ const daylight = createDaylight(surroundings.setPaint, (exposure) => {
 });
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lampPower, lampStyle, smokeShade }) {
+function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks }) {
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
   lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood');
@@ -86,11 +86,12 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, sun, lamps, lamp
   scene.fog.color.set(fog);
   scene.fog.density = haze;
   surfaces.setSky(fog);
-  smoke.setTheme(fog, light, haze, smokeShade);
+  smoke.setTheme(fog, light, haze, smokeShade, snowCloud);
+  skidMarks.setStyle(marks);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
-  const { from, color, softness } = sun ?? MOON;
+  const { from, color, softness } = sun ?? moonStyle;
   moon.color.set(color);
   moon.intensity = sun?.light ?? moonlight;
   moon.shadow.radius = softness;
@@ -127,7 +128,7 @@ let finishedAt = 0;
 let mode;
 
 function restart() {
-  vehicle = createVehicle(world.start, handlingOf(carId));
+  vehicle = createVehicle(world.start, handlingOf(carId, level.grip));
   race = createRace(world.track);
   engine = createDrivetrain(engineOf(carId));
   sound.setEngine(engine.spec);

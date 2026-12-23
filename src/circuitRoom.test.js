@@ -35,7 +35,7 @@ const carAt = (i, lateral, out, speed, id = 'viima') => {
 };
 
 test('muiden kenttien rata, reunat ja ennätykset ovat ennallaan', () => {
-  const others = LEVELS.filter((level) => level !== circuit && !level.heights);
+  const others = LEVELS.filter((level) => level !== circuit && !level.heights && !level.ice);
   assert.deepEqual(others.map(recordKey), ['metsatie.p3.1o293ee', 'talvitie.p3.3vnjof', 'satama.p3.1c7b0ku', 'kaupunki.p3.cp24ec']);
   for (const level of others) assert.equal(trackOf(level).room, ROAD_ROOM);
   assert.deepEqual([ROAD_WIDTH, EDGE_OFFSET, ROAD_ROOM.half, ROAD_ROOM.edgeAt(1, 0), ROAD_ROOM.wallNormal], [12, 10.4, 6, 10.4, null]);

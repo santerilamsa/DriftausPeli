@@ -12,6 +12,8 @@ export const LAMP_ARM = EDGE_OFFSET - 4.9; // katuvalon varren pituus (m)
  */
 const STYLES = {
   street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: LAMP_ARM, aim: 1.9, halo: 6.5, brightness: 420 },
+  /** Jääradan varikon työvalo lyhyessä tolpassa. */
+  work: { height: 5, offset: 0, arm: 0.9, aim: 0.6, halo: 5.5, brightness: 300 },
   /** Kilparadan valonheitinmasto. Paikat tulevat radan suunnitelmasta. */
   flood: { height: 16, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
 };
@@ -96,10 +98,19 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
   const places = [];
   const standing = [];
   const [tunnelStart, tunnelEnd] = tunnelRange(tunnel, samples.length);
-  const stand = ({ i, side, offset: far = offset, drop = 0, inside = i >= tunnelStart - 6 && i <= tunnelEnd + 6 }) => {
-    const { position, right } = samples[i];
+  const stand = ({ x, z, turn, i, side, offset: far = offset, drop = 0, inside = i >= tunnelStart - 6 && i <= tunnelEnd + 6 }) => {
     // Lampun paikallinen +x osoittaa tielle päin.
     const lamp = new THREE.Object3D();
+    if (x !== undefined) {
+      // Vapaasti sijoitettu lamppu
+      lamp.position.set(x, 0, z);
+      lamp.rotation.y = turn;
+      lamp.updateMatrix();
+      places.push(lamp.matrix.clone());
+      standing.push(places.at(-1));
+      return;
+    }
+    const { position, right } = samples[i];
     lamp.position.copy(position).addScaledVector(right, side * far);
     lamp.position.y -= drop;
     lamp.rotation.y = Math.atan2(side * right.z, -side * right.x);

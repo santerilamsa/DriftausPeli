@@ -3,8 +3,20 @@ import { FOG_AMOUNT } from './atmosphere.js';
 import { createSmokeTexture } from './smokeTexture.js';
 import { velocityOf, wheelPositions } from './vehicle.js';
 
-const MAX_PUFFS = 64;
-const PUFFS_PER_SECOND = 14; // yhtä luisuvaa rengasta kohti
+const MAX_PUFFS = 96;
+/** Renkaiden savu. Kenttä voi vaihtaa arvoja (theme.snowCloud). Kahden luvun arvoissa toinen on satunnainen lisä. */
+const SMOKE = {
+  most: 64, // pilviä yhtä aikaa
+  rate: 14, // pilveä sekunnissa yhtä luisuvaa rengasta kohti
+  life: [1.8, 1.2],
+  size: [1.0, 0.4],
+  growth: [2.7, 1.2],
+  rise: [0.25, 0.45],
+  appear: 0.05, // osuus eliniästä, jonka aikana pilvi tihenee täyteen
+  fade: 1.1,
+  powder: 0, // kuinka paljon irtolunta renkaat nostavat ilman luisuakin
+};
+const PLOUGH_RATE = 17; // lumivallista pöllähtäviä pilviä sekunnissa
 const OPACITY = 0.85;
 const WIND = { x: 0.35, z: -0.2 };
 
@@ -138,22 +150,26 @@ export function createSmoke(lampUniforms) {
   let puffs = [];
   let pending = 0;
   let previousRear = null;
+  let style = SMOKE;
+  let ploughed = 0;
   const spread = (amount) => (Math.random() - 0.5) * 2 * amount;
 
-  function spawn(x, y, z, velocity, strength) {
-    if (puffs.length >= MAX_PUFFS) puffs.splice(puffs.reduce((oldest, puff, i) => (puff.age > puffs[oldest].age ? i : oldest), 0), 1);
+  const vary = ([least, more]) => least + Math.random() * more;
+
+  function spawn(x, y, z, velocity, strength, lift = 0) {
+    if (puffs.length >= style.most) puffs.splice(puffs.reduce((oldest, puff, i) => (puff.age > puffs[oldest].age ? i : oldest), 0), 1);
     puffs.push({
       x: x + spread(0.12),
       y,
       z: z + spread(0.12),
       vx: velocity.x * 0.3 + spread(0.9),
       vz: velocity.z * 0.3 + spread(0.9),
-      rise: 0.25 + Math.random() * 0.45,
+      rise: vary(style.rise) + lift,
       lift: 0,
       age: 0,
-      life: 1.8 + Math.random() * 1.2,
-      size: 1.0 + Math.random() * 0.4,
-      growth: 2.7 + Math.random() * 1.2,
+      life: vary(style.life),
+      size: vary(style.size),
+      growth: vary(style.growth),
       angle: Math.random() * Math.PI * 2,
       spin: spread(0.55),
       cloud: Math.floor(Math.random() * 4),
@@ -164,24 +180,26 @@ export function createSmoke(lampUniforms) {
 
   return {
     object: mesh,
-    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. */
-    setTheme(fog, light, haze, shade = 1) {
+    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. cloud vaihtaa savun lumipilveksi (SMOKE). */
+    setTheme(fog, light, haze, shade = 1, cloud = null) {
+      style = { ...SMOKE, ...cloud };
       uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
       uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75 * shade);
     },
     clear() {
       puffs = [];
-      pending = 0;
+      pending = ploughed = 0;
       previousRear = null;
       geometry.instanceCount = 0;
     },
     /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. */
     update(vehicle, dt, camera, tailLights) {
-      const slide = vehicle.rearSlide;
+      const loose = style.powder * Math.min(Math.max((Math.abs(vehicle.speed) - 4) / 18, 0), 1);
+      const slide = Math.max(vehicle.rearSlide, loose);
       const rear = wheelPositions(vehicle).filter((wheel) => !wheel.front);
-      if (dt > 0 && slide > 0.15) {
-        pending += PUFFS_PER_SECOND * slide * dt;
+      if (dt > 0 && (slide > 0.15 || loose > 0)) {
+        pending += style.rate * slide * dt;
         const velocity = velocityOf(vehicle);
         const count = Math.floor(pending);
         pending -= count;
@@ -195,6 +213,13 @@ export function createSmoke(lampUniforms) {
         }
       }
       previousRear = rear;
+      if (dt > 0 && vehicle.plough) {
+        // Valliin osuva auton kulma pöllyttää lunta ylös.
+        const { x, z, depth, speed } = vehicle.plough;
+        const force = Math.min(depth / 0.7, 1) * Math.min(speed / 14, 1);
+        ploughed += PLOUGH_RATE * force * dt;
+        for (; ploughed >= 1; ploughed--) spawn(x + spread(0.4), vehicle.y + 0.2, z + spread(0.4), velocityOf(vehicle), 0.25 + 0.5 * force, 1.3 * force);
+      }
       tailLights.forEach(({ position, color }, i) => {
         uniforms.tailPosition.value[i].copy(position);
         uniforms.tailColor.value.copy(color).multiplyScalar(0.028);
@@ -215,7 +240,7 @@ export function createSmoke(lampUniforms) {
       puffs.forEach((puff, i) => {
         const t = puff.age / puff.life;
         const size = puff.size + puff.growth * Math.sqrt(t);
-        const alpha = OPACITY * puff.strength * Math.min(t / 0.05, 1) * (1 - t) ** 1.1;
+        const alpha = OPACITY * puff.strength * Math.min(t / style.appear, 1) * (1 - t) ** style.fade;
         center.setXYZ(i, puff.x, puff.y + size * 0.3 + puff.lift, puff.z);
         ground.setX(i, puff.y);
         look.setXYZW(i, size, alpha, puff.angle, 0.15 + 0.75 * t);

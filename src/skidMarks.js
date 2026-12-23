@@ -10,7 +10,7 @@ const DARKNESS = 0.6;
 /** Renkaiden asfalttiin jättämät tummat jäljet yhtenä piirtokutsuna. */
 export function createSkidMarks() {
   const positions = new Float32Array(MAX_SEGMENTS * 12);
-  const colors = new Float32Array(MAX_SEGMENTS * 16); // musta, alfa kertoo jäljen voimakkuuden
+  const colors = new Float32Array(MAX_SEGMENTS * 16).fill(1); // alfa kertoo jäljen voimakkuuden, väri tulee materiaalista
   const indices = new Uint32Array(MAX_SEGMENTS * 6);
   for (let i = 0; i < MAX_SEGMENTS; i++) {
     const v = i * 4;
@@ -26,7 +26,7 @@ export function createSkidMarks() {
   geometry.setDrawRange(0, 0);
 
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
@@ -49,6 +49,11 @@ export function createSkidMarks() {
 
   return {
     object: mesh,
+    /** Asfaltissa jäljet ovat mustat, jäässä haaleammat ja sinertävät. */
+    setStyle({ color = 0x000000, strength = 1 } = {}) {
+      mesh.material.color.set(color);
+      mesh.material.opacity = strength;
+    },
     clear() {
       next = count = 0;
       trails = [null, null, null, null];
