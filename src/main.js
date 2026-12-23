@@ -34,6 +34,7 @@ import { createWorld } from './world.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const adjustResolution = createResolutionControl(window.devicePixelRatio, (scale) => renderer.setPixelRatio(scale));
 renderer.shadowMap.enabled = true;
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // tarkistus pysäyttäisi pelin jokaisen varjostimen kohdalla
 installToneMapping(renderer);
 document.body.append(renderer.domElement);
 
@@ -132,9 +133,39 @@ function captureSurroundings(count) {
 
 const RESULT_DELAY = 600; // ms; ajossa painettu risti ei saa ohittaa tuloksia
 let finishedAt = 0;
+let previous = performance.now(); // edellisen kuvan hetki
 
 /** Tila on 'menu', 'driving', 'paused' tai 'finished'. */
 let mode;
+
+const SETTLE = 120; // ms; valinta ehtii näkyä, ja listaa selatessa rakennetaan vain viimeisin kenttä
+let building = 0; // uusimman rakennettavan kentän numero
+let ready = false; // onko kenttä valmis piirrettäväksi
+let startWhenReady = false; // painettiinko Aja ennen kuin kenttä oli valmis
+const retired = []; // puretaan vasta uuden valmistuttua, jotta kenttien yhteiset varjostimet säilyvät
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * Kääntää kentän varjostimet rinnakkain taustalla. Ensimmäisessä kuvassa ne käännettäisiin yksitellen, ja peli seisoisi.
+ * Ympäristökuvat tarvitsevat omat versionsa.
+ */
+async function compileShaders() {
+  renderer.compile(scene, camera);
+  surroundings.compile(world.object);
+  while (!renderer.info.programs.every((program) => program.isReady())) await wait(16);
+}
+
+/** Tuo rakennetun kentän näkyviin, ellei pelaaja ehtinyt valita toista. */
+async function reveal(turn) {
+  await compileShaders();
+  if (turn !== building) return;
+  for (const old of retired.splice(0)) old.dispose();
+  ready = true;
+  previous = performance.now();
+  renderer.domElement.classList.remove('loading');
+  menu.setLoading(false);
+  if (startWhenReady) play();
+}
 
 function restart() {
   vehicle = createVehicle(world.start, handlingOf(carId, level.grip));
@@ -179,15 +210,22 @@ function selectTime(time) {
   if (level.day) buildLevel();
 }
 
-function buildLevel() {
+async function buildLevel() {
+  const turn = ++building;
+  ready = startWhenReady = false;
+  renderer.domElement.classList.add('loading');
+  menu.setLoading(false);
+  await wait(SETTLE);
+  if (turn !== building) return;
   const timed = atTime(level, timeChoice.get());
   scene.remove(world.object);
-  world.dispose();
+  retired.push(world);
   world = createWorld(timed, surfaces);
   scene.add(world.object);
   applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
+  await reveal(turn);
 }
 
 function finish() {
@@ -198,6 +236,12 @@ function finish() {
 }
 
 function play() {
+  if (!ready) {
+    startWhenReady = true;
+    menu.setLoading(true);
+    return;
+  }
+  startWhenReady = false;
   restart();
   captureSurroundings(Infinity);
   setMode('driving');
@@ -271,9 +315,10 @@ resize();
 const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
 
 let braking = false;
-let previous = performance.now();
+reveal(building);
 renderer.setAnimationLoop((now) => {
   controls.poll();
+  if (!ready) return; // edellinen kuva jää näkyviin
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
   const elapsed = Math.max(now - previous, 0) / 1000;
   const dt = isMoving() ? Math.min(elapsed, 0.1) : 0;

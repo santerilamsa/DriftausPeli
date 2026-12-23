@@ -23,16 +23,28 @@ export function createSettTexture() {
   const stretch = [SETT_TILE / columns, SETT_TILE / rows];
   for (let j = 0; j < SETTS; j++) {
     for (let i = 0; i < SETTS; i++) {
-      const [u, v] = [((i + 0.5) / SETTS) * columns, ((j + 0.5) / SETTS) * rows];
-      let [first, second, chosen, dx, dy] = [99, 99, 0, 0, 0];
+      const u = ((i + 0.5) / SETTS) * columns;
+      const v = ((j + 0.5) / SETTS) * rows;
+      let first = 99;
+      let second = 99;
+      let chosen = 0;
+      let dx = 0;
+      let dy = 0;
       for (let a = -1; a <= 1; a++) {
         for (let b = -1; b <= 1; b++) {
-          const [cu, cv] = [Math.floor(u) + a, Math.floor(v) + b];
+          const cu = Math.floor(u) + a;
+          const cv = Math.floor(v) + b;
           const at = ((cv + rows) % rows) * columns + ((cu + columns) % columns);
-          const [ox, oy] = [(cu + cells[at][0] - u) * stretch[0], (cv + cells[at][1] - v) * stretch[1]];
-          const distance = Math.hypot(ox, oy);
-          if (distance < first) [second, first, chosen, dx, dy] = [first, distance, at, ox, oy];
-          else if (distance < second) second = distance;
+          const ox = (cu + cells[at][0] - u) * stretch[0];
+          const oy = (cv + cells[at][1] - v) * stretch[1];
+          const distance = Math.sqrt(ox * ox + oy * oy);
+          if (distance < first) {
+            second = first;
+            first = distance;
+            chosen = at;
+            dx = ox;
+            dy = oy;
+          } else if (distance < second) second = distance;
         }
       }
       const rim = Math.min((second - first) / 0.075, 1);

@@ -1,7 +1,7 @@
 import { APRON, PARALLEL, PAVED, RUNWAY } from './airportRoom.js';
-import { nearestSample } from './barriers.js';
 import { roundCorners } from './corners.js';
 import { isOffRoad } from './props.js';
+import { finderOf } from './proximity.js';
 import { createRandom } from './random.js';
 
 /** Keskilinja: mutkittelu kiitoradalla länteen, kääntöpaikka, rullaustie, asematason pujottelu ja rullaustie takaisin kynnykselle. */
@@ -118,9 +118,10 @@ function planLights({ samples, room }, edges, random) {
   const count = samples.length;
   const lights = [];
   const add = (x, z, light) => lights.push({ x, z, y: 0.36, size: 1.6, power: 1, pool: 0, ...light });
+  const locate = finderOf(samples);
   const onTrack = (x, z) => {
-    const i = nearestSample(samples, x, z, 0, count);
-    return hypot(samples[i].position.x - x, samples[i].position.z - z) < room.edgeAt(1, i) + 1;
+    const near = locate(x, z, 60);
+    return near !== null && near.distance < room.edgeAt(1, near.index) + 1;
   };
   const { east, west, half, threshold } = RUNWAY;
 
@@ -202,6 +203,7 @@ function planTrees(random) {
 /** Heinätuppaat ja pensaat nurmella lähellä rataa. */
 function planTufts({ samples, room }, random) {
   const tufts = [];
+  const locate = finderOf(samples);
   const paved = (x, z) => (z < RUNWAY.half + 1.5 && z > -RUNWAY.half - 1.5 && x < RUNWAY.east + 1 && x > RUNWAY.west - 1)
     || (Math.abs(z - PARALLEL.z) < PARALLEL.half + 1.2 && x > PARALLEL.west && x < PARALLEL.east) || (x > APRON.left - 1 && x < APRON.right + 1 && z > APRON.top - 1 && z < APRON.bottom);
   samples.forEach(({ position, right }, i) => {
@@ -210,8 +212,8 @@ function planTufts({ samples, room }, random) {
       for (let n = 0; n < (zone === 'taxi' || zone === 'pad' ? 3 : 1); n++) {
         const off = (zone === 'pad' ? PAVED.pad : room.edgeAt(side, i)) + 0.9 + random() ** 1.7 * 26;
         const [x, z] = [position.x + right.x * side * off + random(), position.z + right.z * side * off + random()];
-        const j = nearestSample(samples, x, z, i, samples.length);
-        if (paved(x, z) || hypot(samples[j].position.x - x, samples[j].position.z - z) < (room.zoneAt(j) === 'pad' ? 17 : room.edgeAt(side, j) + 0.8)) continue;
+        const near = locate(x, z, 60);
+        if (paved(x, z) || (near && near.distance < (room.zoneAt(near.index) === 'pad' ? 17 : room.edgeAt(side, near.index) + 0.8))) continue;
         tufts.push({ x, z, height: 0.22 + random() ** 2 * 0.5, turn: random() * PI, shade: random() });
       }
     }

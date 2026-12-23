@@ -43,7 +43,10 @@ export function createShore(samples) {
   const inland = (x, z) => {
     const edge = shoreAt(x, z);
     const main = edge > FAR ? -FAR : distanceToRoad(samples, x, z, FAR) - edge + 7 * roll(x * 1.9, z * 1.9);
-    return Math.max(main, ...ISLANDS.map(([ix, iz, radius]) => radius * (1 + 0.22 * roll(x * 2.3, z * 2.3)) - Math.hypot(x - ix, z - iz)));
+    const uneven = 1 + 0.22 * roll(x * 2.3, z * 2.3);
+    let most = main;
+    for (const [ix, iz, radius] of ISLANDS) most = Math.max(most, radius * uneven - Math.hypot(x - ix, z - iz));
+    return most;
   };
   return {
     inland,
