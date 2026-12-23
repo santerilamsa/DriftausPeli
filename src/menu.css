@@ -362,7 +362,7 @@
   min-height: 1.4em;
 }
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
-@media (max-height: 1050px) {
+@media (max-height: 1230px) {
   .menu-panel {
     gap: 0.5rem;
     padding-block: 1rem;
@@ -383,7 +383,7 @@
     display: none;
   }
 }
-@media (max-height: 690px) {
+@media (max-height: 815px) {
   .menu-panel {
     gap: 0.35rem;
     padding-block: 0.5rem;
@@ -407,8 +407,8 @@
     padding-block: 0.5rem;
   }
 }
-/* Seitsemän kenttää mahtuu myös mataliin ikkunoihin. */
-@media (max-height: 610px) {
+/* Kahdeksan kenttää mahtuu myös mataliin ikkunoihin. */
+@media (max-height: 635px) {
   .menu-panel {
     gap: 0.25rem;
     padding-block: 0.25rem;
@@ -418,6 +418,6 @@
     font-size: 1.7rem;
   }
   .level svg {
-    height: 1.85rem;
+    height: 1.62rem;
   }
 }

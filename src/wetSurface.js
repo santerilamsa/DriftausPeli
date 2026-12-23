@@ -97,6 +97,49 @@ const LOOKS = {
       color = mix(color, vec3(0.13, 0.13, 0.125), 0.8 * smoothstep(0.62, 0.78, chips + 0.5 * (patches - 0.5)));
       return mix(color, vec3(0.022), 0.72 * smoothstep(0.46, 0.66, rubber));
     }`,
+  /** Pysäköintihallin lattia: öljyläiskiä, rengasjälkien hiomaa betonia, saumoja ja halkeamia. */
+  garage: /* glsl */ `
+    vec3 garageLook(vec3 base) {
+      float soft = max(fwidth(vGround.x), fwidth(vGround.z)) + 0.008;
+      vec2 joint = abs(fract(vGround.xz / vec2(7.35, 8.2) + 0.21) - 0.5) * vec2(7.35, 8.2);
+      float seam = max(smoothstep(3.675 - 0.012 - soft, 3.675, joint.x), smoothstep(4.1 - 0.012 - soft, 4.1, joint.y)) * min(0.026 / soft, 1.0);
+      float broad = texture2D(wetNoise, vGround.zx * 0.0093 + 0.4).g;
+      float blot = texture2D(wetNoise, vGround.zx * 0.083 + 0.2).g;
+      float speck = texture2D(asphaltMap, vGround.xz * 0.37).r;
+      vec4 worn = texture2D(wearMap, vGround.zx / vec2(13.0, 61.0));
+      vec3 color = base * (0.78 + 0.22 * fineLight + 0.16 * speck) * (0.45 + 1.1 * broad) * (0.62 + 0.6 * smoothstep(0.7, 0.42, blot));
+      // Öljy ja kumi ovat imeytyneet tummina läiskinä, joiden reunat ovat epätasaiset.
+      float oil = smoothstep(0.60, 0.72, blot + 0.22 * (fineLight - 0.5) + 0.25 * (patches - 0.5));
+      color *= 1.0 - 0.45 * oil;
+      float drops = smoothstep(0.70, 0.76, texture2D(wetNoise, vGround.xz * 0.19 + 0.13).g + 0.1 * (fineLight - 0.5));
+      color *= 1.0 - 0.5 * drops;
+      return color * mix(1.0, worn.r, 0.7) * (0.75 + 0.5 * worn.g) * (1.0 - 0.55 * seam);
+    }`,
+  /** Kattokansi: harjattuja betonilaattoja, joiden urat kulkevat vuorotellen eri suuntiin, ja tiivistetyt saumat. */
+  deck: /* glsl */ `
+    vec3 deckLook(vec3 base) {
+      vec2 size = vec2(6.4, 5.6);
+      vec2 slab = vGround.xz / size;
+      vec2 joint = abs(fract(slab) - 0.5) * size;
+      float soft = max(fwidth(vGround.x), fwidth(vGround.z)) + 0.01;
+      vec2 near = smoothstep(size * 0.5 - 0.022 - soft, size * 0.5, joint) * min(0.045 / soft, 1.0);
+      vec2 number = floor(slab);
+      float tone = fract(sin(dot(number, vec2(12.99, 78.23))) * 437.5);
+      vec2 along = vGround.zx;
+      float stroke = texture2D(wetNoise, along * vec2(1.9, 0.033) + tone).r;
+      float comb = 0.5 + 0.5 * sin(along.x * 88.0 + 5.0 * texture2D(wetNoise, along * vec2(0.4, 0.05)).r);
+      float close = 1.0 - smoothstep(0.012, 0.045, soft);
+      float broad = texture2D(wetNoise, vGround.zx * 0.0117 + 0.3).g;
+      float blot = texture2D(wetNoise, vGround.xz * 0.071).g;
+      vec4 worn = texture2D(wearMap, vGround.xz / vec2(17.0, 66.0));
+      vec3 color = base * (0.86 + 0.24 * tone) * (0.68 + 0.58 * stroke) * (1.0 - 0.26 * close * comb) * (0.5 + 1.0 * broad);
+      color *= 0.72 + 0.46 * smoothstep(0.68, 0.40, blot + 0.2 * (fineLight - 0.5));
+      color *= mix(1.0, worn.r, 0.6) * (0.8 + 0.4 * worn.g);
+      // Sauman ympärille on kertynyt likaa.
+      vec2 grime = smoothstep(size * 0.5 - 0.5, size * 0.5, joint);
+      color *= 1.0 - 0.22 * max(grime.x, grime.y) * (0.5 + fineLight);
+      return mix(color, vec3(0.018), 0.85 * max(near.x, near.y));
+    }`,
   /** Lyhyeksi leikattu nurmi: leikkuuraidat, korsien vaihtelu ja kellastuneita läiskiä. */
   grass: /* glsl */ `
     vec3 grassLook(vec3 base) {
@@ -201,10 +244,11 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
      * { color, look }, johon pientareen ulkoreuna sulautuu epätasaisesti. racing on kilparadan ehjä asfaltti,
      * jossa kumi on tummentanut ajolinjan; linjan sivusiirtymä on geometrian attribuutissa racing.
      * strewn tuo tien reunoille metsästä pudonneita neulasia ja lehtiä. Pinta on tunnelin sisällä, ellei se ole open.
+     * pool on kohinan väli, jolla kuiva pinta vaihtuu lätäköksi: suuremmat luvut tekevät lätäköistä harvinaisempia.
      * coarse on karkea kaupungin asfaltti: vettä on vähän, ja kivien kärjet kimaltavat valojen pitkissä heijastuksissa.
      * loop on suljetun tien pituus: auringossa tien kuviot sulautetaan siinä kohdassa, jossa matka alkaa alusta.
      */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true, coarse = false }) {
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true, coarse = false, pool = [0.515, 0.60] }) {
       material.userData.ground = true;
       if (paintedOn !== null) material.userData.retro = 1.1; // maalissa on lasihelmiä
       const wet = wetness > 0;
@@ -258,7 +302,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float rim = smoothstep(4.4, 6.0, abs(vRoad.x));
               float hollow = patches + 0.045 * polished + 0.05 * rim + 0.05 * (fineNoise.r - 0.5);
             ` : 'float hollow = patches;'}
-            float puddle = ${wet ? (coarse ? 'smoothstep(0.55, 0.66, hollow)' : 'smoothstep(0.515, 0.60, hollow)') : '0.0'};
+            float puddle = ${wet ? (coarse ? 'smoothstep(0.55, 0.66, hollow)' : `smoothstep(${pool[0].toFixed(3)}, ${pool[1].toFixed(2)}, hollow)`) : '0.0'};
             diffuseColor.rgb *= 1.0 + ${grain.toFixed(2)} * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5);
             ${look ? `diffuseColor.rgb = ${look}Look(diffuseColor.rgb);` : ''}
             ${into ? /* glsl */ `
@@ -405,7 +449,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${coarse ? '-coarse' : ''}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${pool[0] === 0.515 ? '' : `-pool${pool}`}${coarse ? '-coarse' : ''}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
       return material;
     },
   };

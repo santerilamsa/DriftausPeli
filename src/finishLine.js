@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { FINISH_SAMPLE } from './race.js';
 
-const HEIGHT = 5.2; // banderollin alareuna
-const BANNER = 1.3;
+const GATE = { height: 5.2, banner: 1.3, columns: 60 }; // banderollin alareuna, korkeus (m) ja ruutujen määrä
 
 function createCheckers(columns, rows, text) {
   const cell = 32;
@@ -17,7 +16,7 @@ function createCheckers(columns, rows, text) {
     }
   }
   if (text) {
-    const width = canvas.width * 0.3;
+    const width = rows * cell * 4.5;
     context.fillStyle = '#15181c';
     context.fillRect((canvas.width - width) / 2, 0, width, canvas.height);
     context.fillStyle = '#e2a52f';
@@ -32,9 +31,10 @@ function createCheckers(columns, rows, text) {
   return texture;
 }
 
-/** Ruutuviiva tiessä ja portti sen yllä. Kierros alkaa ja päättyy tähän. */
+/** Ruutuviiva tiessä ja portti sen yllä. Kierros alkaa ja päättyy tähän. Matalassa hallissa radan tila antaa portin mitat (room.gate). */
 export function createFinishLine({ samples, room }) {
   const { position, tangent } = samples[FINISH_SAMPLE];
+  const { height, banner: tall, columns } = room.gate ?? GATE;
   const group = new THREE.Group();
   group.position.copy(position);
   group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
@@ -49,19 +49,19 @@ export function createFinishLine({ samples, room }) {
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
   const reach = room.edgeAt(1, FINISH_SAMPLE) + 0.5;
   for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, HEIGHT + BANNER, 0.22), metal);
-    post.position.set(side * reach, (HEIGHT + BANNER) / 2, 0);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, height + tall, 0.22), metal);
+    post.position.set(side * reach, (height + tall) / 2, 0);
     group.add(post);
   }
 
   // Banderolli hohtaa hieman itse, jotta maali näkyy pimeässäkin.
-  const banner = createCheckers(60, 4, 'MAALI');
+  const banner = createCheckers(columns, 4, 'MAALI');
   for (const turn of [0, Math.PI]) {
     const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(reach * 2, BANNER),
+      new THREE.PlaneGeometry(reach * 2, tall),
       new THREE.MeshBasicMaterial({ map: banner, color: 0xb0b0b0 }),
     );
-    face.position.y = HEIGHT + BANNER / 2;
+    face.position.y = height + tall / 2;
     face.rotation.y = turn;
     face.translateZ(0.12);
     group.add(face);

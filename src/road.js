@@ -9,8 +9,8 @@ const SPACING = 1.2; // näytepisteiden väli (m), sama kaikilla kentillä
 const ROAD_ORDER = 0.3;
 const GROUND_ORDER = 0.6;
 
-/** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. heights on mäkisen radan korkeusprofiili (elevation.js). */
-export function createTrack(points, heights = null) {
+/** Tasavälein otetut pisteet: sijainti, kulkusuunta ja suunta oikealle. heights on mäkisen radan korkeusprofiili ja easing sen taitteiden pyöristys (elevation.js). */
+export function createTrack(points, heights = null, easing = undefined) {
   const curve = new THREE.CatmullRomCurve3(
     points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     true,
@@ -27,7 +27,7 @@ export function createTrack(points, heights = null) {
     samples.push({ position, tangent, right });
   }
   const track = { samples, length };
-  if (heights) elevate(track, heights);
+  if (heights) elevate(track, heights, easing);
   return track;
 }
 

@@ -12,7 +12,9 @@ for (const level of LEVELS) {
   const { name, theme } = level;
   const { samples, length } = trackOf(level);
   // Vuoristossa tien voi nähdä alempana rinteessä, joten osuudet kulkevat lähempänä toisiaan.
-  const apart = level.heights ? 34 : 50;
+  // Parkkitalossa kaistat ovat vierekkäin samassa hallissa.
+  const apart = level.parking ? 32.5 : level.heights ? 34 : 50;
+  const [shortest, longest] = level.parking ? [1150, 1300] : [1800, 2300];
   const count = samples.length;
   const spacing = length / count;
 
@@ -28,8 +30,8 @@ for (const level of LEVELS) {
     }
   });
 
-  test(`${name}: rata on 1,8–2,3 km ja näytepisteet ovat tasavälein`, () => {
-    assert.ok(length > 1800 && length < 2300, `${length.toFixed(0)} m`);
+  test(`${name}: rata on ${shortest / 1000}–${longest / 1000} km ja näytepisteet ovat tasavälein`, () => {
+    assert.ok(length > shortest && length < longest, `${length.toFixed(0)} m`);
     samples.forEach(({ position }, i) => {
       const step = position.distanceTo(samples[(i + 1) % count].position);
       assert.ok(Math.abs(step - 1.2) < 0.03, `väli ${step.toFixed(3)} m kohdassa ${i}`);
@@ -75,17 +77,17 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
 }
 
 test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
-  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata']);
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'parkkitalo']);
   for (const level of LEVELS) {
     const key = recordKey(level);
     assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });
   }
 });
 
-test('vain Vuoristossa on mäkiä', () => {
+test('vain Vuoristossa on mäkiä ja Parkkitalossa ramppeja', () => {
   for (const level of LEVELS) {
     const flat = trackOf(level).samples.every(({ position, grade }) => position.y === 0 && grade === undefined);
-    assert.equal(flat, level.id !== 'vuoristo', level.name);
+    assert.equal(flat, !['vuoristo', 'parkkitalo'].includes(level.id), level.name);
   }
 });
 

@@ -81,7 +81,7 @@ const daylight = createDaylight(surroundings.setPaint, (exposure) => {
 function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks }) {
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
-  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood');
+  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt));
   for (const part of world.day ? world.indoors : [world.object]) lampLighting.apply(part);
   scene.fog.color.set(fog);
   scene.fog.density = haze;
@@ -283,6 +283,7 @@ renderer.setAnimationLoop((now) => {
   }
   car.applyVehicle(vehicle, braking);
   headlights.update(car.object);
+  if (world.lamps.heightAt) lampLighting.uniforms.lampHeight.value = world.lamps.heightAt(vehicle.y);
   moon.position.copy(car.object.position).add(moonOffset);
   if (mode !== 'paused') {
     world.updateWeather(Math.min(elapsed, 0.1), vehicle);
