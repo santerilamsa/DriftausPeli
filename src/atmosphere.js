@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AURORA_COLOR, createAuroraTexture } from './aurora.js';
+import { COAST_SKY_COLOR, coastSky } from './coastSky.js';
 
 const FOG_DENSITY = 0.0035; // tasainen utu
 const GROUND_FOG = 0.011; // maan pinnassa makaava sumu
@@ -307,7 +308,7 @@ function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0, ribbo
  */
 export function createSky(theme, noise) {
   const material = new THREE.ShaderMaterial({
-    uniforms: theme.sun ? daySky(theme, noise) : nightSky(theme, noise),
+    uniforms: theme.sky.coast ? coastSky(theme, noise) : theme.sun ? daySky(theme, noise) : nightSky(theme, noise),
     vertexShader: /* glsl */ `
       varying vec3 vDirection;
       void main() {
@@ -317,7 +318,7 @@ export function createSky(theme, noise) {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${theme.sun ? daySkyColor(theme.sky) : theme.sky.ribbons ? RIBBON_SKY_COLOR : theme.sky.dusk ? DUSK_SKY_COLOR : SKY_COLOR}
+      ${theme.sky.coast ? COAST_SKY_COLOR : theme.sun ? daySkyColor(theme.sky) : theme.sky.ribbons ? RIBBON_SKY_COLOR : theme.sky.dusk ? DUSK_SKY_COLOR : SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

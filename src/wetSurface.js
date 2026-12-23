@@ -246,9 +246,10 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
      * strewn tuo tien reunoille metsästä pudonneita neulasia ja lehtiä. Pinta on tunnelin sisällä, ellei se ole open.
      * pool on kohinan väli, jolla kuiva pinta vaihtuu lätäköksi: suuremmat luvut tekevät lätäköistä harvinaisempia.
      * coarse on karkea kaupungin asfaltti: vettä on vähän, ja kivien kärjet kimaltavat valojen pitkissä heijastuksissa.
+     * glare = { from, color } on matalan auringon hohde kuivan tien pinnassa, kun katsotaan aurinkoon päin.
      * loop on suljetun tien pituus: auringossa tien kuviot sulautetaan siinä kohdassa, jossa matka alkaa alusta.
      */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true, coarse = false, pool = [0.515, 0.60] }) {
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true, coarse = false, pool = [0.515, 0.60], glare = null }) {
       material.userData.ground = true;
       if (paintedOn !== null) material.userData.retro = 1.1; // maalissa on lasihelmiä
       const wet = wetness > 0;
@@ -400,6 +401,11 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               ${open ? '' : /* glsl */ `
               shade.r = max(shade.r, smoothstep(0.0, 0.1, shade.g));
               irradiance *= 1.0 - 0.94 * shade.g;`}
+              ${glare ? /* glsl */ `
+              vec3 sight = normalize(vGround - cameraPosition);
+              vec3 sheen = reflect(sight, normalize(vec3(relief.x * 0.10, 1.0, relief.y * 0.10)));
+              float shine = pow(max(dot(sheen, vec3(${new THREE.Vector3(...glare.from).normalize().toArray().map((v) => v.toFixed(4)).join()})), 0.0), 14.0);
+              reflectedLight.directDiffuse += ${glslColor(glare.color)} * shine * (0.35 + 1.3 * grit) * (0.88 + 0.2 * wear.b);` : ''}
               reflectedLight.directDiffuse *= 1.0 - shade.r;
             }
           ` : '#include <lights_fragment_maps>')
@@ -449,7 +455,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${pool[0] === 0.515 ? '' : `-pool${pool}`}${coarse ? '-coarse' : ''}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${pool[0] === 0.515 ? '' : `-pool${pool}`}${coarse ? '-coarse' : ''}${glare ? '-glare' : ''}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
       return material;
     },
   };

@@ -16,6 +16,7 @@ const SMOKE = {
   fade: 1.1,
   powder: 0, // kuinka paljon irtolunta renkaat nostavat ilman luisuakin
 };
+const DUST_RATE = 11; // pientareen soralta pölähtäviä pilviä sekunnissa yhtä rengasta kohti
 const PLOUGH_RATE = 17; // lumivallista pöllähtäviä pilviä sekunnissa
 const OPACITY = 0.85;
 const WIND = { x: 0.35, z: -0.2 };
@@ -23,7 +24,7 @@ const WIND = { x: 0.35, z: -0.2 };
 const vertexShader = /* glsl */ `
   attribute vec3 center;
   attribute vec4 look; // koko, alfa, kierto, hajoaminen
-  attribute float cloud;
+  attribute float cloud; // kuva 0…3, pölyssä lisäksi 4
   attribute float ground; // tien pinnan korkeus savun kohdalla
   uniform sampler2D lampMap;
   uniform vec3 lampArea;
@@ -34,6 +35,7 @@ const vertexShader = /* glsl */ `
   uniform vec3 tailPosition[2];
   uniform vec3 tailColor;
   uniform float haze;
+  uniform vec3 dustColor;
   varying vec2 vUv;
   varying vec2 vTurn;
   varying float vAlpha;
@@ -59,7 +61,7 @@ const vertexShader = /* glsl */ `
     vHeight = center.y + corner.y - ground;
     vErosion = look.w;
     vTurn = vec2(c, s);
-    vUv = (position.xy + 0.5 + vec2(mod(cloud, 2.0), floor(cloud * 0.5))) * 0.5;
+    vUv = (position.xy + 0.5 + vec2(mod(cloud, 2.0), floor(mod(cloud, 4.0) * 0.5))) * 0.5;
 
     // Lähin katuvalo. Savu loistaa kirkkaimmin, kun valo tulee sen läpi kohti kameraa.
     vec3 nearest = texture2D(lampMap, (center.xz - lampArea.xy) * lampArea.z).rgb;
@@ -77,6 +79,10 @@ const vertexShader = /* glsl */ `
       tail += tailColor / (1.0 + 3.0 * dot(away, away));
     }
     vBase = ambientColor + tail;
+    if (cloud > 3.5) {
+      vBase *= dustColor;
+      vLamp *= dustColor;
+    }
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -139,6 +145,7 @@ export function createSmoke(lampUniforms) {
     ambientColor: { value: new THREE.Color() },
     tailPosition: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     tailColor: { value: new THREE.Color() },
+    dustColor: { value: new THREE.Color() },
     ...lampUniforms,
   };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
@@ -152,11 +159,13 @@ export function createSmoke(lampUniforms) {
   let previousRear = null;
   let style = SMOKE;
   let ploughed = 0;
+  let dusty = false;
+  let dust = 0;
   const spread = (amount) => (Math.random() - 0.5) * 2 * amount;
 
   const vary = ([least, more]) => least + Math.random() * more;
 
-  function spawn(x, y, z, velocity, strength, lift = 0) {
+  function spawn(x, y, z, velocity, strength, lift = 0, kind = 0) {
     if (puffs.length >= style.most) puffs.splice(puffs.reduce((oldest, puff, i) => (puff.age > puffs[oldest].age ? i : oldest), 0), 1);
     puffs.push({
       x: x + spread(0.12),
@@ -172,7 +181,7 @@ export function createSmoke(lampUniforms) {
       growth: vary(style.growth),
       angle: Math.random() * Math.PI * 2,
       spin: spread(0.55),
-      cloud: Math.floor(Math.random() * 4),
+      cloud: Math.floor(Math.random() * 4) + kind,
       strength,
       distance: 0,
     });
@@ -180,8 +189,10 @@ export function createSmoke(lampUniforms) {
 
   return {
     object: mesh,
-    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. cloud vaihtaa savun lumipilveksi (SMOKE). */
-    setTheme(fog, light, haze, shade = 1, cloud = null) {
+    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. cloud vaihtaa savun lumipilveksi (SMOKE), ja dust on pientareen pölyn väri. */
+    setTheme(fog, light, haze, shade = 1, cloud = null, dustColor = null) {
+      dusty = dustColor !== null;
+      if (dusty) uniforms.dustColor.value.set(dustColor).multiplyScalar(1.6);
       style = { ...SMOKE, ...cloud };
       uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
@@ -189,12 +200,12 @@ export function createSmoke(lampUniforms) {
     },
     clear() {
       puffs = [];
-      pending = ploughed = 0;
+      pending = ploughed = dust = 0;
       previousRear = null;
       geometry.instanceCount = 0;
     },
-    /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. */
-    update(vehicle, dt, camera, tailLights) {
+    /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. roughAt kertoo, onko rengas pientareella. */
+    update(vehicle, dt, camera, tailLights, roughAt = () => 0) {
       const loose = style.powder * Math.min(Math.max((Math.abs(vehicle.speed) - 4) / 18, 0), 1);
       const slide = Math.max(vehicle.rearSlide, loose);
       const rear = wheelPositions(vehicle).filter((wheel) => !wheel.front);
@@ -209,6 +220,16 @@ export function createSmoke(lampUniforms) {
           rear.forEach(({ x, y, z }, wheel) => {
             const from = previousRear?.[wheel] ?? { x, y, z };
             spawn(from.x + (x - from.x) * t, from.y + (y - from.y) * t, from.z + (z - from.z) * t, velocity, slide);
+          });
+        }
+      }
+      const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
+      if (dusty && dt > 0 && speed > 5) {
+        const loose = rear.map((wheel) => Math.min(roughAt(wheel) * 4, 1));
+        dust += DUST_RATE * Math.max(...loose) * Math.min(speed / 16, 1) * (0.6 + 0.6 * vehicle.rearSlide) * dt;
+        for (; dust >= 1; dust--) {
+          rear.forEach(({ x, y, z }, wheel) => {
+            if (loose[wheel] > 0) spawn(x, y, z, velocityOf(vehicle), 0.5 * loose[wheel] * Math.min(speed / 14, 1), 0.25, 4);
           });
         }
       }

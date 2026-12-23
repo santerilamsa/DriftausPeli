@@ -69,8 +69,8 @@ test('päivällä taivaalla on aurinko ja pilvet, ei tähtiä, kuuta eikä sadet
   for (const level of withDay) {
     const { theme } = atTime(level, DAY);
     const { uniforms, fragmentShader } = createSky(theme, null).material;
-    assert.equal(uniforms.stars, undefined);
-    assert.ok(!/star|MOON|aurora/.test(fragmentShader));
+    assert.ok(!uniforms.stars?.value); // Rantatien taivas on yöllä ja päivällä sama varjostin
+    if (!theme.sky.coast) assert.ok(!/star|MOON|aurora/.test(fragmentShader));
     assert.ok(uniforms.sunDirection.value.y > 0);
     assert.ok(!theme.rain);
   }

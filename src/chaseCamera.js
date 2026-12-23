@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TOP_SPEED, velocityOf } from './vehicle.js';
 
+const REACH = 600; // näin kauas nähdään (m), ellei kentällä ole avomerta
 const TURN_RATE = 4.5; // kuinka nopeasti kamera kääntyy auton perään
 const DRIFT_VIEW = 0.6; // 0 = kamera seuraa keulaa, 1 = kulkusuuntaa
 const FULL_RUSH = TOP_SPEED * 0.8; // tässä vauhdissa vaikutus on täysi (m/s)
@@ -20,7 +21,7 @@ const sway = (time, seed) => (Math.sin(time * 7.3 + seed) + Math.sin(time * 12.7
 
 /** Auton takana kulkeva kamera, joka jää kiihdytyksessä jälkeen, kallistuu luisussa ja tärisee vauhdissa. */
 export function createChaseCamera() {
-  const camera = new THREE.PerspectiveCamera(FOV[0], 1, 0.1, 600);
+  const camera = new THREE.PerspectiveCamera(FOV[0], 1, 0.1, REACH);
   const { lerp, clamp } = THREE.MathUtils;
   let heading = 0;
   let rush = 0; // vauhdin tuntu 0…1
@@ -42,6 +43,11 @@ export function createChaseCamera() {
 
   return {
     camera,
+    /** Kuinka kauas kentällä näkee (m). */
+    setReach(far = REACH) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    },
     snap(vehicle) {
       heading = vehicle.heading;
       rush = acceleration = previousSpeed = room = roll = 0;

@@ -1,3 +1,4 @@
+import { COAST_POINTS, COAST_PROFILE } from './coastShape.js';
 import { roundCorners } from './corners.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
@@ -323,6 +324,48 @@ export const LEVELS = [
       ambient: { sky: 0xc4d4e4, ground: 0x8d877c, intensity: 2.1 },
       smokeShade: 0.8,
       ground: { color: 0x9a968e },
+    },
+  },
+  {
+    id: 'rantatie',
+    name: 'Rantatie',
+    description: 'Vanha rantatie kallion ja meren välissä. Pitkä kaarre lahden ympäri, kalastajakylä ja kaksi hiusneulaa.',
+    points: COAST_POINTS,
+    heights: COAST_PROFILE,
+    coast: true,
+    /** Sininen hetki: sinivioletti taivas ja meri, ja oranssit katuvalot värjäävät tien ja kallion. */
+    theme: {
+      scenery: 'coast',
+      view: 4000,
+      fog: 0x2c3478,
+      haze: 0.3,
+      sky: { zenith: 0x0c1450, cloud: 0x7c58a0, shade: 0x1c2262, cover: 0.66, coast: { low: 0x6a52a4, middle: 0x3238a0, from: [-0.8, 0.02, -0.6], glow: 0.25, stars: 0.5 } },
+      sea: { deep: 0x0a1448, shallow: 0x1c3a72, foam: 0x6a78b8, sparkle: 0.12 },
+      ambient: { sky: 0x6a72d8, ground: 0x2a2648, intensity: 1.5 },
+      moonlight: 0.35,
+      lamps: 0xff8a1e,
+      lampStyle: 'coast',
+      lampPower: 4,
+      dust: 0x8a7a68,
+      road: { asphalt: 0x4c4b49, verge: 0x5c5448, wetness: 0, snow: 0, dashed: true },
+      ground: { color: 0x5d6038, look: 'litter' },
+      land: { dark: 0x47423e, light: 0x8b847a, lichen: 0x7c7350, turf: 0x3c4a24, dry: 0x6b5a34, pebble: 0x6f6a62, boulder: 0x8d857a },
+      plants: { grass: 1.9, bush: 2.0, tree: 2.6 },
+    },
+    /** Auringonlasku: aurinko paistaa matalalta meren yltä ajosuunnassa, ja varjot ovat pitkiä. */
+    day: {
+      fog: 0xd99a68,
+      haze: 0.2,
+      sky: { zenith: 0x5c7fa8, cloud: 0xffbe7c, shade: 0x8d7f8c, cover: 0.8, coast: { low: 0xff8c28, middle: 0xeea468 } },
+      sea: { deep: 0x12303e, shallow: 0x3f6a66, foam: 0xf2d9bc, sparkle: 2.2 },
+      sun: { from: [-21, 4.6, -15.7], color: 0xffa552, light: 6.8, glow: 0.9, softness: 2, clear: true },
+      ambient: { sky: 0xc9bcc0, ground: 0x957c60, intensity: 1.9 },
+      smokeShade: 0.75,
+      dust: 0xb89a74,
+      road: { asphalt: 0x6a655f, verge: 0x85745c, wetness: 0, snow: 0, dashed: true, glare: { from: [-21, 4.6, -15.7], color: 0xe08c46 } },
+      ground: { color: 0x7d7a3c, look: 'litter' },
+      land: { dark: 0x5f5851, light: 0xa79d90, lichen: 0x8f8050, turf: 0x5f6f2a, dry: 0x927c3c, pebble: 0x968b7c, boulder: 0xa3978a },
+      plants: { grass: 1.8, bush: 2.2, tree: 2.6 },
     },
   },
 ];

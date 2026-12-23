@@ -1,3 +1,4 @@
+import { COAST_ROOM } from './coastRoom.js';
 import { createCircuitRoom } from './circuitRoom.js';
 import { ICE_ROOM } from './iceRoom.js';
 import { createParkingRoom } from './parkingRoom.js';
@@ -5,7 +6,7 @@ import { createTrack } from './road.js';
 import { ROAD_ROOM } from './room.js';
 
 /** Kentän rata: näytepisteet korkeuksineen, pituus ja ajettava tila (room). */
-export function trackOf({ points, heights, easing, circuit, ice, parking }) {
+export function trackOf({ points, heights, easing, circuit, ice, parking, coast }) {
   const track = createTrack(points, heights, easing);
-  return { ...track, room: circuit ? createCircuitRoom(track, circuit) : parking ? createParkingRoom(track) : ice ? ICE_ROOM : ROAD_ROOM };
+  return { ...track, room: circuit ? createCircuitRoom(track, circuit) : parking ? createParkingRoom(track) : ice ? ICE_ROOM : coast ? COAST_ROOM : ROAD_ROOM };
 }

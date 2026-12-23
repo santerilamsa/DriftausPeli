@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lampTone } from './lampLight.js';
+import { COAST_EDGE } from './coastRoom.js';
 import { EDGE_OFFSET } from './road.js';
 import { tunnelRange } from './tunnel.js';
 
@@ -14,6 +15,8 @@ const STYLES = {
   street: { spacing: 28, height: 7.5, offset: EDGE_OFFSET + 0.6, arm: LAMP_ARM, aim: 1.9, halo: 6.5, brightness: 420 },
   /** Jääradan varikon työvalo lyhyessä tolpassa. */
   work: { height: 5, offset: 0, arm: 0.9, aim: 0.6, halo: 5.5, brightness: 300 },
+  /** Rantatien korkea natriumvalo, jonka tolppa on heti kaiteen takana. */
+  coast: { height: 9.8, offset: COAST_EDGE + 0.55, arm: 2.6, aim: 2.2, halo: 10, haloColor: 0xff7414, brightness: 520 },
   /** Kilparadan valonheitinmasto. Paikat tulevat radan suunnitelmasta. */
   flood: { height: 16, arm: 1.6, aim: 6, halo: 11, brightness: 1300 },
 };
@@ -93,7 +96,7 @@ export function createHaloMaterial(map, color) {
 
 /** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). lit = false sammuttaa valot päiväksi, mutta tunnelissa ne palavat aina. */
 export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null, lit = true) {
-  const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
+  const { spacing, height, offset, arm, aim, halo, haloColor = lampColor, brightness } = STYLES[style];
   const group = new THREE.Group();
   const places = [];
   const standing = [];
@@ -165,7 +168,7 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
   }
 
   if (lit) {
-    const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(halo, halo), createHaloMaterial(createGlowTexture(), lampColor), standing.length);
+    const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(halo, halo), createHaloMaterial(createGlowTexture(), haloColor), standing.length);
     const head = new THREE.Vector3();
     standing.forEach((matrix, i) => {
       head.set(arm, height - 0.06, 0).applyMatrix4(matrix);
