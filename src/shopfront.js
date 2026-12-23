@@ -191,9 +191,10 @@ function createInteriors() {
 /**
  * Näyteikkunat, joista näkee sisään. Huone lasketaan varjostimessa katseen suunnasta,
  * joten jokainen liike on vain yksi pinta, mutta sen sisällä on syvyyttä.
- * shops: [{ matrix, width, height, kind, tint, seed }].
+ * shops: [{ matrix, width, height, kind, tint, seed }]. Päivällä (day) sisällä on hämärämpää kuin kadulla, ja lasista
+ * heijastuvat taivas ja vastapäiset talot.
  */
-export function createShopfronts(shops) {
+export function createShopfronts(shops, day = false) {
   const interiors = createInteriors();
   const material = new THREE.ShaderMaterial({
     uniforms: { interiors: { value: interiors } },
@@ -268,7 +269,13 @@ export function createShopfronts(shops) {
         glass *= smoothstep(0.03 - soft, 0.03 + soft, bar);
         float graze = pow(1.0 - clamp(-vRay.z / length(vRay), 0.0, 1.0), 4.0);
         color = mix(color, vec3(0.05, 0.055, 0.075), 0.65 * graze);
-        color = mix(vec3(0.016, 0.017, 0.02), color, glass);
+        ${day ? /* glsl */ `
+        vec3 out_ = normalize(vec3(vRay.xy, -vRay.z));
+        float house = 0.30 + 0.16 * step(0.5, fract(sin(floor(out_.x * 5.0 + vShop.w * 9.0) * 12.9) * 437.5));
+        vec3 seen = mix(vec3(0.17, 0.165, 0.16), vec3(0.62, 0.72, 0.84), smoothstep(house - 0.02, house + 0.02, out_.y));
+        seen = mix(vec3(0.14, 0.14, 0.145), seen, smoothstep(-0.03, 0.03, out_.y));
+        color = mix(color * 0.42, seen, 0.16 + 0.75 * graze);
+        color = mix(vec3(0.07, 0.072, 0.078), color, glass);` : 'color = mix(vec3(0.016, 0.017, 0.02), color, glass);'}
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

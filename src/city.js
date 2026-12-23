@@ -5,10 +5,11 @@ import { CROSS_FRONT, createCrossStreets, onCrossStreet, planClosures, planCross
 import { onlyNear } from './detail.js';
 import { createContactShadows, createDrains } from './groundDetails.js';
 import { distanceToRoad } from './proximity.js';
-import { MODELS, buildModel, byArea, createPropMaterial, isOffRoad, repeatModel, roadside } from './props.js';
+import { MODELS, buildModel, byArea, createPropMaterial, dim, isOffRoad, repeatModel, roadside, unlit } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 import { createShopfronts } from './shopfront.js';
+import { createSunShade } from './sunShade.js';
 import { createSquare, planSquare } from './square.js';
 import { createTunnel, tunnelRange } from './tunnel.js';
 import { findTurns } from './turns.js';
@@ -25,6 +26,8 @@ const UMBRELLAS = [0x9a2c30, 0x2c5c8c, 0xcfc9bd, 0x3a3a42, 0xb8862c, 0x3d7a62];
 const PARKED = EDGE_OFFSET + 1.8; // pysäköidyn auton keskikohta
 const FLOOR = 4.6; // ensimmäinen asuinkerros
 const NEON_POWER = 1.0; // kylttien valo seinissä
+const DAY_NEON = 0.17; // neonkylttien kirkkaus päivällä
+const DAY_WALL = 1.7; // julkisivujen vaaleus päivällä
 
 /** Kahden kierretyn suorakulmion törmäys ylhäältä katsottuna. */
 export function overlaps(a, b) {
@@ -118,8 +121,26 @@ export function planBuildings(samples, tunnel, random, streets = [], square = nu
   return placed;
 }
 
+/** Ikkunat päivällä: lasista heijastuvat taivas ja vastapäiset talot, ja verhot näkyvät himmeinä. */
+const DAY_WINDOWS = /* glsl */ `
+          vec3 toEye = normalize(vViewPosition);
+          vec3 bounce = inverseTransformDirection(reflect(-toEye, normal), viewMatrix);
+          float tone = pick(id.yx + 17.0 + floor(vSeed * 13.0));
+          bounce.y += 0.05 * (tone - 0.5) * (1.0 - far); // ruudut ovat hieman eri asennoissa
+          float ways = floor(atan(bounce.x, bounce.z) * 7.0);
+          float roofs = 0.10 + 0.30 * pick(vec2(ways, 3.0)) - 0.004 * vWall.y;
+          float up = max(bounce.y, 0.0);
+          float billow = texture2D(grimeNoise, bounce.xz / (up + 0.35) * 0.09).g;
+          vec3 sky = mix(vec3(0.60, 0.68, 0.76), vec3(0.12, 0.27, 0.50), 1.0 - exp(-up * 2.6));
+          sky = mix(sky, vec3(0.80, 0.80, 0.79), smoothstep(0.42, 0.60, billow));
+          vec3 seen = mix(vec3(0.115, 0.11, 0.105), sky, smoothstep(roofs - 0.03, roofs + 0.03, bounce.y));
+          float glassy = 0.16 + 0.84 * pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+          vec3 room = vec3(0.020, 0.021, 0.024) + vec3(0.16, 0.15, 0.135) * max(curtain * 0.7, blind);
+          diffuseColor.rgb *= 1.0 - 0.96 * window;
+          totalEmissiveRadiance += window * mix(room, seen, glassy);`;
+
 /** Julkisivu: ikkunat lasketaan varjostimessa, joten jokainen talo on vain yksi laatikko. */
-function createFacadeMaterial(noise) {
+function createFacadeMaterial(noise, day) {
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grimeNoise = { value: noise };
@@ -223,12 +244,23 @@ function createFacadeMaterial(noise) {
         }
       `);
   };
-  material.customProgramCacheKey = () => 'facade';
+  if (day) {
+    const { onBeforeCompile } = material;
+    material.onBeforeCompile = (shader) => {
+      onBeforeCompile(shader);
+      const code = shader.fragmentShader;
+      const [from, to] = [code.indexOf('float asleep ='), code.indexOf('// Kerrosten listat')];
+      shader.fragmentShader = `${code.slice(0, from)}window = mix(window, 0.3 * step(4.6, vWall.y), far);${DAY_WINDOWS}\n${code.slice(to)}`
+        .replace(/if \(vGlowA\.r[^\n]*\n/, '\n')
+        .replace('vWall.y < 4.4 ? 0.45 : 1.0', 'vWall.y < 4.4 ? 0.7 : 1.0');
+    };
+  }
+  material.customProgramCacheKey = () => `facade${day ? '-day' : ''}`;
   return material;
 }
 
-function createBuildings(plan, random, noise) {
-  const material = createFacadeMaterial(noise);
+function createBuildings(plan, random, noise, day) {
+  const material = createFacadeMaterial(noise, day);
   const group = new THREE.Group();
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -249,7 +281,7 @@ function createBuildings(plan, random, noise) {
       dummy.scale.set(width, height, depth);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, color.set(WALLS[Math.floor(random() * WALLS.length)]).multiplyScalar(0.7 + random() * 0.6));
+      mesh.setColorAt(i, color.set(WALLS[Math.floor(random() * WALLS.length)]).multiplyScalar((0.7 + random() * 0.6) * (day ? DAY_WALL : 1)));
       data.set([width, height, depth, seed], i * 4);
     });
     geometry.setAttribute('building', new THREE.InstancedBufferAttribute(data, 4));
@@ -372,7 +404,7 @@ function createPools(pools) {
 }
 
 /** Pollarit merkitsevät ajettavan alueen reunan. Yläpään rengas hohtaa himmeästi. */
-function createBollards(samples, [first, last]) {
+function createBollards(samples, [first, last], day) {
   const places = [];
   samples.forEach(({ position, right }, i) => {
     if (i % BOLLARD_SPACING || (i >= first && i <= last)) return;
@@ -382,7 +414,7 @@ function createBollards(samples, [first, last]) {
   const matrix = new THREE.Matrix4();
   const parts = [
     [new THREE.CylinderGeometry(0.13, 0.16, 0.95, 8).translate(0, 0.475, 0), new THREE.MeshLambertMaterial({ color: 0x3b3e44 })],
-    [new THREE.CylinderGeometry(0.135, 0.135, 0.07, 8, 1, true).translate(0, 0.8, 0), new THREE.MeshBasicMaterial({ color: 0xb8a27c })],
+    [new THREE.CylinderGeometry(0.135, 0.135, 0.07, 8, 1, true).translate(0, 0.8, 0), day ? new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }) : new THREE.MeshBasicMaterial({ color: 0xb8a27c })],
   ];
   for (const area of byArea(places)) {
     group.add(onlyNear(parts.map(([geometry, material]) => {
@@ -395,7 +427,7 @@ function createBollards(samples, [first, last]) {
 }
 
 /** Talojen reliefi: räystäät, listat, parvekkeet, markiisit ja kattojen laitteet. */
-function createDetails(plan, random) {
+function createDetails(plan, random, day) {
   const boxes = [];
   const beacons = [];
   for (const building of plan) {
@@ -459,7 +491,7 @@ function createDetails(plan, random) {
     });
     group.add(onlyNear([mesh], 150));
   }
-  const lights = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xff2a1c, fog: false }), beacons.length);
+  const lights = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45), day ? new THREE.MeshLambertMaterial({ color: 0x7a2018 }) : new THREE.MeshBasicMaterial({ color: 0xff2a1c, fog: false }), beacons.length);
   beacons.forEach(({ x, y, z }, i) => lights.setMatrixAt(i, dummy.matrix.makeTranslation(x, y, z)));
   group.add(lights);
   return group;
@@ -502,12 +534,14 @@ export function planStreetLife(samples, [first, last], crossings, random, isTake
   return { cars, walkers, signals };
 }
 
-function createStreetLife({ cars, walkers, signals }) {
+function createStreetLife({ cars, walkers, signals }, day) {
   const group = new THREE.Group();
-  const paint = createPropMaterial(true);
+  const paint = createPropMaterial(true, null, day);
   const plain = createPropMaterial();
   const add = (name, material, places, reach) => {
-    const model = buildModel(MODELS[name]());
+    // Päivällä palavat vain liikennevalot, eikä sateenvarjoja tarvita.
+    const model = buildModel(name === 'walker' ? MODELS.walker(!day) : MODELS[name]());
+    if (day) name === 'signal' ? dim(model, 0.3) : unlit(model);
     for (const area of byArea(places)) group.add(onlyNear([repeatModel(model, material, area)], reach));
   };
   const of = (...models) => cars.filter(({ model }) => models.includes(model));
@@ -566,26 +600,53 @@ export function planCity({ samples, length }, { tunnel, square, road: { crossing
   return { range, streets, buildings, closures, life, furniture };
 }
 
-/** Yöllinen kaupunki: talot, neonvalot, tunneli, pollarit ja kadun elämä. */
+/** Talot ja muut rakenteet, joiden varjot näkyvät kadulla. */
+export const cityShade = ({ buildings, life, furniture }) => [
+  ...buildings.map(({ x, z, width, depth, height, angle }) => ({ x, z, turn: angle, width: width + 0.4, length: depth + 0.4, height: height + 0.3 })),
+  ...life.cars.flatMap(({ model, ...spot }) => [
+    { ...spot, width: 1.75, length: model === 'hatch' ? 3.8 : 4.4, height: model === 'van' ? 2.05 : 0.92, bottom: 0.2 },
+    ...(model === 'van' ? [] : [{ ...spot, width: 1.35, length: 2, height: 1.42, bottom: 0.8 }]),
+  ]),
+  ...life.walkers.map(({ x, z, turn }) => ({ x, z, turn, width: 0.45, length: 0.32, height: 1.75, thin: true })),
+  ...furniture.kiosks.map(({ x, z, turn }) => ({ x, z, turn, width: 4.4, length: 2.8, height: 2.9, thin: true })),
+  { ...furniture.monument, width: 1.8, length: 1.8, height: 13.5, thin: true },
+];
+
+/** Kaupunki: talot, neonvalot, tunneli, pollarit ja kadun elämä. Päivällä (sun) ikkunoista heijastuu taivas ja talot heittävät varjon. */
 export function createCity(track, surfaces, theme) {
   const { samples } = track;
   const { noise } = surfaces;
-  const { square, road } = theme;
+  const { square, road, sun } = theme;
+  const day = Boolean(sun);
   const random = createRandom(57);
   const { range, streets, buildings, closures, life, furniture } = planCity(track, theme, random);
   const plan = buildings.map((building) => ({ ...building, seed: random() }));
   const { signs, pools, shops } = planSigns(plan, random);
-  const passage = createTunnel(samples, range);
-  const corners = createCrossStreets(samples, streets, closures, surfaces, road);
-  const plaza = createSquare(square, furniture, surfaces, road.pavement, random);
-  const neon = createNeon([...signs, ...passage.signs, ...corners.signs, ...plaza.signs, ...signalGlow(life.signals)], noise, random);
-  const shopfronts = createShopfronts(shops);
+  const passage = createTunnel(samples, range, day);
+  const corners = createCrossStreets(samples, streets, closures, surfaces, road, day);
+  const plaza = createSquare(square, furniture, surfaces, road.pavement, random, day);
+  let lights = [...signs, ...passage.signs, ...corners.signs, ...plaza.signs, ...signalGlow(life.signals)];
+  // Päivällä tornien valoraidat ja aukion lamput ovat sammuksissa ja kyltit himmeämpiä. Tunnelissa valot palavat aina.
+  if (day) {
+    lights = lights.filter((sign) => sign.indoors || (sign.image !== NEON.tube && !(sign.image === NEON.dot && plaza.signs.includes(sign))))
+      .map((sign) => (sign.indoors ? sign : { ...sign, brightness: sign.brightness * DAY_NEON }));
+  }
+  const neon = createNeon(lights, noise, random, day);
+  const shopfronts = createShopfronts(shops, day);
   const object = new THREE.Group();
   object.add(
-    createBuildings(plan, random, noise), createDetails(plan, random), createBollards(samples, range), createStreetLife(life),
-    passage.object, corners.object, plaza.object, shopfronts.object, createPools([...pools, ...plaza.pools]), neon.object,
+    createBuildings(plan, random, noise, day), createDetails(plan, random, day), createBollards(samples, range, day), createStreetLife(life, day),
+    passage.object, corners.object, plaza.object, shopfronts.object, ...(day ? [] : [createPools([...pools, ...plaza.pools])]), neon.object,
     createDrains(samples, ROAD_WIDTH / 2, random, (i) => i > range[0] - 4 && i < range[1] + 4),
   );
+  if (day) {
+    const boxes = cityShade({ buildings, life, furniture: { ...furniture, monument: square } });
+    const sunShade = createSunShade(samples, furniture.trees.map(({ x, z, scale }) => ({ x, z, height: 7.4 * scale, width: 1.5, kind: 'birch' })), sun.from, () => 0, range, boxes);
+    surfaces.setCanopy(sunShade);
+    passage.interior.material.userData.shaded = true; // tunnelin sisällä päivänvalo hiipuu omalla tavallaan
+    sunShade.applyTo(object);
+    Object.assign(object.userData, { sunShade, interior: passage.interior });
+  }
   return {
     object,
     update: neon.update,

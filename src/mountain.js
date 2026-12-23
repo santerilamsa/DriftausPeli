@@ -11,6 +11,7 @@ import { MODELS, buildModel, byArea, createPropMaterial, repeatModel } from './p
 import { createRandom } from './random.js';
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
 import { createSunShade } from './sunShade.js';
+import { dimInside } from './tunnel.js';
 
 const CHUNK = 40; // näytepisteitä yhdessä tien vieruksen lohkossa
 const CELL = 5; // maastoruudun leveys (m)
@@ -189,23 +190,6 @@ function createRails({ samples }, runs) {
     repeatModel(new THREE.BoxGeometry(0.03, 0.09, 0.09).translate(0.04, 0.87, 0), new THREE.MeshBasicMaterial({ color: 0xc88a30 }), lights),
   );
   return group;
-}
-
-/** Päivänvalo ei yllä tunneliin kuin suuaukoista: valo hiipuu pinnassa, jonka uv.x on matka tunnelin alusta. */
-function dimInside(material, length) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vInside;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvInside = min(uv.x, ${length.toFixed(1)} - uv.x);`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vInside;')
-      .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
-        irradiance *= 0.05 + 0.75 * exp(-max(vInside, 0.0) * 0.1);
-        reflectedLight.directDiffuse *= 0.35 * exp(-max(vInside, 0.0) * 0.5);
-      `);
-  };
-  material.customProgramCacheKey = () => `inside-${length.toFixed(1)}`;
-  return material;
 }
 
 /** Tunneli harjanteen läpi: holvi, suuaukkojen otsat ja päällä oleva maa. Sisäpinnat ovat ryhmässä userData.interior. */

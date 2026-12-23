@@ -160,7 +160,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
      * strewn tuo tien reunoille metsästä pudonneita neulasia ja lehtiä. Pinta on tunnelin sisällä, ellei se ole open.
      * loop on suljetun tien pituus: auringossa tien kuviot sulautetaan siinä kohdassa, jossa matka alkaa alusta.
      */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0 }) {
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true }) {
       material.userData.ground = true;
       if (paintedOn !== null) material.userData.retro = 1.1; // maalissa on lasihelmiä
       const wet = wetness > 0;
@@ -347,17 +347,17 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               // Kentän lätäköistä heijastuu taivaan kajo.
               vec3 view = normalize(cameraPosition - vGround);
               float glance = 1.0 - max(view.y, 0.0);
-              float pool = smoothstep(0.52, 0.60, patches + 0.06 * (fineNoise.r - 0.5));
+              float pool = ${pools ? 'smoothstep(0.52, 0.60, patches + 0.06 * (fineNoise.r - 0.5))' : '0.0'};
               if (pool > 0.0) {
                 vec2 ripple = (fineNoise.ba - 0.5) * 0.02;
-                vec3 around = min(surroundings(vGround, reflect(-view, normalize(vec3(ripple.x, 1.0, ripple.y))), 3.0, 2.0), vec3(0.25));
+                vec3 around = min(surroundings(vGround, reflect(-view, normalize(vec3(ripple.x, 1.0, ripple.y))), 3.0, 2.0), vec3(${day ? '1.5' : '0.25'}));
                 outgoingLight = mix(outgoingLight, outgoingLight * 0.4 + around * (0.05 + 1.1 * glance * glance * glance * glance), pool);
               }
             ` : ''}
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
       return material;
     },
   };

@@ -138,7 +138,8 @@ const vertexStart = /* glsl */ `
   }
 `;
 
-function createSignMaterial(uniforms) {
+/** plate on kyltin taustalevyn väri: yöllä musta, päivällä tummanharmaa. */
+function createSignMaterial(uniforms, plate) {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -160,7 +161,7 @@ function createSignMaterial(uniforms) {
       varying float vSolid;
       void main() {
         vec2 uv = gl_FrontFacing ? vSign : vec2(1.0 - vSign.x, vSign.y);
-        gl_FragColor = vec4(neon(uv, 0.0) * glow() * (1.0 - vFog), 1.0);
+        gl_FragColor = vec4(${plate ? `(neon(uv, 0.0) * glow() + vec3(${plate.toFixed(3)}) * vSolid)` : 'neon(uv, 0.0) * glow()'} * (1.0 - vFog), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.a = vSolid * (1.0 - vFog); // kyltin tumma tausta peittää seinän ikkunat
@@ -175,7 +176,7 @@ function createSignMaterial(uniforms) {
  * kohdasta, jossa katse osuu katuun. Siksi autot ja talot peittävät heijastuksen oikein
  * eikä maisemaa tarvitse piirtää toiseen kertaan.
  */
-function createReflectionMaterial(uniforms) {
+function createReflectionMaterial(uniforms, strength) {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -234,7 +235,7 @@ function createReflectionMaterial(uniforms) {
         float fresnel = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
         float seen = length(ray);
         color *= edge.x * edge.y * fresnel * mix(0.75, 1.0, puddle) * (1.0 - fogAmount(seen, 1.0));
-        gl_FragColor = vec4(color * glow(), 1.0);
+        gl_FragColor = vec4(color * glow()${strength < 1 ? ` * ${strength.toFixed(2)}` : ''}, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -244,7 +245,7 @@ function createReflectionMaterial(uniforms) {
 }
 
 /** signs: [{ matrix, image, color, brightness }]. Näyteikkunoista ja pyöreistä valoista piirretään vain heijastus. Kyltit ja heijastukset ovat yksi piirtokutsu kumpikin. */
-export function createNeon(signs, noise, random) {
+export function createNeon(signs, noise, random, day = false) {
   const uniforms = { atlas: { value: createAtlas() }, noise: { value: noise }, time: { value: 0 } };
   const build = (list, material) => {
     const geometry = new THREE.PlaneGeometry(1, 1);
@@ -264,9 +265,9 @@ export function createNeon(signs, noise, random) {
   const height = new THREE.Vector3();
   const low = all.filter(({ matrix }) => height.setFromMatrixPosition(matrix).y < REFLECT_BELOW);
   const object = new THREE.Group();
-  const reflections = build(low, createReflectionMaterial(uniforms));
+  const reflections = build(low, createReflectionMaterial(uniforms, day ? 0.6 : 1));
   reflections.renderOrder = 1;
-  const faces = build(all.filter(({ image }) => image < NEON.shops[0]), createSignMaterial(uniforms));
+  const faces = build(all.filter(({ image }) => image < NEON.shops[0]), createSignMaterial(uniforms, day ? 0.045 : 0));
   faces.renderOrder = 1;
   object.add(reflections, faces);
   return {

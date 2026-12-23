@@ -206,8 +206,36 @@ export const DAY_SKY_COLOR = /* glsl */ `
 /** Avoimella paikalla maisema tekee taivaanrannan itse, joten harjanteita ei lasketa. */
 const OPEN_DAY_SKY_COLOR = DAY_SKY_COLOR.replace(/ {4}\/\/ Metsäiset harjanteet[^]*?\n {4}}\n/, '');
 
+/**
+ * Kaupungin siluetti usvassa kahtena rivinä. seaward on merelle osoittava suunta (x, z): sillä puolella talojen
+ * tilalla ovat matalat saaret.
+ */
+const SKYLINE_DAY_SKY_COLOR = DAY_SKY_COLOR
+  .replace('uniform vec3 hills;', 'uniform vec3 hills;\n  uniform vec2 seaward;')
+  .replace(/ {4}\/\/ Metsäiset harjanteet[^]*?\n {4}}\n/, /* glsl */ `
+    if (d.y < 0.2) {
+      float a = atan(d.x, d.z) / 6.2831853;
+      float sea = smoothstep(0.02, 0.32, dot(normalize(d.xz), seaward));
+      for (int i = 0; i < 2; i++) {
+        float near = float(i);
+        float place = a * mix(150.0, 94.0, near);
+        vec2 dice = fract(sin(vec2(floor(place) + near * 57.0) * vec2(12.9898, 78.233)) * 43758.5453);
+        float roof = mix(0.030, 0.018, near) + mix(0.085, 0.040, near) * dice.x * dice.x * dice.x;
+        roof += 0.008 * step(0.35, fract(place)) * step(fract(place), 0.7) * step(0.5, dice.y); // konehuone katolla
+        float isles = 0.007 + 0.006 * sin(a * 25.1 + 1.0 + near) + 0.004 * sin(a * 69.1 + 4.0 * near) + 0.0012 * sin(a * 1809.0);
+        roof = mix(roof, isles, sea);
+        vec3 tone = hills * (0.75 + 0.6 * dice.y * (1.0 - sea));
+        float mist = mix(0.24, 0.42, near) * smoothstep(-0.02, 0.05, d.y);
+        color = mix(mix(horizon, tone, mist), color, smoothstep(roof - 0.0012, roof + 0.0012, d.y));
+      }
+    }
+`);
+
+/** Päivätaivaan varjostinkoodi kentän taivaalle. */
+export const daySkyColor = ({ hills, seaward }) => (seaward ? SKYLINE_DAY_SKY_COLOR : hills === null ? OPEN_DAY_SKY_COLOR : DAY_SKY_COLOR);
+
 /** patch on harjanteiden vaaleampien läiskien lisäväri, oletuksena ruska, ja grain venyttää pilviä [x, z]. */
-function daySky({ fog, sky: { zenith, cloud, shade, cover, hills, patch = [0.1, 0.065, 0], grain = [1, 1] }, sun }, noise) {
+export function daySky({ fog, sky: { zenith, cloud, shade, cover, hills, seaward, patch = [0.1, 0.065, 0], grain = [1, 1] }, sun }, noise) {
   return {
     clouds: { value: noise },
     horizon: { value: new THREE.Color(fog) },
@@ -217,6 +245,7 @@ function daySky({ fog, sky: { zenith, cloud, shade, cover, hills, patch = [0.1, 
     cover: { value: cover },
     hills: { value: new THREE.Color(hills ?? 0) },
     hillPatch: { value: new THREE.Vector3(...patch) },
+    ...(seaward && { seaward: { value: new THREE.Vector2(...seaward) } }),
     cloudGrain: { value: new THREE.Vector2(...grain) },
     sunDirection: { value: new THREE.Vector3(...sun.from).normalize() },
     sunColor: { value: new THREE.Color(sun.color).multiplyScalar(sun.glow) },
@@ -252,7 +281,7 @@ export function createSky(theme, noise) {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${!theme.sun ? SKY_COLOR : theme.sky.hills === null ? OPEN_DAY_SKY_COLOR : DAY_SKY_COLOR}
+      ${theme.sun ? daySkyColor(theme.sky) : SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

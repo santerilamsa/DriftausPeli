@@ -85,6 +85,7 @@ export function createWorld(level, surfaces) {
       snowfall?.update(dt);
       rainfall?.update(dt, roofed.some(({ position }) => Math.hypot(position.x - x, position.z - z) < 9));
       city?.update(dt);
+      scenery.userData.update?.(dt);
       for (const lake of lakes) lake.update(dt);
     },
     barriers: createBarriers(track.samples, track.room),

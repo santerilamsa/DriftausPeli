@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createSky } from './atmosphere.js';
+import { createSky, daySkyColor } from './atmosphere.js';
 import { paintCanopy } from './canopy.js';
+import { circuitShade } from './circuit.js';
+import { CIRCUIT_MODELS } from './circuitModels.js';
+import { planCircuit } from './circuitPlan.js';
+import { cityShade, planCity } from './city.js';
 import { DAY, NIGHT, atTime, createTimeChoice } from './daytime.js';
 import { createDaylight } from './daylight.js';
 import { createLamps } from './lamps.js';
 import { LEVELS } from './levels.js';
-import { MODELS, buildModel } from './props.js';
+import { MODELS, box, buildModel, dim, unlit } from './props.js';
+import { createRandom } from './random.js';
 import { recordKey } from './records.js';
 import { planMountain } from './mountainPlan.js';
 import { createRoad, createTrack } from './road.js';
@@ -17,8 +22,10 @@ import { fakeStorage } from './testStorage.js';
 
 const withDay = LEVELS.filter(({ day }) => day);
 
-test('Talvitiellä ja Vuoristossa on päivä, ja kentät ilman päivää ovat valinnasta huolimatta yössä', () => {
-  for (const id of ['metsatie', 'talvitie', 'vuoristo']) assert.ok(withDay.some((level) => level.id === id), id);
+test('jokaisella kentällä on yö ja päivä, ja ilman päivää kenttä pysyy yössä', () => {
+  assert.equal(withDay.length, LEVELS.length);
+  const { day: _, ...nightOnly } = LEVELS[0];
+  assert.equal(Boolean(atTime(nightOnly, DAY).theme.sun), false);
   for (const level of LEVELS) {
     assert.equal(atTime(level, NIGHT), level);
     assert.equal(Boolean(atTime(level, DAY).theme.sun), Boolean(level.day), level.id);
@@ -98,6 +105,37 @@ test('Vuoristossa palavat päivällä vain tunnelin valot', () => {
   assert.deepEqual(forest.burning, []);
 });
 
+test('Kaupungissa palavat päivällä vain tunnelin katuvalot, Satamassa ja Kilparadalla ei mikään', () => {
+  const burning = (id) => {
+    const level = LEVELS.find((one) => one.id === id);
+    const { theme } = atTime(level, DAY);
+    return createLamps(trackOf(level), theme.lamps, theme.tunnel, theme.lampStyle, null, false).burning.length;
+  };
+  assert.ok(burning('kaupunki') >= 4);
+  assert.equal(burning('satama'), 0);
+  assert.equal(burning('kilparata'), 0);
+});
+
+test('mallin valot sammuvat tai himmenevät, ja valaistu ikkuna muuttuu lasiksi', () => {
+  const model = () => buildModel([box([1, 1, 1], [0, 0, 0], 0x000000, { glow: 0xffffff, power: 2 }), box([1, 1, 1], [2, 0, 0], 0x804020)]);
+  const [lit, dark] = [model(), unlit(model())];
+  const { count } = lit.getAttribute('glow');
+  const color = dark.getAttribute('color');
+  assert.ok(dark.getAttribute('glow').array.every((value) => value === 0));
+  assert.ok(color.getZ(0) > color.getX(0) && color.getX(0) > 0.02, 'musta ikkuna saa lasin värin');
+  assert.equal(color.getX(count - 1), lit.getAttribute('color').getX(count - 1), 'seinän väri säilyy');
+  assert.equal(dim(model(), 0.5).getAttribute('glow').getX(0), lit.getAttribute('glow').getX(0) / 2);
+  const glow = (parts) => Math.max(...buildModel(parts).getAttribute('glow').array);
+  assert.ok(glow(CIRCUIT_MODELS.fire(true)) > 1 && glow(CIRCUIT_MODELS.fire(false)) < 0.2);
+});
+
+test('merenrannan taivaanrannassa on kaupunki, ja muiden kenttien taivas on ennallaan', () => {
+  const skies = LEVELS.map((level) => daySkyColor(atTime(level, DAY).theme.sky));
+  const seaside = LEVELS.map(({ id }) => ['satama', 'kaupunki'].includes(id));
+  skies.forEach((code, i) => assert.equal(code.includes('seaward'), seaside[i], LEVELS[i].id));
+  assert.ok(skies.every((code) => code.includes('skyColor')));
+});
+
 const samplesAt = (...places) => places.map(([x, z]) => ({ position: { x, z, distanceTo: () => 1.2 }, right: { x: 1, z: 0 }, tangent: { x: 0, z: -1 } }));
 const reader = ({ data, size, area }) => (x, z, channel = 0) => data[(Math.floor((z - area.y) * area.z * size) * size + Math.floor((x - area.x) * area.z * size)) * 2 + channel];
 
@@ -115,6 +153,38 @@ test('matala aurinko venyttää puun varjon auringosta poispäin, ja rinne seura
   assert.ok(wall(-8, 0) > 200, 'seinämä varjostaa');
   assert.equal(wall(-22, 0), 0);
   assert.equal(wall(20, 0), 0);
+});
+
+test('rakenteen varjo on sen takana, ja seinillä se laskee etäisyyden mukana', () => {
+  const samples = samplesAt([-80, -80], [80, 80]);
+  const house = { x: 0, z: 0, width: 6, length: 10, height: 8 };
+  const shade = (...boxes) => paintSunShade(samples, [], [10, 5, 0], () => 0, null, boxes);
+  const plain = shade(house);
+  const flat = reader(plain);
+  assert.ok(flat(-8, 0) > 230 && flat(-17, 0) > 230);
+  for (const [x, z] of [[8, 0], [-22, 0], [-8, 8]]) assert.equal(flat(x, z), 0);
+  const top = (x, z) => (plain.tops[Math.floor((z - plain.area.y) * plain.area.z * plain.size) * plain.size + Math.floor((x - plain.area.x) * plain.area.z * plain.size)] / 255) * 64;
+  assert.ok(Math.abs(top(-7, 0) - 6) < 0.7, 'neljän metrin päässä varjo on kaksi metriä kattoa alempana');
+  assert.ok(Math.abs(top(-13, 0) - 3) < 0.7);
+  assert.equal(top(8, 0), 0);
+  const roof = reader(shade({ ...house, height: 8, bottom: 7 }));
+  assert.equal(roof(-4, 0), 0, 'katoksen alta paistaa');
+  assert.ok(roof(-14, 0) > 200);
+  const turned = reader(shade({ ...house, width: 2, length: 20, turn: Math.PI / 2 }));
+  assert.ok(turned(-14, 0) > 230 && turned(-14, 5) === 0);
+  assert.ok(shade({ ...house, thin: true }).tops.every((value) => value === 0), 'ohut esine varjostaa vain maata');
+});
+
+test('rakennettujen kenttien varjot tulevat samoista rakenteista kuin yön maisema', () => {
+  const isSolid = (boxes) => boxes.every(({ x, z, width, length, height, bottom = 0 }) => [x, z].every(Number.isFinite) && width > 0 && length > 0 && height > bottom);
+  const level = (id) => LEVELS.find((one) => one.id === id);
+  const city = planCity(trackOf(level('kaupunki')), level('kaupunki').theme, createRandom(57));
+  const streets = cityShade(city);
+  assert.ok(streets.length > city.buildings.length && isSolid(streets.slice(0, -1)));
+  const track = trackOf(level('kilparata'));
+  const plan = planCircuit(track, createRandom(9), level('kilparata').theme);
+  const stadium = circuitShade(plan, track.samples);
+  assert.ok(stadium.length > plan.stands.length * 5 && isSolid(stadium));
 });
 
 test('varjokartan reuna on tyhjä, jottei se veny kartan ulkopuolelle', () => {

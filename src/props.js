@@ -170,15 +170,20 @@ export const MODELS = {
   ],
   taxiSign: () => [box([0.62, 0.17, 0.2], [0, 1.54, -0.3], 0xffffff, { glow: 0xffb030, power: 1.5 })],
 
-  /** Kulkija sateenvarjon alla. */
-  walker: () => [
+  /** Kulkija, sateella varjon alla. */
+  walker: (rainy = true) => [
     ...[-1, 1].map((side) => tube([0.08, 0.065, 0.8], [side * 0.1, 0.42, side * 0.09], 0x17181c, { sides: 6 })),
     tube([0.17, 0.27, 0.85], [0, 1.12, 0], 0x34363e, { sides: 9 }),
     tube([0.12, 0.2, 0.1], [0, 1.52, 0], 0x34363e, { sides: 9 }),
     ball(0.125, [0, 1.68, 0.02], 0x6d5140),
     ball(0.13, [0, 1.71, -0.02], 0x14110f),
-    tube([0.013, 0.013, 1.0], [0.2, 1.62, 0.14], 0x202020, { sides: 4 }),
-    tube([0.03, 0.62, 0.3], [0.14, 2.06, 0.08], 0xffffff, { sides: 10 }),
+    ...(rainy ? [
+      tube([0.013, 0.013, 1.0], [0.2, 1.62, 0.14], 0x202020, { sides: 4 }),
+      tube([0.03, 0.62, 0.3], [0.14, 2.06, 0.08], 0xffffff, { sides: 10 }),
+    ] : [
+      tube([0.185, 0.25, 0.62], [0, 1.24, 0], 0xffffff, { sides: 9 }), // sadetakki
+      ...[-1, 1].map((side) => tube([0.055, 0.045, 0.62], [side * 0.235, 1.18, side * -0.05], 0xffffff, { sides: 6 })),
+    ]),
   ],
   /** Liikennevalo, jonka varsi ulottuu kadun päälle (+x). Valo näkyy suuntaan -z. */
   signal: () => [
@@ -194,11 +199,29 @@ export const MODELS = {
 
 export const buildModel = (parts) => mergeGeometries(parts);
 
+/** Sammuttaa mallin valot päiväksi. Valaistut ikkunat, joiden pohja on musta, jäävät lasiksi. */
+export function unlit(geometry) {
+  const [color, glow] = ['color', 'glow'].map((name) => geometry.getAttribute(name));
+  const pane = new THREE.Color(0x36424c);
+  for (let i = 0; i < glow.count; i++) {
+    const bright = Math.max(glow.getX(i), glow.getY(i), glow.getZ(i));
+    if (bright > 0.05 && Math.max(color.getX(i), color.getY(i), color.getZ(i)) < 0.02) color.setXYZ(i, pane.r, pane.g, pane.b);
+  }
+  return dim(geometry, 0);
+}
+
+/** Himmentää mallin omia valoja: amount 0…1. */
+export function dim(geometry, amount) {
+  const { array } = geometry.getAttribute('glow');
+  for (let i = 0; i < array.length; i++) array[i] *= amount;
+  return geometry;
+}
+
 /**
  * Yhteinen materiaali pikkuesineille. glossy lisää autojen maaliin kadun valojen kiillon. weather on kohina,
- * jolla päivänvalossa näkyvä maali haalistuu ja seinän alaosa likaantuu.
+ * jolla päivänvalossa näkyvä maali haalistuu ja seinän alaosa likaantuu. Päivällä (day) autoista heijastuu taivas.
  */
-export function createPropMaterial(glossy = false, weather = null) {
+export function createPropMaterial(glossy = false, weather = null, day = false) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -212,9 +235,14 @@ export function createPropMaterial(glossy = false, weather = null) {
           vec3 toEye = normalize(vViewPosition);
           vec3 bounce = inverseTransformDirection(reflect(-toEye, normal), viewMatrix);
           float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 5.0);
+          ${day ? /* glsl */ `
+          // Talojen yläpuolelta heijastuu taivas, alempaa vastapäiset seinät.
+          float sky = smoothstep(0.22, 0.42, bounce.y + 0.08 * sin(bounce.x * 9.0) * sin(bounce.z * 11.0));
+          outgoingLight += fresnel * mix(vec3(0.13, 0.125, 0.12), vec3(0.62, 0.74, 0.88), sky) * smoothstep(-0.05, 0.05, bounce.y);
+          ` : /* glsl */ `
           float shops = smoothstep(-0.02, 0.05, bounce.y) * smoothstep(0.34, 0.16, bounce.y);
           float windows = smoothstep(0.3, 0.9, sin(bounce.x * 9.0) * sin(bounce.z * 11.0 + 1.0) + 0.5);
-          outgoingLight += fresnel * (shops * windows * vec3(1.5, 1.15, 0.85) + vec3(0.03, 0.03, 0.05) * step(0.0, bounce.y));
+          outgoingLight += fresnel * (shops * windows * vec3(1.5, 1.15, 0.85) + vec3(0.03, 0.03, 0.05) * step(0.0, bounce.y));`}
         }
         #include <opaque_fragment>` : '#include <opaque_fragment>');
     if (!weather) return;
@@ -236,7 +264,7 @@ export function createPropMaterial(glossy = false, weather = null) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.056, 0.036) * (0.7 + 0.7 * grain), 0.75 * roof * smoothstep(0.36, 0.72, 0.55 * texture2D(weather, vec2(vSpot.z, vSpot.x) * 0.31).r + 0.5 * runs));
       `);
   };
-  material.customProgramCacheKey = () => `prop-${glossy}-${Boolean(weather)}`;
+  material.customProgramCacheKey = () => `prop-${glossy}-${Boolean(weather)}${day ? '-day' : ''}`;
   return material;
 }
 

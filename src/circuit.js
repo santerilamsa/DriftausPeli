@@ -4,9 +4,10 @@ import { BANK, CIRCUIT_MODELS, STAND } from './circuitModels.js';
 import { PIT_LANE, PIT_RANGE, PIT_SIDE, TYRES, pitLaneAt } from './circuitPlan.js';
 import { createCrossedCards, createFoliageMaterial } from './forest.js';
 import { onlyNear } from './detail.js';
-import { MODELS, assemble, buildModel, byArea, createPropMaterial, createTyreStacks, repeatModel, roadside } from './props.js';
+import { MODELS, assemble, buildModel, byArea, createPropMaterial, createTyreStacks, dim, repeatModel, roadside, unlit } from './props.js';
 import { createRandom } from './random.js';
 import { ribbon } from './road.js';
+import { createSunShade } from './sunShade.js';
 import { createPlantTextures } from './textures.js';
 
 const WALL_HEIGHT = 0.95;
@@ -83,7 +84,7 @@ function createBrakeTexture() {
 }
 
 /** Isojen kuvaruutujen kuvat: kisan tulokset ja illan mainos. */
-function createScreenTexture() {
+function createScreenTexture(day) {
   const [width, height] = [1024, 512];
   const { canvas, context } = createCanvas(width, height * 2);
   const font = (size, style = 'bold') => `${style} ${size}px Bahnschrift, 'Segoe UI', sans-serif`;
@@ -94,7 +95,7 @@ function createScreenTexture() {
   context.fillStyle = '#f4f2ec';
   context.font = font(58);
   context.textBaseline = 'middle';
-  context.fillText('DRIFTIYÖ  ·  FINAALI', 36, 50);
+  context.fillText(day ? 'DRIFTIPÄIVÄ  ·  FINAALI' : 'DRIFTIYÖ  ·  FINAALI', 36, 50);
   [['1', 'KORPI', '98,4'], ['2', 'VIRTA', '96,1'], ['3', 'HALLA', '93,7'], ['4', 'LOIMU', '91,2'], ['5', 'SALO', '88,9']].forEach(([rank, name, points], i) => {
     const y = 138 + i * 80;
     context.fillStyle = i % 2 ? '#0c1c33' : '#11284a';
@@ -130,7 +131,7 @@ function createScreenTexture() {
   context.fillRect(764, height + 352, 26, 12);
   context.font = font(96, 'italic bold');
   context.fillStyle = '#f7f3ea';
-  context.fillText('YÖN KUNINGAS', 60, height + 110);
+  context.fillText(day ? 'RADAN KUNINGAS' : 'YÖN KUNINGAS', 60, height + 110);
   return toTexture(canvas, 8);
 }
 
@@ -274,11 +275,11 @@ function createKerbs({ samples, room: { half } }, kerbs, surfaces) {
 }
 
 /** Sora- ja asfalttialueet mutkien ulkopuolella, varikkokaista ja huoltoalueen kenttä. */
-function createPaving({ samples, room }, { wallAt }, surfaces) {
+function createPaving({ samples, room }, { wallAt }, surfaces, day) {
   const count = samples.length;
   /** Päällekkäiset pinnat järjestyvät varmasti myös kaukana, missä syvyyspuskurin tarkkuus ei riitä. */
   const ground = (color, look, layer) => {
-    const material = surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: 0.5, look });
+    const material = surfaces.apply(new THREE.MeshLambertMaterial({ color }), { wetness: 0, grain: 0.5, look, pools: !day });
     return Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer });
   };
   const materials = { gravel: ground(0x8a7a5a, 'gravel', 1), tarmac: ground(0x3a3b3f, 'gravel', 1) };
@@ -549,8 +550,11 @@ function createCrowd(groups, random) {
   });
 }
 
+/** Yöllä hehkuvat lamput ovat päivällä pelkkiä kupuja. */
+const bulbs = (day) => (day ? new THREE.MeshLambertMaterial() : new THREE.MeshBasicMaterial({ fog: false }));
+
 /** Maailmanpyörä radan takana. Lamput näkyvät usvan läpi pääsuoralle asti. */
-function createWheel({ x, z, radius }) {
+function createWheel({ x, z, radius }, day) {
   const [middle, turn] = [radius + 4, (n) => (n * Math.PI) / 180];
   const frame = [];
   const lights = [];
@@ -567,11 +571,11 @@ function createWheel({ x, z, radius }) {
   for (let n = 0; n < 360; n += 45) {
     for (let reach = 4; reach < radius; reach += 3) lights.push([[0.8, 0.8, 0.3], [x + Math.cos(turn(n)) * reach, middle + Math.sin(turn(n)) * reach, z + 1.7], 0x7fc4ff]);
   }
-  return [assemble(frame, new THREE.MeshLambertMaterial()), assemble(lights, new THREE.MeshBasicMaterial({ fog: false }))];
+  return [assemble(frame, new THREE.MeshLambertMaterial()), assemble(lights, bulbs(day))];
 }
 
 /** Radiomasto: ristikkopalkkeja, ylhäällä punaiset lentoestevalot. */
-function createMast({ x, z, height }) {
+function createMast({ x, z, height }, day) {
   const parts = [];
   const lights = [];
   const [white, red] = [0xc9ccce, 0xa8322a];
@@ -586,8 +590,8 @@ function createMast({ x, z, height }) {
       parts.push([[Math.hypot(wide(y) * 2, step), 0.13, 0.13], [x, y, z + side * wide(y)], color, (n % 2 ? 1 : -1) * Math.atan2(step, wide(y) * 2)]);
     }
   }
-  for (const y of [height * 0.35, height * 0.68, height + 0.4]) for (const side of [-1, 1]) lights.push([[0.9, 0.9, 0.9], [x + side * wide(Math.min(y, height)), y, z], 0xff2412]);
-  return [assemble(parts, new THREE.MeshLambertMaterial({ emissive: 0x15161a })), assemble(lights, new THREE.MeshBasicMaterial({ fog: false }))];
+  for (const y of [height * 0.35, height * 0.68, height + 0.4]) for (const side of [-1, 1]) lights.push([[0.9, 0.9, 0.9], [x + side * wide(Math.min(y, height)), y, z], day ? 0x7a2018 : 0xff2412]);
+  return [assemble(parts, new THREE.MeshLambertMaterial({ emissive: day ? 0x000000 : 0x15161a })), assemble(lights, bulbs(day))];
 }
 
 /** Kaukaisten kylien valot mäkien rinteillä. */
@@ -633,7 +637,7 @@ export function createFlatGround(lakes = []) {
 }
 
 /** Rantavalot ja valaistu suihkulähde. */
-function createShore({ x, z, radius }) {
+function createShore({ x, z, radius }, day) {
   const lights = [];
   const posts = [];
   for (let n = 0; n < 26; n++) {
@@ -649,7 +653,7 @@ function createShore({ x, z, radius }) {
     const [position, color] = [jet.getAttribute('position'), []];
     for (let i = 0; i < position.count; i++) {
       const bright = Math.max(1 - (position.getY(i) + 0.5) / height, 0) ** 1.5; // sammuu ylöspäin sumuksi
-      color.push(0.25 * bright, 0.55 * bright, 0.9 * bright);
+      color.push(...(day ? [0.2, 0.215, 0.23] : [0.25, 0.55, 0.9]).map((part) => part * bright));
     }
     jet.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     jets.push(jet);
@@ -658,16 +662,35 @@ function createShore({ x, z, radius }) {
     vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
   }));
   water.renderOrder = 2;
-  return [assemble(posts, new THREE.MeshLambertMaterial()), assemble(lights, new THREE.MeshBasicMaterial({ fog: false })), water];
+  return [assemble(posts, new THREE.MeshLambertMaterial()), assemble(lights, bulbs(day)), water];
+}
+
+const BELT = { trees: 1500, depth: 95 }; // metsänreuna päivällä
+
+/** Metsänreuna radan ympäristön puiden takana: päivällä sinne asti näkee. */
+function plantBelt(places) {
+  const random = createRandom(43);
+  const [xs, zs] = ['x', 'z'].map((axis) => places.map((place) => place[axis]));
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  return Array.from({ length: BELT.trees }, () => {
+    // Paikka kulkee kehää pitkin, ja puut ovat tiheimmässä kehän sisäreunassa.
+    const [wide, tall, out] = [right - left, bottom - top, random() ** 1.5 * BELT.depth];
+    const along = random() * 2 * (wide + tall);
+    if (along < wide) return { x: left + along, z: top - out };
+    if (along < 2 * wide) return { x: left + along - wide, z: bottom + out };
+    const rest = along - 2 * wide;
+    return rest < tall ? { x: left - out, z: top + rest } : { x: right + out, z: top + rest - tall };
+  });
 }
 
 /** Puut radan ympärillä ja sisäalueella. */
-function createTrees(places, random) {
+function createTrees(places, random, day) {
   const map = createPlantTextures(false).distant;
   const kinds = [[createCrossedCards(2, 2.5, 0.45), [0, 3, 4]], [createCrossedCards(2, 2.6, 0.75), [3, 1, 4]]];
   const dummy = new THREE.Object3D();
+  if (day) places = [...places, ...plantBelt(places)];
   return kinds.flatMap(([geometry, sprites], kind) => {
-    const material = createFoliageMaterial(map, 6, sprites);
+    const material = createFoliageMaterial(map, day ? 4.6 : 6, sprites);
     return byArea(places.filter((_, i) => (i % 3 === 0) === (kind === 1)), 130).map((area) => {
       const mesh = new THREE.InstancedMesh(geometry, material, area.length);
       area.forEach(({ x, z }, i) => {
@@ -677,7 +700,7 @@ function createTrees(places, random) {
         dummy.scale.set(width, 9 + random() * 8, width);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, new THREE.Color().setHSL(0.24 + random() * 0.08, 0.16, 0.6 + random() * 0.25));
+        mesh.setColorAt(i, new THREE.Color().setHSL(0.24 + random() * 0.08, day ? 0.3 : 0.16, 0.6 + random() * 0.25));
       });
       return mesh;
     });
@@ -720,8 +743,55 @@ function placeAds({ samples }, { hasTyres, wallAt, isGate, billboards, stands, b
   return ads;
 }
 
-/** Kilparadan reunat, rakennukset ja kalusto. line on ajolinjan sivusiirtymä joka näytepisteessä. */
-export function createCircuit(track, plan, surfaces, line, { lakes = [] }) {
+/** Varjon heittävät rakenteet (sunShade.js). Paikallinen +x osoittaa radalle ja +z on pituussuunta. */
+export function circuitShade(plan, samples) {
+  const at = ({ x, z, turn }, dx, dz) => ({ x: x + Math.cos(turn) * dx + Math.sin(turn) * dz, z: z - Math.sin(turn) * dx + Math.cos(turn) * dz, turn });
+  const { length, rows, step, rise, front, base } = STAND;
+  const back = front - rows * step;
+  const boxes = [
+    ...plan.pits.flatMap((spot) => [{ ...at(spot, 0, 0), width: 12.4, length: 12, height: 4.8 }, { ...at(spot, -1.7, 0), width: 9.4, length: 12, height: 8.4 }, { ...at(spot, 0.2, 0), width: 13.2, length: 12, height: 8.35, bottom: 8.05 }]),
+    ...plan.tower.map((spot) => ({ ...at(spot, 0, 0), width: 10, length: 10, height: 17.2 })),
+    // Katsomo: portaat, takaseinä ja katto, jonka ali paistaa
+    ...plan.stands.flatMap((spot) => [
+      ...[0, 3, 6].map((row) => ({ ...at(spot, front - (row + 1.5) * step, 0), width: step * 3, length, height: base + row * rise })),
+      { ...at(spot, back - 0.2, 0), width: 0.4, length, height: 9.6 },
+      { ...at(spot, back + 4.2, 0), width: 10.2, length, height: 10.2, bottom: 9.8, thin: true },
+    ]),
+    ...plan.banks.flatMap((spot) => [0, 2].map((row) => ({ ...at(spot, BANK.front - (row + 1) * BANK.step, 0), width: BANK.step * 2, length: BANK.length, height: (row + 1.5) * BANK.rise + 1.2, thin: true }))),
+    ...plan.screens.flatMap((spot) => [{ ...at(spot, 0, 0), width: 1, length: 12.8, height: 10.2, bottom: 3.6 }, ...[-5, 5].map((along) => ({ ...at(spot, 0, along), width: 1.6, length: 0.3, height: 4 }))]),
+    ...plan.billboards.flatMap((spot) => [{ ...at(spot, 0, 0), width: 0.2, length: 12.2, height: 4.7, bottom: 2.5 }, ...[-4.6, 0, 4.6].map((along) => ({ ...at(spot, 0, along), width: 0.24, length: 0.24, height: 3, thin: true }))]),
+    ...plan.posts.map((spot) => ({ ...at(spot, 0, 0), width: 2, length: 2, height: 2.35 })),
+    ...plan.kiosks.map((spot) => ({ ...at(spot, -0.2, 0), width: 2.9, length: 5, height: 2.7 })),
+    ...plan.pitWall.map((spot) => ({ ...at(spot, 0, 0), width: 1.9, length: 5, height: 2.8, bottom: 2.6 })),
+    ...plan.flags.flatMap((spot) => [{ ...at(spot, 0, 0), width: 0.09, length: 0.09, height: 6.4, thin: true }, { ...at(spot, 0, 0.5), width: 0.06, length: 0.95, height: 6.3, bottom: 2.9 }]),
+    ...plan.lampSpots.flatMap((spot) => [{ ...at(spot, 0, 0), width: 0.34, length: 0.34, height: 16.5, thin: true }, { ...at(spot, 1.2, 0), width: 1, length: 3.2, height: 17, bottom: 16.2 }]),
+    ...plan.spares.transporter.map((spot) => ({ ...at(spot, 0, 0), width: 2.5, length: 13.5, height: 3.8, bottom: 0.6 })),
+    ...plan.spares.tent.map((spot) => ({ ...at(spot, 0, 0), width: 5.8, length: 5.8, height: 3.1, bottom: 2.3 })),
+    ...[...plan.spares.van, ...plan.camp.van].map((spot) => ({ ...at(spot, 0, 0), width: 1.8, length: 4.5, height: 2.05, bottom: 0.25 })),
+    ...[...plan.spares.sedan, ...plan.spares.hatch].flatMap((spot) => [{ ...at(spot, 0, 0), width: 1.75, length: 4.1, height: 0.92, bottom: 0.2 }, { ...at(spot, 0, -0.3), width: 1.35, length: 2, height: 1.42, bottom: 0.8 }]),
+    ...plan.camp.dome.map((spot) => ({ ...at(spot, 0, 0), width: 2.4, length: 2.4, height: 1.15, thin: true })),
+  ];
+  // Radan yli menevät rakenteet: rengaskaari lyhyinä paloina ja mainossillat
+  for (const { index, reach } of plan.arches.filter(({ side }) => side > 0)) {
+    const { position, right, tangent } = samples[index];
+    const turn = Math.atan2(tangent.x, tangent.z);
+    for (let n = 0; n < 30; n++) {
+      const angle = ((n + 0.5) / 30) * Math.PI;
+      const [along, up] = [Math.cos(angle) * reach, Math.sin(angle) * reach * 0.8];
+      boxes.push({ x: position.x + right.x * along, z: position.z + right.z * along, turn, width: Math.max(Math.abs(Math.sin(angle)) * reach * 0.105, 3 * Math.abs(Math.cos(angle)), 1), length: 4, height: up + 2, bottom: Math.max(up - 2, 0), thin: true });
+    }
+  }
+  for (const { index, reach } of plan.bridges.filter(({ side }) => side > 0)) {
+    const { position, tangent } = samples[index];
+    const spot = { x: position.x, z: position.z, turn: Math.atan2(tangent.x, tangent.z) };
+    boxes.push({ ...spot, width: reach * 2, length: 2.5, height: 8.6, bottom: 6 }, ...[-reach, reach].map((along) => ({ ...at(spot, along, 0), width: 0.6, length: 2.4, height: 8.6, thin: true })));
+  }
+  return boxes;
+}
+
+/** Kilparadan reunat, rakennukset ja kalusto. Päivällä (sun) vain lähtövalot ja kuvaruudut toimivat, ja rakenteet heittävät varjon. line on ajolinjan sivusiirtymä joka näytepisteessä. */
+export function createCircuit(track, plan, surfaces, line, { lakes = [], sun }) {
+  const day = Boolean(sun);
   const { samples } = track;
   const random = createRandom(9);
   const group = new THREE.Group();
@@ -730,13 +800,14 @@ export function createCircuit(track, plan, surfaces, line, { lakes = [] }) {
   const paint = surfaces.apply(new THREE.MeshLambertMaterial({ color: 0xc2c4c4 }), { wetness: 0, grain: 0.3, look: 'gravel' });
 
   group.add(
-    createPaving(track, plan, surfaces), createKerbs(track, plan.kerbs, surfaces), createGrid(samples, paint),
+    createPaving(track, plan, surfaces, day), createKerbs(track, plan.kerbs, surfaces), createGrid(samples, paint),
     createOldSkids(track, line, random), createWalls(track, plan, surfaces), createFence(samples, plan.stands, plan.wallAt, metal),
   );
 
   /** Malli kaikkiin paikkoihin. detail on etäisyys, jota kauempana mallia ei piirretä. */
-  const add = (parts, places, detail = null) => {
+  const add = (parts, places, detail = null, power = 0) => {
     const geometry = buildModel(parts);
+    if (day) power ? dim(geometry, power) : unlit(geometry);
     for (const area of byArea(places, 120)) {
       const mesh = repeatModel(geometry, plain, area);
       group.add(detail ? onlyNear([mesh], detail) : mesh);
@@ -757,8 +828,8 @@ export function createCircuit(track, plan, surfaces, line, { lakes = [] }) {
   add(CIRCUIT_MODELS.transporter(), tinted(plan.spares.transporter, TEAMS));
   add(CIRCUIT_MODELS.tent(), tinted(plan.spares.tent, [0xd9dbdc, 0xb8453a, 0xd9dbdc, 0x3f6fae]), 200);
   for (const model of ['van', 'sedan', 'hatch']) add(MODELS[model](), tinted(plan.spares[model], PAINTS), 130);
-  DOMES.forEach((glow, hue) => add(CIRCUIT_MODELS.dome(glow), plan.camp.dome.filter((spot) => spot.hue === hue), 190));
-  add(CIRCUIT_MODELS.fire(), plan.camp.fire, 190);
+  DOMES.forEach((glow, hue) => add(CIRCUIT_MODELS.dome(glow, !day), plan.camp.dome.filter((spot) => spot.hue === hue), 190));
+  add(CIRCUIT_MODELS.fire(!day), plan.camp.fire, 190);
   add(MODELS.van(), tinted(plan.camp.van, [0xd9d8d2, 0xc9b98f, 0x7fa3a0, 0xd9d8d2]), 150);
 
   /** Radan poikki ulottuvat rakenteet: +x on oikealle ja +z ajosuuntaan. */
@@ -768,7 +839,7 @@ export function createCircuit(track, plan, surfaces, line, { lakes = [] }) {
   };
   for (const { index, reach } of plan.bridges.filter(({ side }) => side > 0)) add(CIRCUIT_MODELS.bridge(reach), [across(index)]);
   for (const { index, reach } of plan.arches.filter(({ side }) => side > 0)) add(CIRCUIT_MODELS.arch(reach), [across(index)]);
-  add(CIRCUIT_MODELS.startLights(track.room.edgeAt(1, 18) + 0.7), [across(18)]);
+  add(CIRCUIT_MODELS.startLights(track.room.edgeAt(1, 18) + 0.7), [across(18)], null, 0.35);
 
   const boards = plan.brakeBoards.map(({ x, z, image, index }) => ({
     x, z, y: 1.75, image, width: 1, height: 1.5, turn: Math.atan2(-samples[index].tangent.x, -samples[index].tangent.z),
@@ -780,11 +851,18 @@ export function createCircuit(track, plan, surfaces, line, { lakes = [] }) {
       { places: plan.stands, length: length - 1.3, reach: 0.92, rows: Array.from({ length: rows }, (_, row) => ({ x: front - (row + 0.62) * step, y: base + row * rise + 0.035, height: 1.25 })) },
       { places: plan.banks, length: BANK.length - 0.6, reach: 0.55, rows: Array.from({ length: BANK.rows }, (_, row) => ({ x: BANK.front - (row + 0.5) * BANK.step, y: (row + 1) * BANK.rise, height: 1.75 })) },
     ], random),
-    createBoards(createAdTexture(), [1, ADS.length], 0.2, placeAds(track, plan)),
-    createBoards(createBrakeTexture(), [3, 1], 0.25, boards),
-    createBoards(createScreenTexture(), [1, 2], 0.95, pictures),
+    createBoards(createAdTexture(), [1, ADS.length], day ? 0 : 0.2, placeAds(track, plan)),
+    createBoards(createBrakeTexture(), [3, 1], day ? 0 : 0.25, boards),
+    createBoards(createScreenTexture(day), [1, 2], day ? 0.7 : 0.95, pictures),
     repeatModel(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6).translate(0, 1.2, 0), metal, boards.map(({ x, z, turn }) => ({ x: x - Math.sin(turn) * 0.07, z: z - Math.cos(turn) * 0.07 }))),
-    ...createWheel(WHEEL), ...createMast(MAST), createVillages(random), ...lakes.flatMap(createShore), ...createTrees(plan.trees, random),
+    ...createWheel(WHEEL, day), ...createMast(MAST, day), ...(day ? [] : [createVillages(random)]), ...lakes.flatMap((lake) => createShore(lake, day)), ...createTrees(plan.trees, random, day),
   );
+  if (day) {
+    const trees = plan.trees.map((tree) => ({ ...tree, height: 13, width: 1.6, kind: 'birch' }));
+    const sunShade = createSunShade(samples, trees, sun.from, () => 0, null, circuitShade(plan, samples));
+    surfaces.setCanopy(sunShade);
+    sunShade.applyTo(group);
+    Object.assign(group.userData, { sunShade });
+  }
   return group;
 }
