@@ -11,7 +11,7 @@ import { EDGE_OFFSET, createTrack } from './road.js';
 const { points, theme } = LEVELS.find(({ id }) => id === 'kaupunki');
 const track = createTrack(points);
 const { samples } = track;
-const { range, streets, buildings: plan, closures, life, furniture } = planCity(track, theme, createRandom(57));
+const { range, streets, buildings: plan, closures, life, furniture, works, boards, cranes } = planCity(track, theme, createRandom(57));
 
 test('kaupungissa on taloja molemmin puolin katua', () => {
   assert.ok(plan.filter(({ street }) => street).length > 40);
@@ -54,6 +54,33 @@ test('sulkuaidat, nuolitaulut ja poikkikatujen autot ovat ajettavan alueen ulkop
   for (const car of life.cars) assert.ok(isOffRoad(samples, car, 1.84, 4.7, EDGE_OFFSET));
   const cars = life.cars.map(({ x, z, turn }) => ({ x, z, width: 1.8, depth: 4.6, angle: turn }));
   for (const car of cars) assert.ok(plan.every((building) => !overlaps(car, building)));
+});
+
+test('toimitalot, hintataulut ja nosturit ovat paikoillaan', () => {
+  assert.equal(plan.filter(({ office }) => office).length, theme.offices.length);
+  assert.equal(cranes.length, theme.cranes.length);
+  for (const board of boards) assert.ok(isOffRoad(samples, board, 2.3, 0.6, EDGE_OFFSET));
+  for (const { x, z } of cranes) {
+    assert.ok(distanceToRoad(samples, x, z, 40) > EDGE_OFFSET + 5);
+    assert.ok(plan.every((building) => !overlaps({ x, z, width: 2, depth: 2, angle: 0 }, building)));
+  }
+});
+
+test('merkit, saarekkeet ja työmaat eivät kavenna ajettavaa tilaa eivätkä ole talojen sisällä', () => {
+  const sizes = { signs: [0.7, 0.2], islands: [1.7, 6.4], zebras: [8.3, 3], blocks: [2, 0.6], cabins: [5.8, 2.6], nets: [2.2, 0.6] };
+  assert.deepEqual(Object.keys(works).sort(), Object.keys(sizes).sort());
+  for (const [name, [width, depth]] of Object.entries(sizes)) {
+    assert.ok(works[name].length > 4, name);
+    for (const spot of works[name]) {
+      assert.ok(isOffRoad(samples, spot, width, depth, EDGE_OFFSET), name);
+      assert.ok(plan.every((building) => !overlaps({ x: spot.x, z: spot.z, width: 0.7, depth: 0.7, angle: spot.turn }, building)), name);
+    }
+  }
+});
+
+test('liikennevaloissa palaa sekä punaisia että vihreitä', () => {
+  const red = life.signals.filter((signal) => signal.red).length;
+  assert.ok(red > 8 && life.signals.length - red > 8);
 });
 
 test('aukio on avoin, ja sen kalusteet ovat ajettavan alueen ulkopuolella', () => {

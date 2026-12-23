@@ -186,13 +186,14 @@ export const MODELS = {
     ]),
   ],
   /** Liikennevalo, jonka varsi ulottuu kadun päälle (+x). Valo näkyy suuntaan -z. */
-  signal: () => [
+  /** Liikennevalo ajoradan yllä: vihreä tai punainen. */
+  signal: (red = false) => [
     tube([0.08, 0.11, 6.1], [0, 3.05, 0], 0x33363b, { sides: 8 }),
     box([5.6, 0.1, 0.1], [2.8, 6, 0], 0x33363b),
     ...[2.9, 5.4].flatMap((x) => [
       box([0.36, 1.05, 0.26], [x, 5.62, 0], 0x15171a),
-      ...[0x2a0604, 0x2a1a04].map((color, i) => tube([0.115, 0.115, 0.05], [x, 5.96 - i * 0.33, -0.14], color, { axis: 'z' })),
-      tube([0.125, 0.125, 0.05], [x, 5.3, -0.14], 0x10ff90, { axis: 'z', glow: 0x18ff8c, power: 2.4 }),
+      ...[red ? 0xff2010 : 0x2a0604, 0x2a1a04].map((color, i) => tube([0.115, 0.115, 0.05], [x, 5.96 - i * 0.33, -0.14], color, { axis: 'z', ...(red && i === 0 && { glow: 0xff1a08, power: 3 }) })),
+      tube([0.125, 0.125, 0.05], [x, 5.3, -0.14], red ? 0x04200f : 0x10ff90, { axis: 'z', ...(!red && { glow: 0x18ff8c, power: 2.4 }) }),
     ]),
   ],
 };

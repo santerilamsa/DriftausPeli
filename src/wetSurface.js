@@ -201,9 +201,10 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
      * { color, look }, johon pientareen ulkoreuna sulautuu epätasaisesti. racing on kilparadan ehjä asfaltti,
      * jossa kumi on tummentanut ajolinjan; linjan sivusiirtymä on geometrian attribuutissa racing.
      * strewn tuo tien reunoille metsästä pudonneita neulasia ja lehtiä. Pinta on tunnelin sisällä, ellei se ole open.
+     * coarse on karkea kaupungin asfaltti: vettä on vähän, ja kivien kärjet kimaltavat valojen pitkissä heijastuksissa.
      * loop on suljetun tien pituus: auringossa tien kuviot sulautetaan siinä kohdassa, jossa matka alkaa alusta.
      */
-    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true }) {
+    apply(material, { wetness, grain, snow = 0, asphalt = false, paintedOn = null, edge = null, paving = false, look = null, into = null, racing = false, strewn = false, open = false, loop = 0, pools = true, coarse = false }) {
       material.userData.ground = true;
       if (paintedOn !== null) material.userData.retro = 1.1; // maalissa on lasihelmiä
       const wet = wetness > 0;
@@ -257,7 +258,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
               float rim = smoothstep(4.4, 6.0, abs(vRoad.x));
               float hollow = patches + 0.045 * polished + 0.05 * rim + 0.05 * (fineNoise.r - 0.5);
             ` : 'float hollow = patches;'}
-            float puddle = ${wet ? 'smoothstep(0.515, 0.60, hollow)' : '0.0'};
+            float puddle = ${wet ? (coarse ? 'smoothstep(0.55, 0.66, hollow)' : 'smoothstep(0.515, 0.60, hollow)') : '0.0'};
             diffuseColor.rgb *= 1.0 + ${grain.toFixed(2)} * (fineNoise.r - 0.5) + 0.7 * (patches - 0.5);
             ${look ? `diffuseColor.rgb = ${look}Look(diffuseColor.rgb);` : ''}
             ${into ? /* glsl */ `
@@ -361,10 +362,10 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
           .replace('#include <opaque_fragment>', /* glsl */ `
             ${wet ? /* glsl */ `
               vec3 toEye = normalize(cameraPosition - vGround);
-              vec2 slope = (fineNoise.ba - 0.5) * mix(0.16, 0.075, puddle)${asphalt ? ' + (stones.gb - 0.5) * 0.34 * (1.0 - puddle)' : ''};
+              vec2 slope = (fineNoise.ba - 0.5) * mix(0.16, 0.075, puddle)${asphalt ? ` + (stones.gb - 0.5) * ${coarse ? '0.62' : '0.34'} * (1.0 - puddle)` : ''};
               vec3 wetNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
               float facing = max(dot(wetNormal, toEye), 0.02);
-              float roughness = mix(${asphalt ? '0.34 - 0.06 * polished - 0.05 * wear.b' : '0.26'}, 0.14, puddle);
+              float roughness = mix(${asphalt ? `${coarse ? '0.40' : '0.34'} - 0.06 * polished - 0.05 * wear.b` : '0.26'}, 0.14, puddle);
               float a2 = roughness * roughness * roughness * roughness;
               vec3 mirrored = vec3(0.0);
               for (int i = ${paving ? 2 : 0}; i < ${day ? 2 : MAX_REFLECTIONS}; i++) { // jalkakäytävällä vain katuvalot, päivällä vain takavalot
@@ -382,6 +383,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
                 float lobe = min(a2 / (3.14159 * spread * spread), 60.0);
                 mirrored += reflectColor[i] * lobe * fresnel * 0.25 / (lh * lh + 0.1) * max(l.y, 0.0) / d2;
               }
+              ${coarse ? 'mirrored *= mix(clamp(4.2 * grit - 0.6, 0.08, 3.2), 1.0, 0.8 * puddle);' : ''}
               // Metsä, talot ja taivas peilautuvat vesikalvosta: lätäköstä tarkasti, karheasta asfaltista sumeina.
               float glance = 1.0 - max(toEye.y, 0.0);
               float skyFresnel = 0.03 + 0.97 * glance * glance * glance * glance * glance;
@@ -403,7 +405,7 @@ export function createWetSurfaces(noise, asphalt, wear, litter) {
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
+      material.customProgramCacheKey = () => `ground-${wetness}-${grain}-${snow}-${asphalt}-${paintedOn}-${edge}-${paving}-${look}-${into?.color}-${racing}-${strewn}${pools ? '' : '-dry'}${coarse ? '-coarse' : ''}${moonlit ? '-moon' : ''}${day ? '-day' : ''}${sun ? `-sun-${open}-${loop}` : ''}`;
       return material;
     },
   };
