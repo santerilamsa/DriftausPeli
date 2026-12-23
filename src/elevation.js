@@ -15,10 +15,10 @@ function brokenLine(profile, place) {
   return a[1] + ((b[1] - a[1]) * (place - from)) / (to - from);
 }
 
-/** Asettaa näytepisteille korkeuden ja nousun. Kaksinkertainen liukuva keskiarvo pyöristää profiilin taitteet. */
-export function elevate({ samples, length }, profile) {
+/** Asettaa näytepisteille korkeuden ja nousun. Kaksinkertainen liukuva keskiarvo pyöristää profiilin taitteet, easing (m) kumpaankin suuntaan. */
+export function elevate({ samples, length }, profile, easing = EASING) {
   const count = samples.length;
-  const reach = Math.round((EASING * count) / length);
+  const reach = Math.round((easing * count) / length);
   let heights = samples.map((_, i) => brokenLine(profile, i / count));
   for (let round = 0; round < 2; round++) {
     let sum = 0;

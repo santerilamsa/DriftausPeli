@@ -1,5 +1,7 @@
 import { roundCorners } from './corners.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
+import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
+import { RAMPS } from './parkingRoom.js';
 
 const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985]; // suojatiet osuutena kierroksesta
 
@@ -286,6 +288,38 @@ export const LEVELS = [
       skidMarks: { color: 0x3c5063, strength: 0.75 },
       ambient: { sky: 0xa6b8d2, ground: 0xb4bece, intensity: 1.35 },
       ground: { color: 0xe6ebf1 },
+    },
+  },
+  {
+    id: 'parkkitalo',
+    name: 'Parkkitalo',
+    description: 'Matala betonihalli, kaartuva ramppi ja avara kattokerros suurkaupungin valojen yllä.',
+    points: PARKING_POINTS,
+    heights: PARKING_PROFILE,
+    easing: PARKING_EASING,
+    parking: true,
+    echo: [RAMPS.down[1] - 1, RAMPS.up[0] + 0.011], // halli, jonka läpi lähtöpaikka kulkee
+    theme: {
+      scenery: 'parking',
+      fog: 0x24263a,
+      haze: 0.34,
+      sky: { zenith: 0x0a1630, dusk: { from: [0.94, -0.34], low: 0xc9683c, middle: 0x4c4664 }, city: 1, hills: 0, aurora: 0 },
+      ambient: { sky: 0x8a8ea8, ground: 0x38343a, intensity: 1.5 },
+      moonlight: 0.55,
+      moon: { from: [16, 15, -7], color: 0xb79ac8, softness: 3 },
+      lamps: 0xffe0bc,
+      lampPower: 0.62,
+      ground: { color: 0x6c6964 },
+    },
+    /** Vaalea kaupunkipäivä: ohut pilviharso ja pehmeä aurinko. Hallin loisteputket palavat myös päivällä. */
+    day: {
+      fog: 0xb3c6d6,
+      haze: 0.2,
+      sky: { zenith: 0x4a82ba, cloud: 0xf6f3ee, shade: 0xa9b6c3, cover: 0.46, hills: 0x6d7b88, seaward: [0, 0], grain: [0.7, 1.4] },
+      sun: { from: [-13, 13.5, 14], color: 0xfff0d8, light: 3.9, glow: 0.45, softness: 3, clear: true },
+      ambient: { sky: 0xc4d4e4, ground: 0x8d877c, intensity: 2.1 },
+      smokeShade: 0.8,
+      ground: { color: 0x9a968e },
     },
   },
 ];

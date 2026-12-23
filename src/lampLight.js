@@ -67,16 +67,16 @@ export function createLampLighting(headlights) {
   /**
    * ground: maan pinta, jolle lasketaan aina kaksi lähintä lamppua. retro: kuinka voimakkaasti pinta
    * heijastaa ajovalot takaisin kuljettajalle, kuten merkit ja tiemaalaukset. beams: osuvatko ajovalot
-   * pintaan; auton omaan koriin ne eivät osu.
+   * pintaan; auton omaan koriin ne eivät osu. lamps = false: pinta saa lamppujen valon muualta (parkingLight.js).
    */
-  function light(shader, { ground, retro = 0, beams = true }) {
+  function light(shader, { ground, retro = 0, beams = true, lamps = true }) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAMPS}`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         {
           vec3 place = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-          vec4 stored = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z);
+          ${lamps ? /* glsl */ `vec4 stored = texture2D(lampMap, (place.xz - lampArea.xy) * lampArea.z);
           for (int i = 0; i < 2; i++) {
             if (i == 1 && ${ground ? 'lampLevels' : '!lampPair'}) break;
             vec3 direction;
@@ -90,7 +90,7 @@ export function createLampLighting(headlights) {
               float wrap = 0.55 + 0.45 * dot(geometryNormal, lamp.direction);
               reflectedLight.indirectDiffuse += lampColor * (shone.a * wrap) * BRDF_Lambert(material.diffuseColor);
             }
-          }
+          }` : ''}
           ${beams ? /* glsl */ `
           vec3 ray = place - headPlace;
           vec2 beam = headBeam(ray);
@@ -195,12 +195,12 @@ export function createLampLighting(headlights) {
         const { onBeforeCompile } = material;
         // Katuvalojen välissä valon raja näkyy vain maassa, joten muualla riittää lähin lamppu.
         // Kirkkaiden valonheittimien raja näkyisi myös autossa, joten niille lasketaan kaksi.
-        const { ground = false, retro = 0, foliage = false } = material.userData;
-        const key = `${material.customProgramCacheKey()}-lamps-${ground}-${retro}-${foliage}`;
+        const { ground = false, retro = 0, foliage = false, lamps = true } = material.userData;
+        const key = `${material.customProgramCacheKey()}-lamps-${ground}-${retro}-${foliage}${lamps ? '' : '-dark'}`;
         material.onBeforeCompile = (shader, renderer) => {
           onBeforeCompile.call(material, shader, renderer);
           if (foliage) lightFoliage(shader);
-          else light(shader, { ground, retro, beams: material.isMeshLambertMaterial === true });
+          else light(shader, { ground, retro, lamps, beams: material.isMeshLambertMaterial === true });
         };
         material.customProgramCacheKey = () => key;
       });

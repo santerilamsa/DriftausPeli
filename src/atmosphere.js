@@ -258,8 +258,37 @@ const RIBBON_SKY_COLOR = SKY_COLOR
   .replace('uniform float overcast;', 'uniform float overcast;\n  uniform sampler2D auroraMap;\n  uniform float auroraTime;')
   .replace('    if (city > 0.0) {', `${AURORA_COLOR}    if (city > 0.0) {`);
 
-function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0, ribbons } }, noise) {
+/**
+ * Iltahämärä: auringonlaskun suunnassa (duskFrom) taivaanranta hehkuu oranssina ja vaihtuu violetin kautta tummansiniseen.
+ * Ohuet pilvet ovat tummia, mutta niiden alareuna on hehkun puolella valaistu. Kuuta ei näy.
+ */
+const DUSK_SKY_COLOR = SKY_COLOR
+  .replace('uniform float overcast;', 'uniform float overcast;\n  uniform vec2 duskFrom;\n  uniform vec3 duskLow;\n  uniform vec3 duskMiddle;')
+  .replace('vec3 color = mix(horizon * 1.25, zenith, 1.0 - exp(-up * 5.0));', /* glsl */ `float toward = 0.5 + 0.5 * dot(normalize(d.xz + 0.0001), duskFrom);
+    float sunset = 0.22 + 0.78 * toward * toward;
+    vec3 middle = mix(horizon * 0.9, duskMiddle, 0.35 + 0.65 * sunset);
+    vec3 low = mix(duskMiddle * 0.85, duskLow, sunset * sunset);
+    vec3 color = mix(middle, zenith, smoothstep(0.10, 0.62, up));
+    color = mix(low, color, smoothstep(-0.01, 0.10 + 0.14 * sunset, up));
+    color += duskLow * 0.55 * pow(toward, 14.0) * exp(-up * 13.0);`)
+  .replace(/ {6}float glow = max\(dot\(d, MOON\), 0\.0\);[^]*? {6}\/\/ Linnunrata[^]*?smoothstep\(0\.1, 0\.5, up\);\n/, '')
+  .replace(/ {6}vec3 lit = horizon \* 1\.1[^]*? {6}color = mix\(color, lit, cloud[^\n]*\n/, /* glsl */ `      // Pilvet venyvät taivaanrannan suuntaan.
+      vec2 streak = vec2(dot(d.xz, vec2(-duskFrom.y, duskFrom.x)), dot(d.xz, duskFrom)) / (up + 0.12);
+      float bank = 0.6 * texture2D(clouds, streak * vec2(0.021, 0.085)).g + 0.4 * texture2D(clouds, streak * vec2(0.06, 0.21) + 0.3).g;
+      float edge = 0.6 * texture2D(clouds, (streak + vec2(0.0, 0.35)) * vec2(0.021, 0.085)).g + 0.4 * texture2D(clouds, (streak + vec2(0.0, 0.35)) * vec2(0.06, 0.21) + 0.3).g;
+      cloud = smoothstep(0.48, 0.64, bank) * smoothstep(0.01, 0.12, up) * (1.0 - 0.5 * smoothstep(0.45, 0.9, up));
+      vec3 dark = mix(zenith * 0.9, duskMiddle * 0.42, exp(-up * 2.6));
+      vec3 lit = dark + duskLow * (0.04 + 0.5 * sunset) * exp(-up * 4.2) * smoothstep(0.0, 0.10, bank - edge + 0.035);
+      color = mix(color, lit, cloud * 0.72);
+`);
+
+function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0, ribbons, dusk } }, noise) {
   return {
+    ...(dusk && {
+      duskFrom: { value: new THREE.Vector2(...dusk.from).normalize() },
+      duskLow: { value: new THREE.Color(dusk.low) },
+      duskMiddle: { value: new THREE.Color(dusk.middle) },
+    }),
     ...(ribbons && { auroraMap: { value: createAuroraTexture() }, auroraTime: { value: 0 } }),
     clouds: { value: noise },
     horizon: { value: new THREE.Color(fog) },
@@ -288,7 +317,7 @@ export function createSky(theme, noise) {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${theme.sun ? daySkyColor(theme.sky) : theme.sky.ribbons ? RIBBON_SKY_COLOR : SKY_COLOR}
+      ${theme.sun ? daySkyColor(theme.sky) : theme.sky.ribbons ? RIBBON_SKY_COLOR : theme.sky.dusk ? DUSK_SKY_COLOR : SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

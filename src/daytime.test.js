@@ -129,9 +129,9 @@ test('mallin valot sammuvat tai himmenevät, ja valaistu ikkuna muuttuu lasiksi'
   assert.ok(glow(CIRCUIT_MODELS.fire(true)) > 1 && glow(CIRCUIT_MODELS.fire(false)) < 0.2);
 });
 
-test('merenrannan taivaanrannassa on kaupunki, ja muiden kenttien taivas on ennallaan', () => {
+test('merenrannan ja Parkkitalon taivaanrannassa on kaupunki, ja muiden kenttien taivas on ennallaan', () => {
   const skies = LEVELS.map((level) => daySkyColor(atTime(level, DAY).theme.sky));
-  const seaside = LEVELS.map(({ id }) => ['satama', 'kaupunki'].includes(id));
+  const seaside = LEVELS.map(({ id }) => ['satama', 'kaupunki', 'parkkitalo'].includes(id));
   skies.forEach((code, i) => assert.equal(code.includes('seaward'), seaside[i], LEVELS[i].id));
   assert.ok(skies.every((code) => code.includes('skyColor')));
 });

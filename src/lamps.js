@@ -19,7 +19,7 @@ const STYLES = {
 };
 const VIEW_AHEAD = 25; // heijastuvat lamput valitaan auton edestä
 
-function createGlowTexture() {
+export function createGlowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d');
@@ -76,7 +76,7 @@ function createBeamMaterial(color) {
 }
 
 /** Aina kameraan päin kääntyvä hehku lampun ympärillä. Kaikki hehkut ovat yksi piirtokutsu. */
-function createHaloMaterial(map, color) {
+export function createHaloMaterial(map, color) {
   const material = new THREE.MeshBasicMaterial({
     map, color, transparent: true, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false,
   });
