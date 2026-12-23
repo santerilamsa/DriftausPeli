@@ -8,14 +8,21 @@ const NOWHERE = THREE.DataUtils.toHalfFloat(1e4); // paikka, jonne yhdenkään l
 const BRIGHTNESS = 560;
 const SPILL = 0.2; // kuvun ohi joka suuntaan karkaava valo
 
+const LAMP_AGE = [0.34, 0.42, 0.62]; // vanhan ja uuden lampun sävyn ero
+
+/** Lampun ikä 0…1 paikan perusteella. Paikka pyöristetään kartan tarkkuuteen. */
+export function lampAge({ x, z }) {
+  const [a, b] = [x, z].map((value) => Math.floor(THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(value))));
+  return (((a * 0.7549 + b * 0.5698) % 1) + 1) % 1;
+}
+
 /**
  * Lampun yksilöllinen sävy: vanhat lamput ovat himmeämpiä ja keltaisempia kuin uudet. Sama kaava on varjostimessa,
- * joten hehku ja valo ovat samanväriset. Paikka pyöristetään kartan tarkkuuteen.
+ * joten hehku ja valo ovat samanväriset.
  */
 export function lampTone({ x, z }, tone = new THREE.Color()) {
-  const [a, b] = [x, z].map((value) => Math.floor(THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(value))));
-  const age = (((a * 0.7549 + b * 0.5698) % 1) + 1) % 1;
-  return tone.setRGB(1.08 - 0.34 * age, 1.08 - 0.42 * age, 1.12 - 0.62 * age);
+  const age = lampAge({ x, z });
+  return tone.setRGB(1.08 - LAMP_AGE[0] * age, 1.08 - LAMP_AGE[1] * age, 1.12 - LAMP_AGE[2] * age);
 }
 
 /** Katuvalojen ja ajovalojen yhteinen osa: lampLight laskee pisteeseen place osuvan valon lampulle number. */
@@ -26,10 +33,11 @@ const LAMPS = /* glsl */ `
   uniform float lampHeight;
   uniform bool lampLevels;
   uniform bool lampPair;
+  uniform vec3 lampAge;
   ${HEADLIGHT}
   vec3 lampTone(vec2 at) {
     float age = fract(dot(floor(at), vec2(0.7549, 0.5698)));
-    return vec3(1.08, 1.08, 1.12) - vec3(0.34, 0.42, 0.62) * age;
+    return vec3(1.08, 1.08, 1.12) - lampAge * age;
   }
   /** Suora valo (rgb) ja kuvun ohi karkaavan valon määrä (a). direction on suunta lamppuun. */
   vec4 lampLight(vec4 stored, int number, vec3 place, out vec3 direction) {
@@ -61,6 +69,7 @@ export function createLampLighting(headlights) {
     lampColor: { value: new THREE.Color() },
     lampHeight: { value: 0 },
     lampLevels: { value: false }, // lamput ovat eri korkeuksilla: kartassa on yhden lampun x, z ja korkeus
+    lampAge: { value: new THREE.Vector3() }, // kuinka paljon vanhin lamppu eroaa uudesta (lampTone)
     lampPair: { value: false }, // lasketaanko kaksi lamppua myös muille kuin maapinnoille
   };
 
@@ -135,8 +144,8 @@ export function createLampLighting(headlights) {
   return {
     uniforms,
 
-    /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle, ja pair valaisee kaikki pinnat kahdella lampulla. */
-    setLamps(lamps, color, power = 1, pair = false) {
+    /** lamps: lamppujen paikat (Vector3), kaikki samalla korkeudella. power säätää kirkkauden, esimerkiksi lumelle, pair valaisee kaikki pinnat kahdella lampulla, ja age on vanhan ja uuden lampun sävyn ero. */
+    setLamps(lamps, color, power = 1, pair = false, age = LAMP_AGE) {
       const levels = lamps.some(({ y }) => Math.abs(y - lamps[0].y) > 0.01);
       const xs = lamps.map(({ x }) => x);
       const zs = lamps.map(({ z }) => z);
@@ -180,6 +189,7 @@ export function createLampLighting(headlights) {
       uniforms.lampMap.value = map;
       uniforms.lampArea.value.set(left, top, 1 / width);
       uniforms.lampColor.value.set(color).multiplyScalar(power);
+      uniforms.lampAge.value.set(...age);
       uniforms.lampHeight.value = lamps[0].y;
       uniforms.lampLevels.value = levels;
       uniforms.lampPair.value = pair && !levels;

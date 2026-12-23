@@ -52,6 +52,8 @@ export function edgeGap(samples, { x, z, heading }, from, room = ROAD_ROOM) {
 export function createBarriers(samples, room = ROAD_ROOM) {
   let current = null; // auton viimeisin kohta radalla
   const hilly = samples.some(({ grade }) => grade);
+  /** Pehmeä valli näytepisteen index kohdalla. Kovan esteen kohdalla sen syvyys on 0. */
+  const bankOf = room.bankAt ?? (() => room.bank);
 
   /** Asettaa auton neljän pyörän varaan tien pinnalle. Tasaisella radalla korkeus ja kaltevuus pysyvät nollina. */
   function rest(car) {
@@ -76,8 +78,7 @@ export function createBarriers(samples, room = ROAD_ROOM) {
    * Pehmeä lumivalli: lumi työntää kulmaa takaisin sitä enemmän, mitä syvemmällä se on, ja jarruttaa sen liikettä.
    * Osuma lasketaan törmäykseksi vasta, kun kulma painuu lumeen syvälle.
    */
-  function plough(car, velocity, { rx, rz, past, nx, nz }, dt) {
-    const { push, drag, hard } = room.bank;
+  function plough(car, velocity, { push, drag, hard }, { rx, rz, past, nx, nz }, dt) {
     const { yawInertia } = car.handling;
     const vx = velocity.x + car.yawRate * rz;
     const vz = velocity.z - car.yawRate * rx;
@@ -115,8 +116,8 @@ export function createBarriers(samples, room = ROAD_ROOM) {
       const index = nearestSample(samples, point.x, point.z, current, 14);
       const { position, right } = samples[index];
       const lateral = (point.x - position.x) * right.x + (point.z - position.z) * right.z;
-      const beyond = room.bank?.view ?? 0; // matalan vallin yli kamera saa mennä
-      const excess = lateral - Math.min(Math.max(lateral, -room.edgeAt(-1, index) - beyond), room.edgeAt(1, index) + beyond);
+      const beyond = (side) => bankOf(side, index)?.view ?? 0; // matalan vallin yli kamera saa mennä
+      const excess = lateral - Math.min(Math.max(lateral, -room.edgeAt(-1, index) - beyond(-1)), room.edgeAt(1, index) + beyond(1));
       point.x -= right.x * excess;
       point.z -= right.z * excess;
     },
@@ -139,9 +140,10 @@ export function createBarriers(samples, room = ROAD_ROOM) {
         let past = Math.abs(lateral) - room.edgeAt(side, index);
         if (past <= 0) continue;
         touched = true;
-        if (room.bank) {
-          plough(car, velocity, { rx, rz, past, nx: right.x * -side, nz: right.z * -side }, dt);
-          past -= room.bank.depth;
+        const soft = bankOf(side, index);
+        if (soft?.depth > 0) {
+          plough(car, velocity, soft, { rx, rz, past, nx: right.x * -side, nz: right.z * -side }, dt);
+          past -= soft.depth;
           if (past <= 0) continue;
         }
 
@@ -167,7 +169,7 @@ export function createBarriers(samples, room = ROAD_ROOM) {
         const tz = nx;
         const normalArm = rz * nx - rx * nz;
         const tangentArm = rz * tx - rx * tz;
-        const push = (-(1 + (room.bank ? 0 : BOUNCE)) * closing) / (1 + normalArm ** 2 / yawInertia);
+        const push = (-(1 + (soft?.depth > 0 ? 0 : BOUNCE)) * closing) / (1 + normalArm ** 2 / yawInertia);
         const stop = -(vx * tx + vz * tz) / (1 + tangentArm ** 2 / yawInertia);
         const drag = Math.min(Math.max(stop, -FRICTION * push), FRICTION * push);
 

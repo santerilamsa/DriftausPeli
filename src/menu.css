@@ -48,6 +48,19 @@
   padding: 0 0 0.5rem;
   color: var(--quiet);
 }
+/* Kun kaikki kentät eivät mahdu, lista vierii ja Aja-painike pysyy näkyvissä. --rest on muun valikon korkeus. */
+.level-list {
+  --rest: 29.25rem;
+  display: grid;
+  gap: 0.5rem;
+  min-height: 5rem;
+  max-height: calc(100dvh - var(--rest));
+  margin: -5px;
+  padding: 5px; /* tilaa valinnan kehykselle */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(150 180 215 / 0.4) transparent;
+}
 /* Yö ja päivä ovat otsikon rivillä oikealla, joten kenttälista pysyy samassa kohdassa. */
 .menu .levels {
   position: relative;
@@ -372,6 +385,9 @@
     margin-bottom: 0.25rem;
     font-size: 2.2rem;
   }
+  .level-list {
+    --rest: 22.25rem;
+  }
   .level {
     padding-block: 0.35rem;
   }
@@ -388,8 +404,19 @@
     gap: 0.35rem;
     padding-block: 0.5rem;
   }
-  .menu fieldset {
+  .menu fieldset,
+  .level-list {
     gap: 0.35rem;
+  }
+  .level-list {
+    --rest: 18.25rem;
+  }
+  /* Ennätys on nimen vieressä, jotta rivit pysyvät matalina. */
+  .level span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
   .menu legend {
     padding-bottom: 0.2rem;
@@ -407,11 +434,14 @@
     padding-block: 0.5rem;
   }
 }
-/* Yhdeksän kenttää mahtuu myös mataliin ikkunoihin. */
+/* Kymmenen kenttää mahtuu myös mataliin ikkunoihin. */
 @media (max-height: 680px) {
   .menu-panel {
     gap: 0.25rem;
     padding-block: 0.25rem;
+  }
+  .level-list {
+    --rest: 17rem;
   }
   .menu h1 {
     margin-bottom: 0;

@@ -17,6 +17,7 @@ import { createMountain } from './mountain.js';
 import { planMountain } from './mountainPlan.js';
 import { createParking } from './parking.js';
 import { planParking } from './parkingPlan.js';
+import { createQuarry } from './quarry.js';
 import { createRainfall } from './rainfall.js';
 import { createRandom } from './random.js';
 import { createGround, createRoad } from './road.js';
@@ -47,7 +48,8 @@ export function createWorld(level, surfaces) {
   const ice = theme.scenery === 'ice' ? planIce(track, createRandom(19)) : null;
   const coast = theme.scenery === 'coast' ? planCoast(track) : null;
   const parking = theme.scenery === 'parking' ? createParking(track, planParking(track, createRandom(23)), surfaces, theme) : null;
-  const lamps = parking?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain ?? coast)?.lamps, !day);
+  const quarry = theme.scenery === 'quarry' ? createQuarry(track, surfaces, theme) : null;
+  const lamps = (parking ?? quarry)?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain ?? coast)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -56,6 +58,7 @@ export function createWorld(level, surfaces) {
   const racingLine = racing ? findRacingLine(track) : null;
   const scenery = city?.object
     ?? parking
+    ?? quarry
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
     ?? (ice ? createIce(track, ice, surfaces, theme) : null)
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
@@ -69,12 +72,12 @@ export function createWorld(level, surfaces) {
   const sky = createSky(theme, surfaces.noise);
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0, { day, haze: theme.haze, snow: day && snowy ? litSnow(theme) : null }));
   for (const lake of lakes) object.add(lake.object);
-  // Jääradalla ja parkkitalossa maisema tekee myös radan pinnan ja maan.
-  const road = ice || parking ? null : createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
+  // Jääradalla, parkkitalossa ja soramontussa maisema tekee myös radan pinnan ja maan.
+  const road = ice || parking || quarry ? null : createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
   const finish = createFinishLine(track);
   parking?.userData.light.apply(finish);
   object.add(
-    sky, ...(mountain || ice || parking || coast ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
+    sky, ...(mountain || ice || parking || coast || quarry ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
   if (rainfall) object.add(rainfall.object);

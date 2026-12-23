@@ -61,8 +61,10 @@ test('kamera ei mene seinän sisään, kun auto nojaa reunaan poikittain', () =>
         chase.snap(vehicle);
         chase.update(vehicle, 1 / 60, barriers);
         const { x, z } = chase.camera.position;
+        // Kovan esteen ja vallin rajalla kamera on eri kohdassa kuin auto.
+        const banks = Array.from({ length: 25 }, (_, n) => (i + n - 12 + samples.length) % samples.length).map((at) => (room.bankAt?.(side, at) ?? room.bank)?.view ?? 0);
         const nearest = Math.min(...samples.map((s) => Math.hypot(s.position.x - x, s.position.z - z)));
-        assert.ok(nearest < room.edgeAt(side, i) + 0.3 + (room.wallNormal ? 1 : 0) + (room.bank?.view ?? 0), `${nearest.toFixed(1)} m kohdassa ${i}`);
+        assert.ok(nearest < room.edgeAt(side, i) + 0.3 + (room.wallNormal ? 1 : 0) + Math.max(...banks), `${nearest.toFixed(1)} m kohdassa ${i}`);
       }
     }
   }

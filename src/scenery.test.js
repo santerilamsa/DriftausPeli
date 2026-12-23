@@ -20,7 +20,7 @@ const levelOf = (id) => {
 };
 
 test('kentällä, jolla sataa vettä tai lunta, ei ole tähtiä eikä kuuta', () => {
-  for (const { id, theme } of LEVELS.filter((level) => !level.coast)) {
+  for (const { id, theme } of LEVELS.filter((level) => !level.coast && !level.quarry)) {
     const falling = Boolean(theme.rain) || theme.scenery === 'winter';
     const { stars, overcast } = createSky(theme, null).material.uniforms;
     assert.equal(stars.value, falling ? 0 : 1, id);

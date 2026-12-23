@@ -16,6 +16,7 @@ import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createMenu } from './menu.js';
+import { createPebbles } from './pebbles.js';
 import { createProgress } from './progress.js';
 import { createRace } from './race.js';
 import { createResolutionControl } from './resolution.js';
@@ -71,7 +72,8 @@ scene.add(moon);
 
 const skidMarks = createSkidMarks();
 const smoke = createSmoke(lampLighting.uniforms);
-scene.add(skidMarks.object, smoke.object);
+const pebbles = createPebbles();
+scene.add(skidMarks.object, smoke.object, pebbles.object);
 
 const daylight = createDaylight(surroundings.setPaint, (exposure) => {
   renderer.toneMappingExposure = exposure;
@@ -81,17 +83,21 @@ const chase = createChaseCamera();
 const { camera } = chase;
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null }) {
+function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null, pebbles: stones = null }) {
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
-  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt));
+  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt), world.lamps.age);
   for (const part of world.day ? world.indoors : [world.object]) lampLighting.apply(part);
   scene.fog.color.set(fog);
   scene.fog.density = haze;
   surfaces.setSky(fog);
   chase.setReach(view);
-  smoke.setTheme(fog, light, haze, smokeShade, snowCloud, dust);
+  smoke.setTheme(fog, light, haze, smokeShade, snowCloud, dust, sun);
   skidMarks.setStyle(marks);
+  pebbles.setStyle(stones);
+  // Irtomaan urat ja lentävät kivet saavat saman valon kuin maa.
+  if (marks?.rut && !world.day) lampLighting.apply(skidMarks.object);
+  if (stones !== null && !world.day) lampLighting.apply(pebbles.object);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
@@ -120,6 +126,7 @@ function captureSurroundings(count) {
     car.setVisible(visible);
     headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
+    pebbles.setVisible(visible);
   }, count);
 }
 
@@ -137,6 +144,7 @@ function restart() {
   world.barriers.reset();
   skidMarks.clear();
   smoke.clear();
+  pebbles.clear();
   chase.snap(vehicle);
   daylight.update(world.shadeAt(vehicle), Infinity);
 }
@@ -296,7 +304,8 @@ renderer.setAnimationLoop((now) => {
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
-  smoke.update(vehicle, dt, camera, tailLights, world.barriers.roughAt);
+  smoke.update(vehicle, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(vehicle).shade);
+  pebbles.update(vehicle, dt);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
   else if (dt > 0) chase.update(vehicle, dt, world.barriers);
   renderer.render(scene, camera);

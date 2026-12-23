@@ -53,12 +53,12 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       </header>
       <fieldset class="levels">
         <legend>Kenttä</legend>
-        ${levels.map(({ id, name, description, points: line }) => `
+        <div class="level-list">${levels.map(({ id, name, description, points: line }) => `
           <label class="level">
             <input type="radio" name="level" value="${id}">
             ${trackOutline(line)}
             <span><strong>${name}</strong><small>${description}</small><small data-record="${id}"></small></span>
-          </label>`).join('')}
+          </label>`).join('')}</div>
         <div class="times" role="radiogroup" aria-label="Vuorokaudenaika">
           ${[[NIGHT, 'Yö'], [DAY, 'Päivä']].map(([time, name]) => `<label class="time"><input type="radio" name="time" value="${time}">${name}</label>`).join('')}
         </div>
@@ -134,6 +134,11 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   }
   const boxOf = (element) => element.closest('label') ?? element;
   const find = (selector) => root.querySelector(`[data-view="${view}"] ${selector}`);
+  const list = root.querySelector('.level-list');
+  const isInList = (item) => {
+    const [box, frame] = [boxOf(item), list].map((element) => element.getBoundingClientRect());
+    return box.top > frame.top - box.height / 2 && box.bottom < frame.bottom + box.height / 2;
+  };
   const isShown = (element) => element.getClientRects().length > 0;
   const initial = () => find(view === 'main' ? 'input:checked' : '.primary:not([hidden], [hidden] *)');
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
@@ -242,8 +247,10 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     navigate(action) {
       if (!view) return;
       setGamepad(true);
-      const items = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)].filter(isShown);
-      const current = items.includes(document.activeElement) ? document.activeElement : initial();
+      const shown = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)].filter(isShown);
+      const current = shown.includes(document.activeElement) ? document.activeElement : initial();
+      // Listan ulkopuolelta pääsee vain niihin kenttiin, jotka vieritetyssä listassa näkyvät.
+      const items = shown.filter((item) => item.name !== 'level' || current.name === 'level' || isInList(item));
       if (action === 'accept') accept(current);
       else if (action === 'back') back(current);
       else {
