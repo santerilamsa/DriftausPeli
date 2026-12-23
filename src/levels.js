@@ -4,6 +4,7 @@ import { DESERT_POINTS, DESERT_PROFILE } from './desertShape.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
+import { AIRPORT_POINTS } from './airportPlan.js';
 import { QUARRY_POINTS, QUARRY_PROFILE } from './quarryShape.js';
 import { VILLAGE_POINTS, VILLAGE_PROFILE } from './villageShape.js';
 
@@ -31,6 +32,9 @@ const EARTH = {
 const DESERT_LAND = {
   sand: 0xb4795a, crust: 0x96604a, pale: 0xcda88a, stone: 0x90705e, scree: 0x8a5a48, rust: 0x95553f, red: 0xb1705a, cream: 0xcba78a, varnish: 0x5e3b31, wall: 0xd2c3aa,
 };
+
+/** Lentokentän pinnat: vaalea kiitorata, tummempi rullaustie, betoninen asemataso ja kuiva nurmi. */
+const FIELD = { runway: 0x8f8e8c, taxi: 0x74736f, apron: 0xa3a098, grass: 0x857a48, white: 0xe9e8e2, yellow: 0xd8a01c, red: 0xb03a28 };
 
 export const LEVELS = [
   {
@@ -505,6 +509,41 @@ export const LEVELS = [
       road: { asphalt: 0x77756f, verge: 0x857a5c, wetness: 0 },
       ground: { color: 0x7d7a4a },
       plants: { bush: 2.5, blossom: 1.15 },
+    },
+  },
+  {
+    id: 'lentokentta',
+    name: 'Lentokenttä',
+    description: 'Leveä kiitorata, rullaustiet ja asemataso hallien ja koneiden välissä. Pitkiä luisuja valorivien keskellä.',
+    points: AIRPORT_POINTS,
+    airport: true,
+    theme: {
+      scenery: 'airport',
+      view: 2600,
+      fog: 0x0a0d14,
+      haze: 0.3,
+      sky: { zenith: 0x03050b, hills: 0, aurora: 0, city: 0 },
+      ambient: { sky: 0x6a7690, ground: 0x2c2f36, intensity: 0.62 },
+      moonlight: 0.25,
+      lamps: 0xf3f1ea,
+      lampPower: 3.4,
+      lampStyle: 'flood',
+      skidMarks: { color: 0x050506, strength: 0.6 },
+      ground: { color: 0x3a3c2a },
+      field: FIELD,
+      plants: { needles: 1.6, grass: 1.7, hedge: 0x10160d },
+    },
+    /** Pilvetön kesäpäivä: korkea aurinko ja terävät varjot. */
+    day: {
+      fog: 0x96c6f0,
+      haze: 0.14,
+      sky: { zenith: 0x1a62b8, cloud: 0xffffff, shade: 0xc4d0da, cover: -0.4, hills: null },
+      sun: { from: [-9, 15, 11], color: 0xfff2dc, light: 6.4, glow: 0.35, softness: 1, clear: true },
+      ambient: { sky: 0xb4d0ee, ground: 0x8a8576, intensity: 1.7 },
+      skidMarks: { color: 0x141416, strength: 0.5 },
+      ground: { color: 0x8a8558 },
+      field: FIELD,
+      plants: { needles: 2.6, grass: 2.4, hedge: 0x1a2413 },
     },
   },
 ];
