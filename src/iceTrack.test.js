@@ -57,8 +57,8 @@ test('parhaimmatkin pisteet mahtuvat tulostaulun rajaan', () => {
   assert.ok(length * 15 * (5 + 1 + 1.5) < 250000);
 });
 
-test('liukkaus koskee vain Jäärataa, ja muiden kenttien ajettavuus on täsmälleen ennallaan', () => {
-  assert.deepEqual(LEVELS.filter(({ grip }) => grip), [level]);
+test('liukkaus koskee vain Jäärataa ja Soramonttua, ja muiden kenttien ajettavuus on täsmälleen ennallaan', () => {
+  assert.deepEqual(LEVELS.filter(({ grip }) => grip).map(({ id }) => id), [level.id, 'soramonttu']);
   assert.deepEqual([HANDLING.slideDrag, HANDLING.handbrake, HANDLING.settling], [0.36, 4.5, 1]);
   for (const { id, handling } of CARS) {
     assert.equal(handlingOf(id, undefined), handling);

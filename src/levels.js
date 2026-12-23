@@ -3,6 +3,7 @@ import { roundCorners } from './corners.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
+import { QUARRY_POINTS, QUARRY_PROFILE } from './quarryShape.js';
 
 const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985]; // suojatiet osuutena kierroksesta
 
@@ -16,6 +17,14 @@ const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0
  */
 /** Jääradan lumipilvi: harvemmat mutta isommat ja pitkäikäisemmät pilvet kuin renkaiden savussa (SMOKE tiedostossa smoke.js). */
 const SNOW_CLOUD = { most: 84, rate: 10, life: [2.8, 1.6], size: [1.1, 0.6], growth: [5.2, 2.2], rise: [0.5, 0.75], appear: 0.13, fade: 1.35, powder: 0.34 };
+
+/** Soramontun pöly: tiheä pilvi, joka jää pitkäksi vanaksi. Renkaat pöllyttävät hieman myös suoraan ajettaessa. */
+const DUST_CLOUD = { most: 88, rate: 9, life: [3.2, 1.6], size: [1.3, 0.6], growth: [4.8, 2.4], rise: [0.4, 0.7], appear: 0.018, fade: 1.2, powder: 0.26, dense: 2, carried: 0.55, tinted: true, near: [2, 5.5] };
+/** Soramontun maan värit: tiivistynyt savi, hiekka, pinnan pöly, leikkausten kerrokset, murske ja ruoho. */
+const EARTH = {
+  clay: 0x6c5138, sand: 0xa68a66, dust: 0xb49872, stone: 0xa39a8b, ochre: 0x9c7446, pale: 0xb79c75, grey: 0x857d74, crushed: 0x8b8780,
+  turf: 0x4d5c22, dry: 0x8a7a3c, boulder: 0x9c958a, rubble: 0x9c948a,
+};
 
 export const LEVELS = [
   {
@@ -366,6 +375,49 @@ export const LEVELS = [
       ground: { color: 0x7d7a3c, look: 'litter' },
       land: { dark: 0x5f5851, light: 0xa79d90, lichen: 0x8f8050, turf: 0x5f6f2a, dry: 0x927c3c, pebble: 0x968b7c, boulder: 0xa3978a },
       plants: { grass: 1.8, bush: 2.2, tree: 2.6 },
+    },
+  },
+  {
+    id: 'soramonttu',
+    name: 'Soramonttu',
+    description: 'Leveä työmaatie kiertää sorakasoja, ja ramppi vie metsän reunaan. Irtosoraa, pölyä ja pitkiä luisuja.',
+    points: QUARRY_POINTS,
+    heights: QUARRY_PROFILE,
+    quarry: true,
+    /** Sora pitää huonommin kuin asfaltti mutta selvästi paremmin kuin jää (HANDLING tiedostossa vehicle.js). */
+    grip: { frontGrip: 0.82, rearGrip: 0.79, engine: 0.92, brake: 0.72, handbrake: 0.75, slideDrag: 0.7, recovery: 0.75, settling: 0.8 },
+    theme: {
+      scenery: 'quarry',
+      view: 2600,
+      fog: 0x2a231a,
+      haze: 0.62,
+      sky: { zenith: 0x070a12, hills: 0, aurora: 0, city: 0, overcast: 0.8 },
+      ambient: { sky: 0x7a7c86, ground: 0x44372a, intensity: 1.45 },
+      moonlight: 0.4,
+      lamps: 0xf4f1e6,
+      lampPower: 5,
+      dust: 0xa38a6a,
+      snowCloud: DUST_CLOUD,
+      skidMarks: { color: 0x9a7a58, strength: 0.75, rut: true },
+      pebbles: 0x8d8173,
+      ground: { color: 0x8a6f4e },
+      earth: EARTH,
+      plants: { needles: 2.9, grass: 1.9, bush: 2.0 },
+    },
+    /** Matala, lämmin iltapäivän aurinko lounaasta. Penkereellä ajetaan sitä kohti, joten pöly hehkuu vastavalossa. */
+    day: {
+      fog: 0xd8b88e,
+      haze: 0.34,
+      sky: { zenith: 0x6d9cc4, cloud: 0xfff0d8, shade: 0xb9ab9c, cover: 0.34, hills: 0x5c6248, patch: [0.05, 0.035, 0.01] },
+      sun: { from: [-19, 8.6, 9], color: 0xffdfb4, light: 6.6, glow: 0.55, softness: 2, clear: true },
+      ambient: { sky: 0xc3cad2, ground: 0xa07c54, intensity: 1.5 },
+      dust: 0xc29a68,
+      snowCloud: DUST_CLOUD,
+      skidMarks: { color: 0xa0835e, strength: 0.75, rut: true },
+      pebbles: 0x94897a,
+      ground: { color: 0xa88760 },
+      earth: EARTH,
+      plants: { needles: 3.0, grass: 2.0, bush: 2.4 },
     },
   },
 ];

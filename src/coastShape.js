@@ -116,7 +116,7 @@ function stairs(t) {
  * Hakee pistettä (x, z) lähimmän radan näytepisteen: { index, distance } tai null, jos rata on kauempana kuin limit.
  * Ruudut käydään läpi pisteestä ulospäin, joten haku loppuu heti, kun lähempää ei voi enää löytyä.
  */
-function createFinder(samples) {
+export function createFinder(samples) {
   const cell = 9;
   const xs = Float64Array.from(samples, ({ position }) => position.x);
   const zs = Float64Array.from(samples, ({ position }) => position.z);

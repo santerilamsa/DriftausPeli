@@ -15,6 +15,10 @@ const SMOKE = {
   appear: 0.05, // osuus eliniästä, jonka aikana pilvi tihenee täyteen
   fade: 1.1,
   powder: 0, // kuinka paljon irtolunta renkaat nostavat ilman luisuakin
+  dense: 1, // pilven tiheys
+  carried: 0.3, // osuus auton nopeudesta, jonka pilvi saa mukaansa
+  tinted: false, // onko pilvi pientareen pölyn värinen
+  near: [1.8, 4.2], // tällä matkalla kamerasta pilvi häivytetään (m)
 };
 const DUST_RATE = 11; // pientareen soralta pölähtäviä pilviä sekunnissa yhtä rengasta kohti
 const PLOUGH_RATE = 17; // lumivallista pöllähtäviä pilviä sekunnissa
@@ -36,6 +40,10 @@ const vertexShader = /* glsl */ `
   uniform vec3 tailColor;
   uniform float haze;
   uniform vec3 dustColor;
+  uniform vec2 nearFade;
+  uniform vec3 sunDirection;
+  uniform vec3 sunGlow;
+  varying vec3 vSun;
   varying vec2 vUv;
   varying vec2 vTurn;
   varying float vAlpha;
@@ -51,7 +59,7 @@ const vertexShader = /* glsl */ `
     float c = cos(look.z), s = sin(look.z);
     vec2 corner = mat2(c, s, -s, c) * position.xy * look.x;
     // Aivan kameran edessä oleva savu häivytetään, ettei se peitä näkymää.
-    vAlpha = look.y * smoothstep(1.8, 4.2, -view.z);
+    vAlpha = look.y * smoothstep(nearFade.x, nearFade.y, -view.z);
     if (vAlpha < 0.006) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // näkymätön pilvi ei maksa kuvapisteitä
       return;
@@ -83,6 +91,8 @@ const vertexShader = /* glsl */ `
       vBase *= dustColor;
       vLamp *= dustColor;
     }
+    // Matala aurinko hehkuu pölyn läpi, kun katsotaan sitä kohti.
+    vSun = sunGlow * (0.3 + 1.9 * pow(max(dot(normalize(center - cameraPosition), sunDirection), 0.0), 5.0));
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -99,6 +109,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vBase;
   varying vec3 vLamp;
   varying vec3 vLampDirection;
+  varying vec3 vSun;
   void main() {
     vec4 puff = texture2D(map, vUv);
     // Vanha savu repeilee pyörteiden kohdalta eikä vain haalistu.
@@ -110,7 +121,7 @@ const fragmentShader = /* glsl */ `
     vec3 normal = vec3(mat2(vTurn.x, vTurn.y, -vTurn.y, vTurn.x) * tilt, sqrt(max(1.0 - dot(tilt, tilt), 0.0)));
     float lit = 0.5 + 0.5 * dot(normal, vLampDirection);
     float depth = 0.55 + 0.6 * puff.b; // pyörteiden välit ovat varjossa
-    vec3 color = (vBase * (0.75 + 0.35 * normal.y) + vLamp * lit * lit) * depth;
+    vec3 color = (vBase * (0.75 + 0.35 * normal.y) + vLamp * lit * lit + vSun * (1.25 - 0.7 * density)) * depth;
     gl_FragColor = vec4(mix(color, fogColor, vFog), alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -146,6 +157,9 @@ export function createSmoke(lampUniforms) {
     tailPosition: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     tailColor: { value: new THREE.Color() },
     dustColor: { value: new THREE.Color() },
+    nearFade: { value: new THREE.Vector2() },
+    sunDirection: { value: new THREE.Vector3(0, 1, 0) },
+    sunGlow: { value: new THREE.Color(0, 0, 0) },
     ...lampUniforms,
   };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
@@ -161,6 +175,7 @@ export function createSmoke(lampUniforms) {
   let ploughed = 0;
   let dusty = false;
   let dust = 0;
+  const sunlight = new THREE.Color(0, 0, 0);
   const spread = (amount) => (Math.random() - 0.5) * 2 * amount;
 
   const vary = ([least, more]) => least + Math.random() * more;
@@ -171,8 +186,8 @@ export function createSmoke(lampUniforms) {
       x: x + spread(0.12),
       y,
       z: z + spread(0.12),
-      vx: velocity.x * 0.3 + spread(0.9),
-      vz: velocity.z * 0.3 + spread(0.9),
+      vx: velocity.x * style.carried + spread(0.9),
+      vz: velocity.z * style.carried + spread(0.9),
       rise: vary(style.rise) + lift,
       lift: 0,
       age: 0,
@@ -181,19 +196,25 @@ export function createSmoke(lampUniforms) {
       growth: vary(style.growth),
       angle: Math.random() * Math.PI * 2,
       spin: spread(0.55),
-      cloud: Math.floor(Math.random() * 4) + kind,
-      strength,
+      cloud: Math.floor(Math.random() * 4) + (style.tinted ? 4 : kind),
+      strength: style.dense === 1 ? strength : Math.min(strength * style.dense, 1),
       distance: 0,
     });
   }
 
   return {
     object: mesh,
-    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. cloud vaihtaa savun lumipilveksi (SMOKE), ja dust on pientareen pölyn väri. */
-    setTheme(fog, light, haze, shade = 1, cloud = null, dustColor = null) {
+    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. cloud vaihtaa savun lumipilveksi (SMOKE), ja dust on pientareen pölyn väri. sun on matala aurinko, joka hehkuu pölyssä. */
+    setTheme(fog, light, haze, shade = 1, cloud = null, dustColor = null, sun = null) {
       dusty = dustColor !== null;
       if (dusty) uniforms.dustColor.value.set(dustColor).multiplyScalar(1.6);
       style = { ...SMOKE, ...cloud };
+      uniforms.nearFade.value.set(...style.near);
+      sunlight.setRGB(0, 0, 0);
+      if (sun && style.tinted) {
+        uniforms.sunDirection.value.set(...sun.from).normalize();
+        sunlight.set(sun.color).multiply(uniforms.dustColor.value).multiplyScalar(sun.light * 0.085);
+      }
       uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
       uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75 * shade);
@@ -204,8 +225,9 @@ export function createSmoke(lampUniforms) {
       previousRear = null;
       geometry.instanceCount = 0;
     },
-    /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. roughAt kertoo, onko rengas pientareella. */
-    update(vehicle, dt, camera, tailLights, roughAt = () => 0) {
+    /** tailLights: takavalojen paikat ja väri, jotka punaavat lähimmän savun. roughAt kertoo, onko rengas pientareella, ja shade on varjo auton kohdalla (0…1). */
+    update(vehicle, dt, camera, tailLights, roughAt = () => 0, shade = 0) {
+      uniforms.sunGlow.value.copy(sunlight).multiplyScalar(1 - 0.85 * shade);
       const loose = style.powder * Math.min(Math.max((Math.abs(vehicle.speed) - 4) / 18, 0), 1);
       const slide = Math.max(vehicle.rearSlide, loose);
       const rear = wheelPositions(vehicle).filter((wheel) => !wheel.front);
@@ -224,7 +246,7 @@ export function createSmoke(lampUniforms) {
         }
       }
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
-      if (dusty && dt > 0 && speed > 5) {
+      if (dusty && !style.tinted && dt > 0 && speed > 5) {
         const loose = rear.map((wheel) => Math.min(roughAt(wheel) * 4, 1));
         dust += DUST_RATE * Math.max(...loose) * Math.min(speed / 16, 1) * (0.6 + 0.6 * vehicle.rearSlide) * dt;
         for (; dust >= 1; dust--) {
