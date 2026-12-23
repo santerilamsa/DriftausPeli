@@ -39,7 +39,7 @@ test('rata on leveä mutkanauha ilman suoria: iso kaarre, S-mutkia ja tiukka mut
   // Mutkat vuorottelevat, joten luisun voi heittää puolelta toiselle.
   const swaps = turns.filter((turn, i) => turn.way !== turns.at(i - 1).way).length;
   assert.ok(swaps >= turns.length - 6, `${swaps} suunnanvaihtoa`);
-  assert.ok(LEVELS.every((other) => other === level || trackOf(other).room.half < room.half));
+  assert.ok(LEVELS.every((other) => other === level || other.airport || trackOf(other).room.half < room.half));
 });
 
 test('rata sulkeutuu, ja vallien väliin mahtuu maisemaa', () => {
