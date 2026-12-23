@@ -244,7 +244,7 @@ export function createShopfronts(shops, day = false) {
           vec3 hit = start + ray * near;
           float inward = near / ${DEPTH.toFixed(1)};
           if (toSide < toLevel) {
-            color = vec3(0.34) * (0.4 + 0.6 * hit.y / vShop.y) * (1.0 - 0.3 * inward);
+            color = vec3(0.34) * (0.4 + 0.6 * clamp(hit.y / vShop.y, 0.0, 1.0)) * (1.0 - 0.3 * inward);
           } else if (ray.y > 0.0) {
             vec2 panel = abs(fract(vec2(hit.x / 2.4, near / 1.5)) - 0.5);
             color = mix(vec3(0.3), vec3(2.6), step(panel.x, 0.3) * step(panel.y, 0.13));

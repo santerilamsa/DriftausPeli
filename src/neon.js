@@ -7,14 +7,18 @@ const WORDS = [
 ];
 /** Kuhunkin liikkeeseen sopivat sanat: kauppa, vaatteet, ravintola ja pelihalli. */
 export const SHOP_WORDS = [[2, 11], [10], [0, 1, 4, 5, 8], [3, 6, 7, 9]];
+/** Toimitalojen keksityt nimet ja huoltoaseman hinnat. */
+const OFFICES = ['HARMOLA', 'TUULKE'];
+const PRICES = ['1.879', '1.739'];
 const COLUMNS = 2;
-const ROWS = 9;
-/** Kyltin kuvat: 0–11 sanoja, sitten nuoli, valoputki, kaksi näyteikkunaa heijastuksia varten ja pyöreä valo. */
-export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15], dot: 16 };
-const REFLECT_REACH = '150.0'; // heijastuksen suurin etäisyys kamerasta (m)
+const ROWS = 11;
+/** Kyltin kuvat: 0–11 sanoja, sitten nuoli, valoputki, kaksi näyteikkunaa heijastuksia varten, pyöreä valo, toimitalojen nimet, huoltoaseman merkki ja hinnat. */
+export const NEON = { words: WORDS.length, arrow: 12, tube: 13, shops: [14, 15], dot: 16, offices: [17, 18], mark: 19, prices: [20, 21] };
+const REFLECT_REACH = '125.0'; // heijastuksen suurin etäisyys kamerasta (m)
 const REFLECT_BELOW = 16; // tätä korkeammalla olevat valot eivät heijastu katuun
 const STREET = 0.075;
-const STRETCH = '0.8'; // heijastuksen venymä kyltin korkeuksina
+const STRETCH = 0.8; // heijastuksen venymä kyltin korkeuksina
+const STREAK = 4; // märkä yöasfaltti venyttää heijastuksia vielä näin paljon (m)
 
 /** R = valkoisena hehkuva putki, G = värillinen hehku sen ympärillä. */
 function createAtlas() {
@@ -83,6 +87,24 @@ function createAtlas() {
     context.ellipse(0, 0, 150, 38, 0, 0, Math.PI * 2);
     context.fill();
   });
+  // Tasaisesti valaistut kirjaimet ja numerot
+  const letters = (text, size, style = 'rgb(120 190 0)') => () => {
+    context.font = `700 ${size}px Bahnschrift, 'Segoe UI', sans-serif`;
+    context.shadowBlur = 14;
+    context.shadowColor = 'rgb(0 120 0)';
+    context.fillStyle = style;
+    context.fillText(text, 0, 6);
+  };
+  OFFICES.forEach((name, i) => cell(NEON.offices[i], letters(name, 92)));
+  PRICES.forEach((price, i) => cell(NEON.prices[i], letters(price, 122, 'rgb(30 220 0)')));
+  cell(NEON.mark, () => {
+    context.fillStyle = 'rgb(120 190 0)';
+    context.beginPath();
+    context.arc(0, 0, 58, 0, Math.PI * 2);
+    context.fill();
+    context.globalCompositeOperation = 'source-over';
+    letters('H', 92, '#000')();
+  });
   // Näyteikkunat: valaistu tila, hyllyt ja karmit
   NEON.shops.forEach((index, kind) => cell(index, () => {
     context.globalCompositeOperation = 'source-over';
@@ -125,7 +147,7 @@ const shared = /* glsl */ `
   }
 `;
 const vertexStart = /* glsl */ `
-  attribute vec4 sign; // kuva, räpsyntä, kirkkaus, taustan peittävyys
+  attribute vec4 sign; // kuva, räpsyntä, kirkkaus, taustan peittävyys (-1 = valon kehä)
   varying vec2 vCell;
   varying vec2 vSign;
   varying vec3 vColor;
@@ -161,10 +183,12 @@ function createSignMaterial(uniforms, plate) {
       varying float vSolid;
       void main() {
         vec2 uv = gl_FrontFacing ? vSign : vec2(1.0 - vSign.x, vSign.y);
-        gl_FragColor = vec4(${plate ? `(neon(uv, 0.0) * glow() + vec3(${plate.toFixed(3)}) * vSolid)` : 'neon(uv, 0.0) * glow()'} * (1.0 - vFog), 1.0);
+        vec3 light = vSolid < 0.0 ? vColor * exp(-24.0 * dot(uv - 0.5, uv - 0.5)) : neon(uv, 0.0) * glow(); // valon kehä on pehmeä ja värillinen
+        float solid = max(vSolid, 0.0);
+        gl_FragColor = vec4(${plate ? `(light + vec3(${plate.toFixed(3)}) * solid)` : 'light'} * (1.0 - vFog), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.a = vSolid * (1.0 - vFog); // kyltin tumma tausta peittää seinän ikkunat
+        gl_FragColor.a = solid * (1.0 - vFog); // kyltin tumma tausta peittää seinän ikkunat
       }
     `,
     side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -176,19 +200,21 @@ function createSignMaterial(uniforms, plate) {
  * kohdasta, jossa katse osuu katuun. Siksi autot ja talot peittävät heijastuksen oikein
  * eikä maisemaa tarvitse piirtää toiseen kertaan.
  */
-function createReflectionMaterial(uniforms, strength) {
+function createReflectionMaterial(uniforms, day) {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
       ${vertexStart}
       varying vec3 vMirrored;
       varying vec2 vRise; // kuvan suunta, joka osoittaa maailmassa ylös
+      varying float vStretch;
       void main() {
         prepare();
         // Märkä asfaltti venyttää heijastuksen katsojaa kohti: kuva jatkuu kyltin yläpuolelle.
         vec2 lift = vec2(instanceMatrix[0].y, instanceMatrix[1].y);
         vRise = abs(lift.x) > abs(lift.y) ? vec2(lift.x > 0.0 ? 1.0 : -1.0, 0.0) : vec2(0.0, lift.y > 0.0 ? 1.0 : -1.0);
-        float top = step(0.0, dot(position.xy, vRise)) * ${STRETCH};
+        vStretch = ${day ? STRETCH.toFixed(1) : `${STRETCH.toFixed(1)} + ${STREAK.toFixed(1)} / length(instanceMatrix[abs(vRise.x) > 0.5 ? 0 : 1].xyz)`};
+        float top = step(0.0, dot(position.xy, vRise)) * vStretch;
         vSign += vRise * top;
         vec4 world = modelMatrix * instanceMatrix * vec4(position + vec3(vRise * top, 0.0), 1.0);
         world.y = ${STREET} - (world.y - ${STREET}) * 1.12;
@@ -207,35 +233,41 @@ function createReflectionMaterial(uniforms, strength) {
       uniform sampler2D noise;
       varying vec3 vMirrored;
       varying vec2 vRise;
+      varying float vStretch;
       ${FOG_AMOUNT}
       void main() {
         // Takaa katsottuna valoputki, nuoli tai näyteikkuna on rakenteen takana piilossa.
-        if (gl_FrontFacing && vCell.y < 2.5) discard;
+        if (gl_FrontFacing && vCell.y < ${ROWS - 6}.5) discard;
         vec3 ray = vMirrored - cameraPosition;
         vec3 street = cameraPosition + ray * (cameraPosition.y - ${STREET}) / max(-ray.y, 0.001);
+        // Korkeus kyltissä 0…1 ja siitä ylöspäin venymä, jossa valo hiipuu.
+        float climb = dot(vSign - 0.5, vRise) + 0.5;
+        if (climb > 0.6) climb = 0.6 + (climb - 0.6) * ${(0.4 + STRETCH).toFixed(1)} / (0.4 + vStretch);
+        float over = max(climb - 0.7, 0.0);
+        float beside = dot(vSign - 0.5, vRise.yx) + 0.5;
+        float tail = smoothstep(0.0, 0.5, climb) * exp(-1.9 * max(climb - 0.55, 0.0)) * smoothstep(1.8, 1.25, climb);
+        float facing = -normalize(ray).y;
+        float fresnel = 0.05 + 0.95 * pow(max(1.0 - facing, 0.0), 5.0);
+        float seen = length(ray);
+        float strength = tail * smoothstep(0.0, 0.12, beside) * smoothstep(1.0, 0.88, beside) * fresnel * (1.0 - fogAmount(seen, 1.0));
+        // Reunat, joissa valoa ei enää erota, ohitetaan ennen kuvahakuja.
+        if (strength * max(vColor.r, max(vColor.g, vColor.b)) < 0.004) discard;
         vec4 grain = texture2D(noise, street.xz * 0.42);
         float puddle = smoothstep(0.50, 0.62, texture2D(noise, street.xz * 0.021).g);
         vec2 uv = gl_FrontFacing ? vec2(1.0 - vSign.x, vSign.y) : vSign;
         uv += (grain.ba - 0.5) * mix(0.75, 0.07, puddle);
-        // Korkeus kyltissä 0…1 ja siitä ylöspäin venymä, jossa valo hiipuu.
-        float climb = dot(vSign - 0.5, vRise) + 0.5;
-        float over = max(climb - 0.7, 0.0);
         vec2 turned = gl_FrontFacing ? vec2(-vRise.x, vRise.y) : vRise;
         uv -= turned * over * 0.9;
-        vec2 smear = turned * mix(0.42, 0.10, puddle);
-        float blur = mix(5.0, 1.8, puddle) + 1.6 * over;
-        vec3 color = (neon(uv + smear * 0.6, blur) + neon(uv - smear * 0.6, blur)) * 0.5;
-        float beside = dot(vSign - 0.5, vRise.yx) + 0.5;
+        float blur = mix(5.5, 2.0, puddle) + 1.6 * over;
+        vec3 color = neon(uv, blur);
         // Karhea pinta levittää valon ilman rajoja: kirkkain kohta on keskellä ja häntä venyy katsojaa kohti.
         float middle = clamp(1.0 - 4.0 * (beside - 0.5) * (beside - 0.5) * mix(1.0, 0.75, puddle), 0.0, 1.0);
-        middle *= smoothstep(0.0, 0.12, beside) * smoothstep(1.0, 0.88, beside);
-        float tail = smoothstep(0.0, 0.5, climb) * exp(-1.9 * max(climb - 0.55, 0.0)) * smoothstep(1.8, 1.25, climb);
-        vec2 edge = vec2(middle * middle, tail);
-        float facing = -normalize(ray).y;
-        float fresnel = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
-        float seen = length(ray);
-        color *= edge.x * edge.y * fresnel * mix(0.75, 1.0, puddle) * (1.0 - fogAmount(seen, 1.0));
-        gl_FragColor = vec4(color * glow()${strength < 1 ? ` * ${strength.toFixed(2)}` : ''}, 1.0);
+        color *= strength * middle * middle * smoothstep(0.0, 0.12, beside) * smoothstep(1.0, 0.88, beside) * mix(0.75, 1.0, puddle);
+        ${day ? 'color *= 0.6;' : /* glsl */ `
+          // Kivien märät kärjet kimaltavat, ja niiden välit jäävät tummiksi.
+          float grit = texture2D(noise, street.zx * 1.7).r;
+          color *= 1.35 * mix(1.0, mix(clamp(5.0 * grit - 1.5, 0.1, 2.6), 1.0, 0.7 * puddle), smoothstep(45.0, 12.0, seen));`}
+        gl_FragColor = vec4(color * glow(), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -244,18 +276,19 @@ function createReflectionMaterial(uniforms, strength) {
   });
 }
 
-/** signs: [{ matrix, image, color, brightness }]. Näyteikkunoista ja pyöreistä valoista piirretään vain heijastus. Kyltit ja heijastukset ovat yksi piirtokutsu kumpikin. */
+/** signs: [{ matrix, image, color, brightness }]. Näyteikkunoista ja pyöreistä valoista piirretään vain heijastus, ellei valolla ole kehää: halo on sen koko heijastukseen verrattuna. Kyltit ja heijastukset ovat yksi piirtokutsu kumpikin. */
 export function createNeon(signs, noise, random, day = false) {
   const uniforms = { atlas: { value: createAtlas() }, noise: { value: noise }, time: { value: 0 } };
-  const build = (list, material) => {
+  const [sized, size] = [new THREE.Matrix4(), new THREE.Vector3()];
+  const build = (list, material, mirror) => {
     const geometry = new THREE.PlaneGeometry(1, 1);
     const data = new Float32Array(list.length * 4);
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     const color = new THREE.Color();
-    list.forEach(({ matrix, image, color: hex, brightness = 1, flicker }, i) => {
-      mesh.setMatrixAt(i, matrix);
+    list.forEach(({ matrix, image, color: hex, brightness = 1, flicker, halo }, i) => {
+      mesh.setMatrixAt(i, halo && !mirror ? sized.copy(matrix).scale(size.setScalar(halo)) : matrix);
       mesh.setColorAt(i, color.set(hex));
-      data.set([image, flicker, brightness, image === NEON.tube || image === NEON.arrow ? 0 : 0.92], i * 4);
+      data.set([image, flicker, brightness, halo ? -1 : [NEON.tube, NEON.arrow, NEON.dot, NEON.mark].includes(image) ? 0 : 0.92], i * 4);
     });
     geometry.setAttribute('sign', new THREE.InstancedBufferAttribute(data, 4));
     mesh.frustumCulled = false;
@@ -265,9 +298,9 @@ export function createNeon(signs, noise, random, day = false) {
   const height = new THREE.Vector3();
   const low = all.filter(({ matrix }) => height.setFromMatrixPosition(matrix).y < REFLECT_BELOW);
   const object = new THREE.Group();
-  const reflections = build(low, createReflectionMaterial(uniforms, day ? 0.6 : 1));
+  const reflections = build(low, createReflectionMaterial(uniforms, day), true);
   reflections.renderOrder = 1;
-  const faces = build(all.filter(({ image }) => image < NEON.shops[0]), createSignMaterial(uniforms, day ? 0.045 : 0));
+  const faces = build(all.filter(({ image, halo }) => image < NEON.shops[0] || image > NEON.dot || halo), createSignMaterial(uniforms, day ? 0.045 : 0));
   faces.renderOrder = 1;
   object.add(reflections, faces);
   return {

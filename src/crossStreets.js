@@ -137,7 +137,7 @@ const BOARD_MODEL = () => [
 ];
 
 /** Katujen pinnat, aidat ja taulut. Palauttaa myös taulujen neonnuolet. */
-export function createCrossStreets(samples, streets, { fences, boards }, surfaces, { asphalt, pavement, wetness }, day = false) {
+export function createCrossStreets(samples, streets, { fences, boards }, surfaces, { asphalt, pavement, wetness, coarse }, day = false) {
   const object = new THREE.Group();
   const add = (geometries, material) => {
     const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
@@ -147,7 +147,7 @@ export function createCrossStreets(samples, streets, { fences, boards }, surface
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   if (streets.length) {
     add(streets.map((street) => strip(samples, streets, street, [-LANE_HALF, LANE_HALF], 0.066, ROAD_WIDTH / 2, 14)),
-      ground(asphalt, { wetness, grain: 0.3, asphalt: true, edge: 'gutter' }));
+      ground(asphalt, { wetness, grain: 0.3, asphalt: true, edge: 'gutter', coarse }));
     const sides = (from, to, height) => streets.flatMap((street) => [[-to, -from], [from, to]].map((edges) => strip(samples, streets, street, edges, height, PAVEMENT_END, 4)));
     add(sides(LANE_HALF, CROSS_FRONT + 0.3, 0.05), ground(pavement, { wetness: 0.55, grain: 0.7, paving: true }));
     add(sides(LANE_HALF - 0.02, LANE_HALF + 0.24, 0.074), ground(0x8d8d92, { wetness: 0, grain: 0.7 }));
