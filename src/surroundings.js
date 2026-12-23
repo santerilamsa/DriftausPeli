@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const PROBE_SPACING = 46; // kuvauspaikkojen väli radan varrella (m)
 const SIZE = 128;
 const EYE = 1.1; // kuvauskorkeus (m)
+const DAY_TONE = 0.66;
 const RADIUS = 26; // etäisyys, jolla ympäristön ajatellaan olevan: valot liukuvat korin yli auton liikkuessa
 
 /** Kahden lähimmän kuvauspaikan numerot ja painotus, kun auto on kohdassa progress (0…1) kierrosta. */
@@ -43,6 +44,7 @@ export const PROBES = /* glsl */ `
  * ympäristökuvia, joten ajon aikana maisemaa ei piirretä uudelleen.
  */
 export function createSurroundings(renderer, scene) {
+  let daylight = false;
   const targets = []; // kentät käyttävät samoja kuvia, ja pisin rata määrää niiden määrän
   const addTarget = () => targets.push(new THREE.WebGLCubeRenderTarget(SIZE, {
     type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
@@ -81,8 +83,14 @@ export function createSurroundings(renderer, scene) {
 
     /** Pimeässä kirkkaat valot korostuvat autossa. Päivällä kirkas taivas ei saa polttaa maalia puhki. */
     setDaylight(on) {
+      daylight = on;
       uniforms.lampGlare.value = on ? -0.4 : 1.6;
-      uniforms.baseTone.value = on ? 0.66 : 1; // maalin oma väri pysyy syvänä taivaan heijastuksen alla
+      uniforms.baseTone.value = on ? DAY_TONE : 1; // maalin oma väri pysyy syvänä taivaan heijastuksen alla
+    },
+
+    /** Maalin kirkkaus päivän varjoissa, 1 = valossa. */
+    setPaint(level) {
+      if (daylight) uniforms.baseTone.value = DAY_TONE * level;
     },
 
     /** Uusi kenttä: kuvat otetaan uudelleen work-kutsuilla. */

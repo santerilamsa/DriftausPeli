@@ -27,13 +27,13 @@ export const MOUNTAIN_MODELS = {
     ...[-0.6, 0.6].map((z) => box([0.4, 0.43, 0.1], [0, 0.21, z], 0x77756f)),
   ],
   /** Taukokatos: harjakatto neljän pylvään varassa ja pöytä. */
-  shelter: () => [
+  shelter: (lit = true) => [
     ...[-1.4, 1.4].flatMap((x) => [-1.9, 1.9].map((z) => box([0.17, 2.5, 0.17], [x, 1.25, z], 0x4c3a2a))),
     ...[-1, 1].map((side) => box([2.15, 0.12, 5.1], [side * 0.95, 2.86, 0], 0x33363a, { rz: -side * 0.42 })),
     box([0.24, 0.12, 5.2], [0, 3.3, 0], 0x25282b),
     box([1.0, 0.08, 1.9], [0, 0.76, 0], 0x6d5238), box([0.2, 0.74, 1.2], [0, 0.37, 0], 0x4c3a2a),
     ...[-0.95, 0.95].flatMap((x) => [box([0.34, 0.07, 1.9], [x, 0.45, 0], 0x6d5238), box([0.14, 0.42, 1.3], [x, 0.21, 0], 0x4c3a2a)]),
-    box([0.12, 0.05, 1.1], [0, 2.62, 0], 0xffffff, { glow: 0xffe2b0, power: 3 }),
+    box([0.12, 0.05, 1.1], [0, 2.62, 0], 0xffffff, { glow: 0xffe2b0, power: lit ? 3 : 0 }),
   ],
   /** Tuulipussin tolppa harjanteella ja kiviaitauksen paalut. */
   windsock: () => [
@@ -41,12 +41,12 @@ export const MOUNTAIN_MODELS = {
     ...[0xd2541c, 0xe6e4dc, 0xd2541c, 0xe6e4dc].map((color, i) => tube([0.24 - i * 0.035, 0.205 - i * 0.035, 0.5], [0, 5.85 - i * 0.05, 0.35 + i * 0.5], color, { axis: 'z', sides: 10 })),
   ],
   /** Radiomasto huipulla. Punaiset valot varoittavat lentäjiä. */
-  tower: () => [
+  tower: (lit = true) => [
     ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([x, z]) => box([0.22, 34, 0.22], [x * 0.95, 17, z * 0.95], STEEL)),
     ...Array.from({ length: 11 }, (_, i) => box([2.1, 0.12, 2.1], [0, 1.5 + i * 3.2, 0], STEEL)),
     ...[8, 21].map((y) => tube([0.9, 0.9, 0.5], [1.3, y, 0], 0xb9bdc0, { axis: 'x', sides: 14 })),
     box([0.1, 5, 0.1], [0, 36.5, 0], STEEL),
-    ...[17, 34.5].map((y) => box([0.55, 0.55, 0.55], [0, y, 0], 0x000000, { glow: 0xff1a10, power: 6 })),
+    ...[17, 34.5].map((y) => box([0.55, 0.55, 0.55], [0, y, 0], lit ? 0x000000 : 0x7a2018, { glow: 0xff1a10, power: lit ? 6 : 0 })),
     box([5, 2.6, 3.4], [4.6, 1.3, 0], 0x8a8c88),
   ],
 };
@@ -153,16 +153,20 @@ export function createSignTexture() {
   return texture;
 }
 
+const NIGHT_MIRROR = { sky: ['#17263c', '#4a6284', '#121a1c', '#0b0e0f'], road: '#4b4f55' };
+const DAY_MIRROR = { sky: ['#5b8fc6', '#c4d6e4', '#3d4a31', '#59603f'], road: '#8b8d8f' };
+
 /** Peilin kuva: tie kaartuu pois, taivas on ylhäällä ja reunat tummuvat. */
-export function createMirrorTexture() {
+export function createMirrorTexture(day = false) {
+  const colors = day ? DAY_MIRROR : NIGHT_MIRROR;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const c = canvas.getContext('2d');
   const sky = c.createLinearGradient(0, 0, 0, 128);
-  for (const [at, color] of [[0, '#17263c'], [0.42, '#4a6284'], [0.5, '#121a1c'], [1, '#0b0e0f']]) sky.addColorStop(at, color);
+  for (const [at, color] of [0, 0.42, 0.5, 1].map((place, i) => [place, colors.sky[i]])) sky.addColorStop(at, color);
   c.fillStyle = sky;
   c.fillRect(0, 0, 128, 128);
-  c.fillStyle = '#4b4f55';
+  c.fillStyle = colors.road;
   c.beginPath();
   c.moveTo(20, 128);
   c.quadraticCurveTo(48, 72, 82, 62);

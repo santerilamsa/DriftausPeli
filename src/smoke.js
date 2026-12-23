@@ -164,11 +164,11 @@ export function createSmoke(lampUniforms) {
 
   return {
     object: mesh,
-    /** Kentän sumun väri ja määrä sekä yleisvalo. */
-    setTheme(fog, light, haze) {
+    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. */
+    setTheme(fog, light, haze, shade = 1) {
       uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
-      uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75);
+      uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75 * shade);
     },
     clear() {
       puffs = [];
