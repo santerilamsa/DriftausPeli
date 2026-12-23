@@ -407,3 +407,17 @@
     padding-block: 0.5rem;
   }
 }
+/* Seitsemän kenttää mahtuu myös mataliin ikkunoihin. */
+@media (max-height: 610px) {
+  .menu-panel {
+    gap: 0.25rem;
+    padding-block: 0.25rem;
+  }
+  .menu h1 {
+    margin-bottom: 0;
+    font-size: 1.7rem;
+  }
+  .level svg {
+    height: 1.85rem;
+  }
+}

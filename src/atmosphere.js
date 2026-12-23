@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AURORA_COLOR, createAuroraTexture } from './aurora.js';
 
 const FOG_DENSITY = 0.0035; // tasainen utu
 const GROUND_FOG = 0.011; // maan pinnassa makaava sumu
@@ -252,8 +253,14 @@ export function daySky({ fog, sky: { zenith, cloud, shade, cover, hills, seaward
   };
 }
 
-function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0 } }, noise) {
+/** Yötaivas, jossa revontulet ovat poimuttuvia nauhoja. */
+const RIBBON_SKY_COLOR = SKY_COLOR
+  .replace('uniform float overcast;', 'uniform float overcast;\n  uniform sampler2D auroraMap;\n  uniform float auroraTime;')
+  .replace('    if (city > 0.0) {', `${AURORA_COLOR}    if (city > 0.0) {`);
+
+function nightSky({ fog, sky: { zenith, hills, aurora, city, overcast = 0, ribbons } }, noise) {
   return {
+    ...(ribbons && { auroraMap: { value: createAuroraTexture() }, auroraTime: { value: 0 } }),
     clouds: { value: noise },
     horizon: { value: new THREE.Color(fog) },
     zenith: { value: new THREE.Color(zenith) },
@@ -281,7 +288,7 @@ export function createSky(theme, noise) {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${theme.sun ? daySkyColor(theme.sky) : SKY_COLOR}
+      ${theme.sun ? daySkyColor(theme.sky) : theme.sky.ribbons ? RIBBON_SKY_COLOR : SKY_COLOR}
       varying vec3 vDirection;
       void main() {
         gl_FragColor = vec4(skyColor(normalize(vDirection)), 1.0);

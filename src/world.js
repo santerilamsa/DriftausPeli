@@ -7,6 +7,8 @@ import { createCity } from './city.js';
 import { createFinishLine } from './finishLine.js';
 import { createForest, wind } from './forest.js';
 import { createHarbour } from './harbour.js';
+import { createIce, pitLamps } from './ice.js';
+import { planIce } from './icePlan.js';
 import { createLake } from './lake.js';
 import { createLamps } from './lamps.js';
 import { createMountain } from './mountain.js';
@@ -33,12 +35,13 @@ function litSnow({ ground, ambient, sun }) {
 export function createWorld(level, surfaces) {
   const { theme } = level;
   const day = Boolean(theme.sun);
-  surfaces.setDaylight(day, Boolean(theme.sun?.clear));
+  surfaces.setDaylight(day, Boolean(theme.sun?.clear), Boolean(theme.moon));
   const track = trackOf(level);
   const racing = theme.scenery === 'circuit';
   const plan = racing ? planCircuit(track, createRandom(9), theme) : null;
   const mountain = theme.scenery === 'mountain' ? planMountain(track) : null;
-  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps, !day);
+  const ice = theme.scenery === 'ice' ? planIce(track, createRandom(19)) : null;
+  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -47,9 +50,10 @@ export function createWorld(level, surfaces) {
   const racingLine = racing ? findRacingLine(track) : null;
   const scenery = city?.object
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
+    ?? (ice ? createIce(track, ice, surfaces, theme) : null)
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
-  const snowfall = snowy ? (day ? createFrost(theme.sun) : createSnowfall()) : null;
+  const snowfall = ice && day ? createFrost(theme.sun) : snowy ? (day ? createFrost(theme.sun) : createSnowfall()) : null;
   const rainfall = theme.rain ? createRainfall(theme.rain) : null;
   const [roofFrom, roofTo] = tunnelRange(theme.tunnel, track.samples.length);
   const roofed = track.samples.slice(roofFrom, roofTo);
@@ -57,9 +61,10 @@ export function createWorld(level, surfaces) {
   const sky = createSky(theme, surfaces.noise);
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0, { day, haze: theme.haze, snow: day && snowy ? litSnow(theme) : null }));
   for (const lake of lakes) object.add(lake.object);
-  const road = createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
+  // Jääradalla maisema tekee myös radan pinnan ja maan.
+  const road = ice ? null : createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
   object.add(
-    sky, ...(mountain ? [] : [createGround(surfaces, theme.ground, terrain)]), road, scenery, createFinishLine(track), lamps.object,
+    sky, ...(mountain || ice ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
   if (rainfall) object.add(rainfall.object);
@@ -87,6 +92,7 @@ export function createWorld(level, surfaces) {
       city?.update(dt);
       scenery.userData.update?.(dt);
       for (const lake of lakes) lake.update(dt);
+      if (sky.material.uniforms.auroraTime) sky.material.uniforms.auroraTime.value += dt;
     },
     barriers: createBarriers(track.samples, track.room),
     // Auto lähtee oikealta kaistalta tien suuntaan
@@ -100,6 +106,8 @@ export function createWorld(level, surfaces) {
       city?.dispose();
       scenery.userData.canopy?.dispose();
       sunShade?.dispose();
+      scenery.userData.dispose?.();
+      sky.material.uniforms.auroraMap?.value.dispose();
       object.traverse((part) => {
         part.geometry?.dispose();
         part.material?.map?.dispose();

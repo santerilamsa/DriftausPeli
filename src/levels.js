@@ -11,6 +11,9 @@ const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0
  * Rata ja ennätys ovat molemmissa samat. Sataman ja Kaupungin radat annetaan kulmina [x, z, säde], jotka
  * roundCorners pyöristää.
  */
+/** Jääradan lumipilvi: harvemmat mutta isommat ja pitkäikäisemmät pilvet kuin renkaiden savussa (SMOKE tiedostossa smoke.js). */
+const SNOW_CLOUD = { most: 84, rate: 10, life: [2.8, 1.6], size: [1.1, 0.6], growth: [5.2, 2.2], rise: [0.5, 0.75], appear: 0.13, fade: 1.35, powder: 0.34 };
+
 export const LEVELS = [
   {
     id: 'metsatie',
@@ -239,6 +242,50 @@ export const LEVELS = [
       ambient: { sky: 0xb4d0f2, ground: 0x6f6c52, intensity: 1.5 },
       road: { asphalt: 0x5a5b5c, verge: 0x6a6555, wetness: 0, snow: 0 },
       ground: { color: 0x84894f, look: 'litter' },
+    },
+  },
+  {
+    id: 'jaarata',
+    name: 'Jäärata',
+    description: 'Järven jäälle aurattu mutkanauha revontulten alla. Liukas pinta, pitkät luisut ja pehmeät lumivallit.',
+    points: roundCorners([
+      [0, 0, 82], [-28, -56, 52], [33, -118, 43], [-9, -179, 38],
+      [-75, -143, 31], [-101, -214, 28], [-160, -175, 30], [-195, -241, 32], [-263, -194, 48], // tiukka mutkasarja
+      [-324, -230, 38], [-367, -158, 41], [-280, -108, 46], [-320, -24, 37], [-221, -8, 46], [-235, 80, 59], [-310, 108, 45], // S-mutkat
+      [-284, 180, 73], [-197, 243, 82], [-102, 183, 69], // iso kaarre
+      [-80, 122, 58], [-150, 61, 62], [-127, -21, 40], [-58, -21, 32], [-68, 58, 61], [-11, 108, 66],
+      [-21, 193, 37], [68, 196, 31], [39, 113, 65], [80, 47, 44],
+    ]),
+    ice: true,
+    /** Pinnan liukkaus: kertoimet auton ajettavuudelle (HANDLING tiedostossa vehicle.js). */
+    grip: { frontGrip: 0.62, rearGrip: 0.59, engine: 0.8, brake: 0.55, handbrake: 0.55, slideDrag: 0.48, recovery: 0.55, settling: 0.6 },
+    theme: {
+      scenery: 'ice',
+      fog: 0x142132,
+      haze: 0.5,
+      sky: { zenith: 0x050a16, hills: 1, aurora: 0, city: 0, ribbons: 1 },
+      ambient: { sky: 0x8ea6c8, ground: 0x55657c, intensity: 1.25 },
+      moonlight: 3.5,
+      moon: { from: [15.1, 12.7, -22.6], color: 0xb6cbea, softness: 1.5 },
+      lamps: 0xffb45e,
+      lampStyle: 'work',
+      lampPower: 0.55,
+      smokeShade: 1.5,
+      snowCloud: SNOW_CLOUD,
+      skidMarks: { color: 0x0a1119, strength: 0.6 },
+      ground: { color: 0x93999f },
+    },
+    /** Raskas pilvitaivas, jonka raosta matala aurinko valaisee lumen sivulta. */
+    day: {
+      fog: 0x74839a,
+      haze: 0.42,
+      sky: { zenith: 0x3c485c, cloud: 0x6c7890, shade: 0x38445a, cover: 0.93, hills: 0x47566a, patch: [0.05, 0.06, 0.07], grain: [0.4, 1.5] },
+      sun: { from: [-20, 7.2, -7], color: 0xfff0dc, light: 5.4, glow: 0.16, softness: 2.5, clear: true },
+      smokeShade: 2,
+      snowCloud: SNOW_CLOUD,
+      skidMarks: { color: 0x3c5063, strength: 0.75 },
+      ambient: { sky: 0xa6b8d2, ground: 0xb4bece, intensity: 1.35 },
+      ground: { color: 0xe6ebf1 },
     },
   },
 ];

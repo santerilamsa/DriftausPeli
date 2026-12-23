@@ -61,7 +61,7 @@ class QuadBuilder {
 const LAYERS = 17;
 
 /** Kuusi, jonka oksat ovat yksittäisiä kuvioituja pintoja runkoa kiertävissä kerroksissa. Korkeus on 1. */
-function createDetailedSpruce(random) {
+export function createDetailedSpruce(random) {
   const quads = new QuadBuilder();
   for (let layer = 0; layer < LAYERS; layer++) {
     const t = 1 - (1 - layer / (LAYERS - 1)) ** 1.3; // kerrokset tihenevät latvaa kohti

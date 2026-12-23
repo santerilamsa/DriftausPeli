@@ -6,6 +6,7 @@ import { AXLE, TRACK, velocityOf, wheelPositions } from './vehicle.js';
 const CORNERS = [[2.25, -0.82], [2.25, 0.82], [-2.25, -0.88], [-2.25, 0.88]];
 const BOUNCE = 0.2;
 const FRICTION = 0.22;
+const BANK_TURN = 0.45; // näin suuri osa lumivallin voimasta kääntää autoa: perä tai keula vallissa ei saa pyöräyttää sitä
 
 /** Pistettä (x, z) lähin radan näytepiste, haettuna kohdan from ympäriltä. */
 export function nearestSample(samples, x, z, from, reach) {
@@ -71,6 +72,27 @@ export function createBarriers(samples, room = ROAD_ROOM) {
     car.sideSpeed *= keep;
   }
 
+  /**
+   * Pehmeä lumivalli: lumi työntää kulmaa takaisin sitä enemmän, mitä syvemmällä se on, ja jarruttaa sen liikettä.
+   * Osuma lasketaan törmäykseksi vasta, kun kulma painuu lumeen syvälle.
+   */
+  function plough(car, velocity, { rx, rz, past, nx, nz }, dt) {
+    const { push, drag, hard } = room.bank;
+    const { yawInertia } = car.handling;
+    const vx = velocity.x + car.yawRate * rz;
+    const vz = velocity.z - car.yawRate * rx;
+    const outward = Math.max(-(vx * nx + vz * nz), 0);
+    const along = vx * -nz + vz * nx;
+    const deep = Math.min(past, 1.5);
+    const back = Math.min((push * past + drag * deep * outward) * dt, outward + push * past * dt);
+    const slow = -along * Math.min(0.12 * drag * deep * dt, 1);
+    velocity.x += nx * back - nz * slow;
+    velocity.z += nz * back + nx * slow;
+    car.yawRate += (BANK_TURN * ((rz * nx - rx * nz) * back + (rz * -nz - rx * nx) * slow)) / yawInertia;
+    if (past > hard) car.impact = Math.max(car.impact, outward);
+    if (past > (car.plough?.depth ?? 0)) car.plough = { x: car.x + rx, z: car.z + rz, depth: past, speed: Math.hypot(vx, vz) };
+  }
+
   return {
     /** Kutsutaan, kun auto siirretään toiseen paikkaan. */
     reset() {
@@ -93,7 +115,8 @@ export function createBarriers(samples, room = ROAD_ROOM) {
       const index = nearestSample(samples, point.x, point.z, current, 14);
       const { position, right } = samples[index];
       const lateral = (point.x - position.x) * right.x + (point.z - position.z) * right.z;
-      const excess = lateral - Math.min(Math.max(lateral, -room.edgeAt(-1, index)), room.edgeAt(1, index));
+      const beyond = room.bank?.view ?? 0; // matalan vallin yli kamera saa mennä
+      const excess = lateral - Math.min(Math.max(lateral, -room.edgeAt(-1, index) - beyond), room.edgeAt(1, index) + beyond);
       point.x -= right.x * excess;
       point.z -= right.z * excess;
     },
@@ -107,14 +130,20 @@ export function createBarriers(samples, room = ROAD_ROOM) {
       const velocity = velocityOf(car);
       const { yawInertia } = car.handling;
       let touched = false;
+      car.plough = null;
 
       for (const corner of CORNERS) {
         const { rx, rz } = cornerOffset(corner, sin, cos);
         const { right, lateral, index } = lateralOffset(samples, car.x + rx, car.z + rz, current);
         const side = sideOf(lateral);
-        const past = Math.abs(lateral) - room.edgeAt(side, index);
+        let past = Math.abs(lateral) - room.edgeAt(side, index);
         if (past <= 0) continue;
         touched = true;
+        if (room.bank) {
+          plough(car, velocity, { rx, rz, past, nx: right.x * -side, nz: right.z * -side }, dt);
+          past -= room.bank.depth;
+          if (past <= 0) continue;
+        }
 
         // Normaali osoittaa reunasta tielle, tangentti reunaa pitkin.
         const inward = -side;
@@ -138,7 +167,7 @@ export function createBarriers(samples, room = ROAD_ROOM) {
         const tz = nx;
         const normalArm = rz * nx - rx * nz;
         const tangentArm = rz * tx - rx * tz;
-        const push = (-(1 + BOUNCE) * closing) / (1 + normalArm ** 2 / yawInertia);
+        const push = (-(1 + (room.bank ? 0 : BOUNCE)) * closing) / (1 + normalArm ** 2 / yawInertia);
         const stop = -(vx * tx + vz * tz) / (1 + tangentArm ** 2 / yawInertia);
         const drag = Math.min(Math.max(stop, -FRICTION * push), FRICTION * push);
 

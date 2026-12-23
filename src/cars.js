@@ -1,3 +1,5 @@
+import { HANDLING } from './vehicle.js';
+
 /**
  * Valittavat autot. Mallit tehdään skriptillä tools/blender/car.py, ja id on mallitiedoston nimi.
  * handling kertoo, missä auton ajettavuus poikkeaa perusarvoista (HANDLING tiedostossa vehicle.js).
@@ -50,4 +52,10 @@ export const CARS = [
 /** Auto id:n mukaan. Vanhassa valinnassa voi olla auto, jota pelissä ei enää ole: silloin käytetään oletusautoa. */
 export const carOf = (id) => CARS.find((car) => car.id === id) ?? CARS[0];
 
-export const handlingOf = (id) => carOf(id).handling;
+/** Auton ajettavuus. grip on kentän pinta: kertoimet ajettavuuden arvoille, esimerkiksi { frontGrip: 0.6 } jäällä. */
+export function handlingOf(id, grip = null) {
+  const { handling } = carOf(id);
+  if (!grip) return handling;
+  const full = { ...HANDLING, ...handling };
+  return { ...full, ...Object.fromEntries(Object.entries(grip).map(([key, factor]) => [key, full[key] * factor])) };
+}
