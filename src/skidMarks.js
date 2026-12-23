@@ -63,6 +63,7 @@ export function createSkidMarks() {
   let count = 0;
   let trails = [null, null, null, null];
   let [half, least] = [HALF_WIDTH, 0];
+  let faint = 1;
 
   /** Irtomaan ura saa valonsa kuten maa, joten se tarvitsee normaalit ja kuvan. */
   function createRuts() {
@@ -92,8 +93,9 @@ export function createSkidMarks() {
 
   return {
     object: mesh,
-    /** Asfaltissa jäljet ovat mustat, jäässä haaleammat ja sinertävät. rut painaa irtomaahan uran, joka syntyy myös vieriessä. */
-    setStyle({ color = 0x000000, strength = 1, rut = false } = {}) {
+    /** Asfaltissa jäljet ovat mustat, jäässä haaleammat ja sinertävät. rut painaa irtomaahan uran, joka syntyy myös vieriessä. verge on jäljen voimakkuus hiekkapientareella. */
+    setStyle({ color = 0x000000, strength = 1, rut = false, verge = 1 } = {}) {
+      faint = verge;
       if (rut) ruts ??= createRuts();
       mesh.material = rut ? ruts : rubber;
       [half, least] = rut ? [RUT_WIDTH, ROLLING] : [HALF_WIDTH, 0];
@@ -105,7 +107,7 @@ export function createSkidMarks() {
       trails = [null, null, null, null];
       geometry.setDrawRange(0, 0);
     },
-    update(vehicle) {
+    update(vehicle, roughAt = () => 0) {
       wheelPositions(vehicle).forEach(({ x, y, z, front }, i) => {
         const slide = Math.max(front ? vehicle.frontSlide : vehicle.rearSlide, least);
         const last = trails[i];
@@ -124,7 +126,7 @@ export function createSkidMarks() {
 
         const sx = (-dz / distance) * half;
         const sz = (dx / distance) * half;
-        const edge = { y, left: [x - sx, z - sz], right: [x + sx, z + sz], alpha: slide * DARKNESS };
+        const edge = { y, left: [x - sx, z - sz], right: [x + sx, z + sz], alpha: slide * DARKNESS * (faint < 1 && roughAt({ x, z }) > 0.05 ? faint : 1) };
         // Jälki alkaa pehmeästi läpinäkyvästä.
         const from = last.edge
           ?? { y: last.y, left: [last.x - sx, last.z - sz], right: [last.x + sx, last.z + sz], alpha: 0 };

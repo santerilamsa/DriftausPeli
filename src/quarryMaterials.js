@@ -200,8 +200,8 @@ export function createStoneMaterial(noiseMap, color, moss = false) {
   return material;
 }
 
-/** Pölyiset työkoneet: maali on kulunut, ja vaakapinnoilla ja alaosissa on louhoksen pölyä. Mallin oma valo on attribuutissa glow. */
-export function createMachineMaterial(noiseMap, { earth }) {
+/** Pölyiset työkoneet: maali on kulunut, ja vaakapinnoilla ja alaosissa on louhoksen pölyä. Mallin oma valo on attribuutissa glow, ja dusty 0…1 on pölyn määrä. */
+export function createMachineMaterial(noiseMap, { earth }, dusty = 1) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grime = { value: noiseMap };
@@ -217,10 +217,10 @@ export function createMachineMaterial(noiseMap, { earth }) {
         float runs = texture2D(grime, vec2(along * 0.7, vSpot.y * 0.06)).r;
         diffuseColor.rgb *= (0.6 + 0.55 * spots.r) * (0.72 + 0.5 * runs);
         float dirt = 0.62 * smoothstep(2.6, 0.2, vSpot.y + 1.8 * (spots.g - 0.5)) + 0.75 * smoothstep(0.4, 0.95, vUpward) + 0.4 * (spots.g - 0.42);
-        diffuseColor.rgb = mix(diffuseColor.rgb, ${tone(earth.dust)} * (0.55 + 0.6 * spots.r), clamp(dirt, 0.0, 0.8) * step(max(vGlow.r, vGlow.b), 0.9));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${tone(earth.dust)} * (0.55 + 0.6 * spots.r), clamp(dirt, 0.0, 0.8) * step(max(vGlow.r, vGlow.b), 0.9)${dusty === 1 ? '' : ` * ${dusty.toFixed(2)}`});
       `);
   };
-  material.customProgramCacheKey = () => 'quarry-machine';
+  material.customProgramCacheKey = () => `quarry-machine${dusty === 1 ? '' : `-${dusty}`}`;
   return material;
 }
 

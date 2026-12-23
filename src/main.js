@@ -303,7 +303,7 @@ renderer.setAnimationLoop((now) => {
   if (mode !== 'paused') daylight.update(world.shadeAt(vehicle), Math.min(elapsed, 0.1));
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
-  skidMarks.update(vehicle);
+  skidMarks.update(vehicle, world.barriers.roughAt);
   smoke.update(vehicle, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(vehicle).shade);
   pebbles.update(vehicle, dt);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
