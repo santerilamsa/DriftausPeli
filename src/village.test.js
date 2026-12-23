@@ -93,6 +93,17 @@ test('talot eivät mene päällekkäin, ja kaikki rakennettu on ajettavan alueen
   for (const { x, y, z, open, index } of plan.lanterns) assert.ok(open ? y - samples[index].position.y > 4 : beyond({ x, z }) > 0, 'lyhty');
 });
 
+test('pellot pysyvät kokonaan tien ulkopuolella', () => {
+  plan.fields.forEach(([a, b, c, d], n) => {
+    for (let s = 0; s <= 1; s += 0.05) {
+      for (let t = 0; t <= 1; t += 0.05) {
+        const [x, z] = [0, 1].map((k) => (a[k] * (1 - s) + b[k] * s) * (1 - t) + (d[k] * (1 - s) + c[k] * s) * t);
+        assert.ok(beyond({ x, z }) > 2, `pelto ${n}: ${beyond({ x, z }).toFixed(1)} m reunasta kohdassa ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      }
+    }
+  });
+});
+
 for (const { id } of CARS) {
   test(`kaide ja kivijalka sallivat hipaisun, ja kova osuma katkaisee ketjun: ${id}`, () => {
     for (const place of [0.05, 0.7]) {
