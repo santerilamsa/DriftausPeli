@@ -107,21 +107,30 @@ function createGlow(lanterns, night) {
   if (!night) return () => 0;
   const CELL = 9;
   const cells = new Map();
+  const keyOf = (column, row) => column * 65536 + row;
   for (const lantern of lanterns) {
-    const key = `${Math.floor(lantern.x / CELL)},${Math.floor(lantern.z / CELL)}`;
+    const key = keyOf(Math.floor(lantern.x / CELL), Math.floor(lantern.z / CELL));
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(lantern);
   }
-  return ([x, y, z], [nx, ny, nz]) => {
+  return (at, normal) => {
+    const x = at[0];
+    const y = at[1];
+    const z = at[2];
     let sum = 0;
-    const [column, row] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const column = Math.floor(x / CELL);
+    const row = Math.floor(z / CELL);
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
-        for (const lantern of cells.get(`${column + i},${row + j}`) ?? []) {
-          const [dx, dy, dz] = [lantern.x - x, lantern.y - y, lantern.z - z];
+        const near = cells.get(keyOf(column + i, row + j));
+        if (!near) continue;
+        for (const lantern of near) {
+          const dx = lantern.x - x;
+          const dy = lantern.y - y;
+          const dz = lantern.z - z;
           const d2 = dx * dx + dy * dy + dz * dz;
           if (d2 > 81) continue;
-          const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(d2 + 0.01);
+          const facing = (dx * normal[0] + dy * normal[1] + dz * normal[2]) / Math.sqrt(d2 + 0.01);
           const shaded = !lantern.open && y > lantern.y + 0.75 ? 0.06 : 1;
           sum += (Math.max(0.25 + 0.75 * facing, 0) * shaded * (1 - d2 / 81) ** 2) / (d2 + 0.35);
         }

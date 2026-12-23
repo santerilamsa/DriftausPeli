@@ -105,6 +105,14 @@ export function createSurroundings(renderer, scene) {
       captured = 0;
     },
 
+    /** Aloittaa maiseman varjostinten käännöksen ympäristökuvia varten. */
+    compile(object) {
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(targets[0]);
+      renderer.compile(object, eye.children[0], scene);
+      renderer.setRenderTarget(target);
+    },
+
     /** Ottaa enintään count puuttuvaa kuvaa. */
     work(setCarVisible, count = 1) {
       for (let i = 0; i < count && captured < places.length; i++) capture(setCarVisible);

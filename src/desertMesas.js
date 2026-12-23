@@ -177,8 +177,9 @@ export function shapeMesa({ line, top }, seed, { spacing, keepOff = (x, z) => [x
 export function isInside(foot, x, z) {
   let inside = false;
   for (let i = 0, j = foot.length - 1; i < foot.length; j = i++) {
-    const [[ax, az], [bx, bz]] = [foot[i], foot[j]];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+    const a = foot[i];
+    const b = foot[j];
+    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
   }
   return inside;
 }

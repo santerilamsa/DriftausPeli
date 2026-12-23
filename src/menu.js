@@ -209,6 +209,11 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   });
 
   return {
+    /** Aja-painike kertoo, kun valittua kenttää vielä odotetaan. */
+    setLoading(on) {
+      form.querySelector('[type="submit"]').textContent = on ? 'Ladataan…' : 'Aja';
+    },
+
     /** Kirjautumisen tila muuttui (src/account.js). */
     setAccount(state) {
       const button = root.querySelector('.account-button');

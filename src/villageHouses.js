@@ -13,7 +13,15 @@ const CLOTH = [0x27365e, 0x7c2320, 0x3a4a34, 0x4a2c4e];
 const DARK = 0x15110e;
 
 const [a, b, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-const mixed = (p, q, t) => p.map((value, i) => value + (q[i] - value) * t);
+/** Neljän kulman väliltä kohta (s, t). */
+function between(p, q, r, s, u, v) {
+  const at = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const low = p[i] + (q[i] - p[i]) * u;
+    at[i] = low + (r[i] + (s[i] - r[i]) * u - low) * v;
+  }
+  return at;
+}
 
 const THIN = 0.19; // tätä kapeampi palkki on kaukaa katsottuna alle kuvapisteen levyinen (m)
 
@@ -46,8 +54,8 @@ export class HouseBuilder {
   /** corners järjestyksessä vasen ala, oikea ala, vasen ylä, oikea ylä edestä katsottuna. size on suurin ruutu, jolle valo lasketaan. */
   quad(corners, kind, tint, { lit = 0, uv = null, size = 0, normals = null } = {}) {
     const [p, q, r, s] = corners;
-    const wide = Math.hypot(...q.map((value, i) => value - p[i]));
-    const tall = Math.hypot(...r.map((value, i) => value - p[i]));
+    const wide = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    const tall = Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]);
     if (this.far) size *= 2;
     const [columns, rows] = size ? [Math.max(Math.ceil(wide / size), 1), Math.max(Math.ceil(tall / size), 1)] : [1, 1];
     a.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
@@ -60,13 +68,14 @@ export class HouseBuilder {
     const start = this.position.length / 3;
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= columns; i++) {
-        const [s0, t0] = [i / columns, j / rows];
-        const at = mixed(mixed(p, q, s0), mixed(r, s, s0), t0);
-        const out = normals ? mixed(mixed(normals[0], normals[1], s0), mixed(normals[2], normals[3], s0), t0) : flat;
+        const s0 = i / columns;
+        const t0 = j / rows;
+        const at = between(p, q, r, s, s0, t0);
+        const out = normals ? between(normals[0], normals[1], normals[2], normals[3], s0, t0) : flat;
         const place = [this.x + at[0] * this.cos + at[2] * this.sin, this.y + at[1], this.z - at[0] * this.sin + at[2] * this.cos];
         const facing = [out[0] * this.cos + out[2] * this.sin, out[1], -out[0] * this.sin + out[2] * this.cos];
-        this.position.push(...place);
-        this.normal.push(...facing);
+        this.position.push(place[0], place[1], place[2]);
+        this.normal.push(facing[0], facing[1], facing[2]);
         this.uv.push(u0 + (u1 - u0) * s0, v0 + (v1 - v0) * t0);
         this.kind.push(kind);
         this.tint.push(this.color.r, this.color.g, this.color.b);

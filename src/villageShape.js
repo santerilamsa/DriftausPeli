@@ -1,4 +1,5 @@
-import { createFinder, mix, noise, smooth } from './coastShape.js';
+import { mix, noise, smooth } from './coastShape.js';
+import { createFinder } from './proximity.js';
 import { roundCorners } from './corners.js';
 import { VILLAGE_EDGE, streetShare } from './villageRoom.js';
 

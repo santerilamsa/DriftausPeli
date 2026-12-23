@@ -1,5 +1,6 @@
 import { COAST_EDGE } from './coastRoom.js';
 import { roundCorners } from './corners.js';
+import { createFinder } from './proximity.js';
 import { createRandom } from './random.js';
 
 /**
@@ -112,44 +113,6 @@ function stairs(t) {
   return height;
 }
 
-/**
- * Hakee pistettä (x, z) lähimmän radan näytepisteen: { index, distance } tai null, jos rata on kauempana kuin limit.
- * Ruudut käydään läpi pisteestä ulospäin, joten haku loppuu heti, kun lähempää ei voi enää löytyä.
- */
-export function createFinder(samples) {
-  const cell = 9;
-  const xs = Float64Array.from(samples, ({ position }) => position.x);
-  const zs = Float64Array.from(samples, ({ position }) => position.z);
-  const [left, top] = [Math.min(...xs), Math.min(...zs)];
-  const [columns, rows] = [Math.floor((Math.max(...xs) - left) / cell) + 1, Math.floor((Math.max(...zs) - top) / cell) + 1];
-  const grid = Array.from({ length: columns * rows }, () => []);
-  samples.forEach((_, i) => grid[Math.floor((zs[i] - top) / cell) * columns + Math.floor((xs[i] - left) / cell)].push(i));
-  return (x, z, limit) => {
-    let index = -1;
-    let best = limit * limit;
-    const middle = Math.floor((x - left) / cell);
-    const line = Math.floor((z - top) / cell);
-    for (let ring = 0; ring === 0 || (ring - 1) * cell < limit; ring++) {
-      if (ring > 1 && ((ring - 1) * cell) ** 2 > best) break;
-      for (let row = Math.max(line - ring, 0); row <= Math.min(line + ring, rows - 1); row++) {
-        const step = Math.abs(row - line) === ring || ring === 0 ? 1 : 2 * ring; // renkaan keskeltä on jo haettu
-        for (let column = middle - ring; column <= middle + ring; column += step) {
-          if (column < 0 || column >= columns) continue;
-          const near = grid[row * columns + column];
-          for (let n = 0; n < near.length; n++) {
-            const distance = (xs[near[n]] - x) ** 2 + (zs[near[n]] - z) ** 2;
-            if (distance < best) {
-              best = distance;
-              index = near[n];
-            }
-          }
-        }
-      }
-    }
-    return index < 0 ? null : { index, distance: Math.sqrt(best) };
-  };
-}
-
 /** Etäisyys rantaviivasta (m): maalla positiivinen, merellä negatiivinen. Arvot lasketaan ruudukkoon tarvittaessa. */
 function createShore() {
   const line = LAND.flatMap(([x, z], i) => {
@@ -205,6 +168,8 @@ export function shapeCoast({ samples }) {
     return [mix(a[1], b[1], t), mix(a[2], b[2], t)];
   });
 
+  // Tien luvut peräkkäin: paikka, oikea suunta ja kallioiden korkeus kummallakin puolella
+  const road = Float64Array.from(samples.flatMap(({ position, right }, i) => [position.x, position.y, position.z, right.x, right.z, ...crags[i]]));
   // Jokaiseen ruutuun kerätään valmiiksi sen ja naapuriruutujen tie.
   const key = (column, row) => column * 65536 + row;
   const roadsNear = new Map();
@@ -254,10 +219,12 @@ export function shapeCoast({ samples }) {
         hills = Math.max(hills, tall * (form ** steep * 0.5 + 0.5 * smooth(form, 0.16, i < 2 ? 0.55 : 0.8)));
       });
       // Jään hiomat pyöreät graniittikummut ja niiden väliset kurut
-      const dome = cells(wx / 74, wz / 74, 50);
-      const knob = cells(wx / 23, wz / 23, 53);
-      hills *= 0.8 + (0.1 + 0.26 * dome.id) * smooth(dome.edge, 0, 0.5) + (0.03 + 0.07 * knob.id) * smooth(knob.edge, 0, 0.4);
-      height += hills * smooth(s, 2, 34) * back;
+      if (hills > 0 && back > 0) {
+        const dome = cells(wx / 74, wz / 74, 50);
+        const knob = cells(wx / 23, wz / 23, 53);
+        hills *= 0.8 + (0.1 + 0.26 * dome.id) * smooth(dome.edge, 0, 0.5) + (0.03 + 0.07 * knob.id) * smooth(knob.edge, 0, 0.4);
+        height += hills * smooth(s, 2, 34) * back;
+      }
       height += 24 * smooth(z - mix(-30, 14, smooth(-x, 360, 470)), 0, 150) * smooth(s, 0, 20); // rinne alemmalta tieltä ylätielle
     }
     return { height, crag: s < 0 ? 0 : (1.6 + 3.9 * back) * smooth(s, 26, 70) * smooth(z + 0.12 * x, -40, 40) };
@@ -265,16 +232,19 @@ export function shapeCoast({ samples }) {
 
   /** Maa tien ympärillä: teiden välissä korkeus liukuu tieltä toiselle. crag on kallioiden korkeus. */
   function groundAt(x, z) {
-    let [sum, tall, weights] = [0, 0, 0];
+    let sum = 0;
+    let tall = 0;
+    let weights = 0;
     for (const i of roadsNear.get(key(Math.floor(x / INFLUENCE), Math.floor(z / INFLUENCE))) ?? []) {
-      const { position, right } = samples[i];
-      const [dx, dz] = [x - position.x, z - position.z];
+      const k = i * 7;
+      const dx = x - road[k];
+      const dz = z - road[k + 2];
       const d2 = dx * dx + dz * dz;
       if (d2 >= INFLUENCE ** 2) continue;
       const weight = (1 / (d2 + 1) - 1 / (INFLUENCE ** 2 + 1)) ** 2;
-      const across = clamp((dx * right.x + dz * right.z) / (0.5 * Math.sqrt(d2) + 0.1), -1, 1) * 0.5 + 0.5;
-      sum += position.y * weight;
-      tall += mix(crags[i][0], crags[i][1], across) * weight;
+      const across = clamp((dx * road[k + 3] + dz * road[k + 4]) / (0.5 * Math.sqrt(d2) + 0.1), -1, 1) * 0.5 + 0.5;
+      sum += road[k + 1] * weight;
+      tall += mix(road[k + 5], road[k + 6], across) * weight;
       weights += weight;
     }
     const free = 3.4e-5;

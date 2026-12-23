@@ -4,3 +4,10 @@
   background: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.5) 100%);
   pointer-events: none;
 }
+/* Kentän vaihtuessa edellinen kuva jää himmeänä taustalle. */
+canvas {
+  transition: opacity 0.2s;
+}
+canvas.loading {
+  opacity: 0.35;
+}
