@@ -5,6 +5,7 @@ import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
 import { QUARRY_POINTS, QUARRY_PROFILE } from './quarryShape.js';
+import { VILLAGE_POINTS, VILLAGE_PROFILE } from './villageShape.js';
 
 const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985]; // suojatiet osuutena kierroksesta
 
@@ -468,6 +469,42 @@ export const LEVELS = [
       earth: { dust: 0xb28a70 },
       land: { ...DESERT_LAND, shade: 0.62 },
       plants: { bush: 2.0, grass: 1.7 },
+    },
+  },
+  {
+    id: 'kyla',
+    name: 'Japanilainen kylä',
+    description: 'Vuoren hiusneulat, pengerretyt pellot ja kapea kylän katu paperilyhtyjen alla.',
+    points: VILLAGE_POINTS,
+    heights: VILLAGE_PROFILE,
+    village: true,
+    /** Sateinen yö: syvä sininen taivas ja oranssit lyhdyt. */
+    theme: {
+      scenery: 'village',
+      view: 1500,
+      fog: 0x123048,
+      haze: 0.72,
+      sky: { zenith: 0x06121f, hills: 1, aurora: 0, city: 0, overcast: 0.86 },
+      ambient: { sky: 0x3f78b0, ground: 0x1c2a38, intensity: 1.35 },
+      moonlight: 0.4,
+      rain: 0.4,
+      lamps: 0xff8a3c,
+      lampPower: 0.42,
+      road: { asphalt: 0x4a4a4b, verge: 0x56503f, wetness: 0.85 },
+      ground: { color: 0x5a5536 },
+      plants: { bush: 2.0, blossom: 0.95 },
+    },
+    /** Kirkas kevätpäivä: sininen taivas, kumpupilviä ja terävät varjot. */
+    day: {
+      fog: 0xaecbe6,
+      haze: 0.15,
+      rain: 0,
+      sky: { zenith: 0x2468b8, cloud: 0xffffff, shade: 0xb4c2d2, cover: 0.48, hills: 0x3e5a44, patch: [0.03, 0.03, 0.0] },
+      sun: { from: [-14, 17, -13], color: 0xfff1d8, light: 6.2, glow: 0.35, softness: 1.5, clear: true },
+      ambient: { sky: 0xb4cdea, ground: 0x94845f, intensity: 1.75 },
+      road: { asphalt: 0x77756f, verge: 0x857a5c, wetness: 0 },
+      ground: { color: 0x7d7a4a },
+      plants: { bush: 2.5, blossom: 1.15 },
     },
   },
 ];
