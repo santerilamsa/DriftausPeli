@@ -64,8 +64,25 @@ export function ribbon(samples, from, to, material, open = false) {
   return mesh;
 }
 
+/** Valkoinen katkoviiva tien keskellä. */
+function createDashes(samples, material) {
+  const [dash, gap] = [3, 10]; // viivan pituus ja jakso näytepisteinä
+  const count = Math.round(samples.length / gap);
+  const parts = Array.from({ length: count }, (_, n) => {
+    const first = Math.min(Math.round((n * samples.length) / count), samples.length - dash - 1);
+    const { geometry } = ribbon(samples.slice(first, first + dash + 1), [-0.075, 0.06], [0.075, 0.06], material, true);
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + first * 1.2);
+    return geometry;
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = ROAD_ORDER;
+  return mesh;
+}
+
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], coarse = false, racingLine }, { color: groundColor, look }) {
+export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], coarse = false, racingLine, dashed = false, glare }, { color: groundColor, look }) {
   const group = new THREE.Group();
   const { half } = room;
   const loop = samples.length * samples[0].position.distanceTo(samples[1].position); // sama matka kuin nauhan uv:ssä
@@ -73,7 +90,7 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
   const edge = racingLine ? null : pavement ? 'gutter' : verge;
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter', coarse });
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter' && !dashed, coarse, glare });
   const paint = { wetness, snow, grain: 0.3, asphalt: true, loop, paintedOn: asphaltColor };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
@@ -120,7 +137,8 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
       Array.from({ length: sides }, (_, i) => racingLine[(i >> 1) % racingLine.length]), 1,
     ));
   } else {
-    group.add(line(-0.17, 0.14, yellow), line(0.17, 0.14, yellow));
+    if (!dashed) group.add(line(-0.17, 0.14, yellow), line(0.17, 0.14, yellow));
+    else group.add(createDashes(samples, white));
   }
   group.add(
     surface,

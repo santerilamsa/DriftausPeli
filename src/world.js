@@ -4,6 +4,8 @@ import { createBarriers } from './barriers.js';
 import { createCircuit, createFlatGround } from './circuit.js';
 import { findRacingLine, planCircuit } from './circuitPlan.js';
 import { createCity } from './city.js';
+import { createCoast } from './coast.js';
+import { planCoast } from './coastPlan.js';
 import { createFinishLine } from './finishLine.js';
 import { createForest, wind } from './forest.js';
 import { createHarbour } from './harbour.js';
@@ -43,8 +45,9 @@ export function createWorld(level, surfaces) {
   const plan = racing ? planCircuit(track, createRandom(9), theme) : null;
   const mountain = theme.scenery === 'mountain' ? planMountain(track) : null;
   const ice = theme.scenery === 'ice' ? planIce(track, createRandom(19)) : null;
+  const coast = theme.scenery === 'coast' ? planCoast(track) : null;
   const parking = theme.scenery === 'parking' ? createParking(track, planParking(track, createRandom(23)), surfaces, theme) : null;
-  const lamps = parking?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain)?.lamps, !day);
+  const lamps = parking?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain ?? coast)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -56,6 +59,7 @@ export function createWorld(level, surfaces) {
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
     ?? (ice ? createIce(track, ice, surfaces, theme) : null)
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
+    ?? (coast ? createCoast(track, surfaces, theme, coast) : null)
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
   const snowfall = ice && day ? createFrost(theme.sun) : snowy ? (day ? createFrost(theme.sun) : createSnowfall()) : null;
   const rainfall = theme.rain ? createRainfall(theme.rain) : null;
@@ -70,7 +74,7 @@ export function createWorld(level, surfaces) {
   const finish = createFinishLine(track);
   parking?.userData.light.apply(finish);
   object.add(
-    sky, ...(mountain || ice || parking ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
+    sky, ...(mountain || ice || parking || coast ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
   if (rainfall) object.add(rainfall.object);

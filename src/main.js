@@ -77,8 +77,11 @@ const daylight = createDaylight(surroundings.setPaint, (exposure) => {
   renderer.toneMappingExposure = exposure;
 });
 
+const chase = createChaseCamera();
+const { camera } = chase;
+
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks }) {
+function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null }) {
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
   lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt));
@@ -86,7 +89,8 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle 
   scene.fog.color.set(fog);
   scene.fog.density = haze;
   surfaces.setSky(fog);
-  smoke.setTheme(fog, light, haze, smokeShade, snowCloud);
+  chase.setReach(view);
+  smoke.setTheme(fog, light, haze, smokeShade, snowCloud, dust);
   skidMarks.setStyle(marks);
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
@@ -104,8 +108,6 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle 
 }
 applyTheme(atTime(level, timeChoice.get()).theme);
 
-const chase = createChaseCamera();
-const { camera } = chase;
 const speedBlur = createSpeedBlur(renderer);
 
 const sound = createSound();
@@ -294,7 +296,7 @@ renderer.setAnimationLoop((now) => {
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
   skidMarks.update(vehicle);
-  smoke.update(vehicle, dt, camera, tailLights);
+  smoke.update(vehicle, dt, camera, tailLights, world.barriers.roughAt);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
   else if (dt > 0) chase.update(vehicle, dt, world.barriers);
   renderer.render(scene, camera);

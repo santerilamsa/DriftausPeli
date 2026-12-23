@@ -23,7 +23,7 @@ const WALL_ROWS = 7;
 const RAIL = EDGE_OFFSET + 0.1;
 const ARCH = [[1, 0], [1, 2.4], [0.97, 3.9], [0.88, 5.1], [0.72, 6.1], [0.5, 6.85], [0.25, 7.25], [0, 7.4]]; // tunnelin puolikas: osuus leveydestä ja korkeus
 
-function toGeometry(position, index, attributes = {}) {
+export function toGeometry(position, index, attributes = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   for (const [name, [data, size]] of Object.entries(attributes)) geometry.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
@@ -33,7 +33,7 @@ function toGeometry(position, index, attributes = {}) {
 }
 
 /** Jakaa pinnan osiin, joista piirretään vain näkyvät. Osat käyttävät samoja pisteitä, joten saumoja ei synny. */
-function split(geometry, groups) {
+export function split(geometry, groups) {
   const position = geometry.getAttribute('position');
   const [box, point] = [new THREE.Box3(), new THREE.Vector3()];
   return groups.filter((group) => group.length).map((group) => {
@@ -148,7 +148,7 @@ function createWalls({ samples, sides, inTunnel }, runs) {
  * Poikkileikkaus vedettynä tietä pitkin osuudella first … first + length. section on pisteet
  * [etäisyys keskilinjasta, korkeus], tai funktio, joka antaa ne näytepisteen numerosta.
  */
-function sweep(samples, { side, first, length }, section, kind = 0) {
+export function sweep(samples, { side, first, length }, section, kind = 0) {
   const position = [];
   const uv = [];
   const index = [];
@@ -260,7 +260,7 @@ function createTunnel(shape, material, earth, lampColor, day) {
 }
 
 /** Tasaiset kuvat: varoitusmerkit ja peilit. boards: { x, y, z, turn, size, image }. */
-function createSigns(boards, mirrors, day) {
+export function createSigns(boards, mirrors, day) {
   const map = createSignTexture();
   const material = new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: 0x55534e, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
@@ -277,7 +277,7 @@ function createSigns(boards, mirrors, day) {
   return [
     repeatModel(plane, material, boards.map((board) => ({ ...board, scale: board.size, x: board.x + Math.sin(board.turn) * 0.06, z: board.z + Math.cos(board.turn) * 0.06 }))),
     pole,
-    repeatModel(new THREE.CircleGeometry(0.45, 24).rotateY(Math.PI / 2).translate(0.135, 2.6, 0), new THREE.MeshBasicMaterial({ map: createMirrorTexture(day) }), mirrors),
+    ...(mirrors.length ? [repeatModel(new THREE.CircleGeometry(0.45, 24).rotateY(Math.PI / 2).translate(0.135, 2.6, 0), new THREE.MeshBasicMaterial({ map: createMirrorTexture(day) }), mirrors)] : []),
   ];
 }
 
