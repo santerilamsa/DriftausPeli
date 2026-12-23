@@ -48,23 +48,29 @@ function createCedar(random) {
   return geometry;
 }
 
+/** Kasvien kirkkaus yöllä ja auringonpaisteessa. */
+const LIGHT = { night: { needles: 3.3, grass: 2.1 }, day: { needles: 3.2, grass: 1.7 } };
+
+/** Puun leveys mallin leveyteen verrattuna. Matalat puut ovat nuoria ja kapeampia. */
+export const spreadOf = ({ height, width = 1 }) => width * Math.min(height / 11, 1.1);
+
 /** Setrimetsä rinteillä ja heinää tien varrella. */
-export function createMountainForest({ trees, tufts }) {
+export function createMountainForest({ trees, tufts }, day = false) {
+  const light = day ? LIGHT.day : LIGHT.night;
   const random = createRandom(47);
   const textures = createPlantTextures(false);
   const kinds = {
     trunk: { geometry: new THREE.CylinderGeometry(0.05, 0.21, 0.95, 7, 1, true).translate(0, 0.475, 0), material: new THREE.MeshLambertMaterial({ color: 0x5d4334 }) },
-    cedar: { geometry: createCedar(random), material: createFoliageMaterial(textures.bough, 3.3) },
-    distant: { geometry: createCrossedCards(2, 2.1, 0.4), material: createFoliageMaterial(textures.distant, 3.3, [0, 3, 4]) },
-    grass: { geometry: createCrossedCards(2, 0.75, 0.35), material: createFoliageMaterial(textures.grass, 2.1) },
+    cedar: { geometry: createCedar(random), material: createFoliageMaterial(textures.bough, light.needles) },
+    distant: { geometry: createCrossedCards(2, 2.1, 0.4), material: createFoliageMaterial(textures.distant, light.needles, [0, 3, 4]) },
+    grass: { geometry: createCrossedCards(2, 0.75, 0.35), material: createFoliageMaterial(textures.grass, light.grass) },
   };
   const [matrix, spot, spin, size, tint] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Color()];
   const up = new THREE.Vector3(0, 1, 0);
   const build = (kind, items) => {
     const mesh = new THREE.InstancedMesh(kinds[kind].geometry, kinds[kind].material, items.length);
-    items.forEach(({ x, y, z, height, width = 1, turn, shade }, i) => {
-      // Matalat puut ovat nuoria ja kapeampia.
-      const spread = kind === 'grass' ? 0.6 + height * 0.5 : width * Math.min(height / 11, 1.1);
+    items.forEach(({ x, y, z, height, width, turn, shade }, i) => {
+      const spread = kind === 'grass' ? 0.6 + height * 0.5 : spreadOf({ height, width });
       mesh.setMatrixAt(i, matrix.compose(spot.set(x, y, z), spin.setFromAxisAngle(up, turn), size.set(spread, height, spread)));
       if (kind === 'grass') tint.setHSL(0.1 + shade * 0.05, 0.22, 0.5 + shade * 0.35);
       else tint.setHSL(0.26 + shade * 0.09, 0.16, 0.5 + shade * 0.3);

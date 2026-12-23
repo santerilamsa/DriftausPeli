@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createCanopy } from './canopy.js';
 import { onlyNear } from './detail.js';
 import { distanceToRoad } from './proximity.js';
 import { MODELS, buildModel, createPropMaterial, repeatModel, roadside } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET } from './road.js';
 import { createRoadsigns } from './roadsigns.js';
-import { createPlantTextures } from './textures.js';
+import { createSunShade } from './sunShade.js';
+import { DAY_SPRITES, createAutumnTreeTexture, createPlantTextures } from './textures.js';
 
 // Kasveja ja kiviä tien metriä kohti
 const TREES = 2.2;
@@ -21,6 +23,8 @@ const SHORE_TREES = 260; // järveä kohti
 const BIRCH_SHARE = 0.17;
 const PINE_SHARE = 0.24;
 const SAPLINGS = 0.4; // taimia ja pensaita tien metriä kohti
+const DAY_SHORE = 320; // lisäpuita järveä kohti päivällä
+const DAY_FILL = 2.6; // puita tien metriä kohti syvemmällä metsässä, jonne päivällä näkee
 const BANK = 3; // auratun lumivallin leveys (m)
 const MODEL_HEIGHT = 13; // korkeus, jolle oksien kulmat on suunniteltu
 
@@ -125,6 +129,31 @@ function createPineCrown(random) {
     const normal = new THREE.Vector3(Math.cos(angle) * 0.7, 0.8, Math.sin(angle) * 0.7).normalize().toArray();
     const shade = 0.6 + 0.4 * t;
     quads.add([corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1)], [normal, normal, normal, normal], [0.6 * shade, 0.6 * shade, shade, shade]);
+  }
+  return quads.build();
+}
+
+/** Päivällä latvus piirtyy taivasta vasten: neulastupsut ovat pienempiä, kiinni oksissa ja ristikkäin. Korkeus on 1. */
+function createFullPineCrown(random) {
+  const quads = new QuadBuilder();
+  const [side, rise, toward] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < 19; i++) {
+    const t = i / 18;
+    const angle = i * 2.4 + random() * 0.6;
+    const reach = 1.55 * Math.sin(Math.PI * (0.24 + 0.7 * t)) * (0.6 + random() * 0.5);
+    const y = 0.6 + 0.37 * t;
+    toward.set(Math.cos(angle), 0, Math.sin(angle));
+    const normal = [toward.x * 0.6, 0.85, toward.z * 0.6];
+    const shade = 0.62 + 0.38 * t;
+    // Pysty pinta näyttää oksan sivulta ja loiva alta: tyvi on rungossa, joten mikään ei leiju irrallaan.
+    for (const tilt of [1.35, 0.3]) {
+      const half = 0.62 + 0.5 * reach * (tilt > 1 ? 0.55 : 0.8);
+      side.set(-toward.z, 0, toward.x).multiplyScalar(tilt > 1 ? 0.25 : half).addScaledVector(toward, tilt > 1 ? half : 0);
+      rise.copy(toward).multiplyScalar(Math.cos(tilt) * half);
+      const lift = (Math.sin(tilt) * half * 0.85) / MODEL_HEIGHT;
+      const corner = (i_, j) => [toward.x * reach * 0.62 + side.x * i_ + rise.x * j, y + lift * j, toward.z * reach * 0.62 + side.z * i_ + rise.z * j];
+      quads.add([corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1)], [normal, normal, normal, normal], [0.55 * shade, 0.55 * shade, shade, shade]);
+    }
   }
   return quads.build();
 }
@@ -326,11 +355,21 @@ export function createRockMaterial(noise) {
   return material;
 }
 
-/** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset. */
-export function createForest({ samples, length }, heightAt, surfaces, { lakes = [], cabins = [], moose, ground }, snowy = false) {
+/** Kasvien kirkkaus. Yöllä kuvat ovat kirkkaampia, jotta lamppujen ulkopuolelle jäävä metsä erottuu. */
+const NIGHT_LIGHT = { needles: 3.3, leaves: 1.75, grass: 1.6, bush: 2.2 };
+const DAY_LIGHT = { needles: 3.1, leaves: 3.4, grass: 1.9, bush: 2.6 };
+const SNOWY_NIGHT = { needles: 1.55, leaves: 1.2, grass: 1.6, bush: 2.2 };
+const SNOWY_DAY = { needles: 1.5, leaves: 1.35, grass: 1.5, bush: 2.2 };
+
+/** Metsä, mökit ja liikennemerkit. snowy tekee niistä talviset, foliage 'autumn' antaa pilviselle päivälle ruskan, ja kirkkaalla (sun.clear) puut heittävät varjon. */
+export function createForest({ samples, length }, heightAt, surfaces, { lakes = [], cabins = [], moose, ground, foliage, sun }, snowy = false) {
+  const autumn = foliage === 'autumn';
+  const clear = Boolean(sun?.clear);
+  const day = Boolean(sun);
   const random = createRandom(7);
   const textures = createPlantTextures(snowy);
-  const brightness = snowy ? 1.55 : 3.3;
+  const light = snowy ? (day ? SNOWY_DAY : SNOWY_NIGHT) : day ? DAY_LIGHT : NIGHT_LIGHT;
+  const brightness = light.needles;
   const homes = cabins.map(([place, side, offset]) => {
     const spot = roadside(samples[Math.round(place * samples.length)], side, offset);
     const toRoad = [Math.cos(spot.turn), -Math.sin(spot.turn)];
@@ -355,16 +394,27 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     birchTrunk: { geometry: new THREE.CylinderGeometry(0.035, 0.17, 0.95, 7, 1, true).translate(0, 0.475, 0), material: createTrunkMaterial({ map: textures.bark }) },
     pineTrunk: { geometry: createPineTrunk(), material: createTrunkMaterial({ vertexColors: true }) },
     pine: { geometry: createPineCrown(random), material: createFoliageMaterial(textures.tuft, brightness) },
-    birch: { geometry: createBirchCrown(random), material: createFoliageMaterial(textures.leaves, snowy ? 1.2 : 1.75) },
+    birch: { geometry: createBirchCrown(random), material: createFoliageMaterial(textures.leaves, light.leaves) },
     distant: { geometry: createCrossedCards(2, 2.5, 0.45), material: createFoliageMaterial(textures.distant, brightness, [0, 3, 4]) },
     distantPine: { geometry: createCrossedCards(2, 2.6, 0.75), material: createFoliageMaterial(textures.distant, brightness, [3, 1, 4]) },
     sapling: { geometry: createCrossedCards(2, 0.55, 0.4), material: createFoliageMaterial(textures.distant, brightness, [0, 3, 4]) },
-    grass: { geometry: createCrossedCards(2, 0.8, 0.35), material: createFoliageMaterial(textures.grass, 1.6) },
-    bush: { geometry: createCrossedCards(3, 0.95, 0.3), material: createFoliageMaterial(textures.bush, 2.2) },
+    grass: { geometry: createCrossedCards(2, 0.8, 0.35), material: createFoliageMaterial(textures.grass, light.grass) },
+    bush: { geometry: createCrossedCards(3, 0.95, 0.3), material: createFoliageMaterial(textures.bush, light.bush) },
     rock: { geometry: createRock(random), material: createRockMaterial(surfaces.noise) },
   };
+  if (autumn) {
+    const map = createAutumnTreeTexture();
+    kinds.leafy = { geometry: createCrossedCards(2, 3.4, 0.6), material: createFoliageMaterial(map, 1.7, [0, 2, DAY_SPRITES]) };
+    kinds.shrub = { geometry: createCrossedCards(3, 0.72, 0.45), material: createFoliageMaterial(map, 1.5, [2, 1, DAY_SPRITES]) };
+    kinds.distantPine.geometry.dispose();
+    kinds.distantPine = { geometry: createCrossedCards(2, 3, 0.75), material: createFoliageMaterial(map, light.needles, [3, 1, DAY_SPRITES]) };
+  }
+  if (day) {
+    kinds.pine.geometry.dispose();
+    kinds.pine.geometry = createFullPineCrown(createRandom(61));
+  }
   const createChunk = () => ({
-    trunk: [], detailed: [], birchTrunk: [], birch: [], pineTrunk: [], pine: [], distant: [], distantPine: [], sapling: [], grass: [], bush: [], rock: [],
+    trunk: [], detailed: [], birchTrunk: [], birch: [], pineTrunk: [], pine: [], distant: [], distantPine: [], sapling: [], grass: [], bush: [], rock: [], leafy: [], shrub: [],
   });
   const chunks = Array.from({ length: Math.round(length / CHUNK_LENGTH) }, createChunk);
   const chunkAt = (index) => chunks[Math.floor((index / samples.length) * chunks.length)];
@@ -389,6 +439,12 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
   }
   const tint = (hue, saturation, lightness) => new THREE.Color().setHSL(hue, saturation, lightness);
 
+  /** Päivän omat arvonnat: puut pysyvät samoilla paikoilla kuin yöllä. */
+  const pick = createRandom(23);
+  const shades = []; // puut, jotka varjostavat maata
+  const casters = []; // sama auringonpaisteessa
+  const autumnLeaf = (deep) => tint(0.1 + pick() * 0.06, 0.12 + pick() * 0.3, (0.72 + pick() * 0.2) * deep);
+
   const density = snowy ? WINTER : 1;
   plant(length * TREES * density, CLEARANCE + (snowy ? 1.5 : 0), 60, 3, (chunk, beyond) => {
     const width = 0.85 + random() * 0.45;
@@ -398,8 +454,26 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     const deep = 1 - (snowy ? 0.35 : 0.62) * Math.min(beyond / 34, 1);
     const item = { matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.1, 0.12, (0.5 + random() * 0.32) * deep) };
     const kind = random();
-    if (beyond < DETAILED_REACH && kind < BIRCH_SHARE) {
-      item.color = tint(0.1 + random() * 0.07, snowy ? 0 : 0.22, (0.5 + random() * 0.35) * deep);
+    if (autumn) {
+      const { x, z } = dummy.position;
+      const birch = kind < BIRCH_SHARE;
+      item.color = birch
+        ? autumnLeaf(1 - 0.3 * Math.min(beyond / 34, 1))
+        : tint(0.21 + pick() * 0.12, 0.1 + pick() * 0.12, (0.5 + pick() * 0.34) * (1 - 0.4 * Math.min(beyond / 34, 1)));
+      shades.push({ x, z, height: dummy.scale.y, radius: 2.5 * width, density: birch ? 0.4 : 0.62, leaves: birch ? 0.9 : 0 });
+      if (birch && beyond >= DETAILED_REACH) {
+        chunk.leafy.push(item);
+        return;
+      }
+    }
+    const near = beyond < DETAILED_REACH;
+    if (clear) {
+      const { x, z } = dummy.position;
+      casters.push({ x, z, height: dummy.scale.y, width, kind: near && kind < BIRCH_SHARE ? 'birch' : kind > 1 - PINE_SHARE ? 'pine' : 'spruce' });
+    }
+    if (near && kind < BIRCH_SHARE) {
+      const night = tint(0.1 + random() * 0.07, snowy ? 0 : 0.22, (0.5 + random() * 0.35) * deep);
+      if (!autumn) item.color = night;
       chunk.birch.push(item);
       chunk.birchTrunk.push(item);
     } else if (kind > 1 - PINE_SHARE) {
@@ -419,7 +493,9 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     const height = 0.9 + random() ** 2 * 3;
     dummy.scale.set(height * 0.75, height, height * 0.75);
     dummy.updateMatrix();
-    chunk.sapling.push({ matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.14, 0.18, 0.5 + random() * 0.3) });
+    const item = { matrix: dummy.matrix.clone(), color: tint(0.2 + random() * 0.14, 0.18, 0.5 + random() * 0.3) };
+    if (autumn && pick() < 0.5) chunk.shrub.push({ ...item, color: tint(0.045 + pick() ** 0.6 * 0.12, 0.2 + pick() * 0.3, 0.55 + pick() * 0.25) });
+    else chunk.sapling.push(item);
   });
   // Vastarannan metsä
   const shores = [];
@@ -434,6 +510,19 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
       dummy.scale.set(1, 8 + random() * 9, 1);
       dummy.updateMatrix();
       shore.distant.push({ matrix: dummy.matrix.clone(), color: tint(0.3, 0.12, 0.8 + random() * 0.2) });
+    }
+    for (let i = 0; day && i < DAY_SHORE; i++) {
+      const angle = pick() * Math.PI * 2;
+      const reach = lake.radius + 7 + pick() * 46;
+      const [x, z] = [lake.x + Math.cos(angle) * reach, lake.z + Math.sin(angle) * reach];
+      if (!isClear(x, z, 34)) continue;
+      dummy.position.set(x, heightAt(x, z) - 0.1, z);
+      dummy.scale.set(1.1, 9 + pick() * 9, 1.1);
+      dummy.updateMatrix();
+      const matrix = dummy.matrix.clone();
+      const kind = pick();
+      if (autumn && kind < 0.3) shore.leafy.push({ matrix, color: autumnLeaf(0.9) });
+      else shore[kind > 0.8 ? 'distantPine' : 'distant'].push({ matrix, color: tint(0.24 + pick() * 0.1, 0.12, 0.6 + pick() * 0.25) });
     }
     shores.push(shore);
   }
@@ -473,11 +562,38 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     chunkAt(along % samples.length).bush.push({ matrix: dummy.matrix.clone(), color: tint(0.1 + random() * 0.12, 0.2, 0.34 + random() * 0.24) });
   }
 
+  if (day) {
+    // Yöllä pimeään katoava metsän sisus täyttyy, jottei puiden välistä näy paljasta maata.
+    plant(length * DAY_FILL, CLEARANCE + 30, 62, 3, (chunk, beyond) => {
+      const width = 0.95 + pick() * 0.5;
+      dummy.scale.set(width, 10 + pick() * 9, width);
+      dummy.updateMatrix();
+      const kind = pick();
+      const matrix = dummy.matrix.clone();
+      if (clear) casters.push({ x: dummy.position.x, z: dummy.position.z, height: dummy.scale.y, width, kind: 'spruce' });
+      if (autumn && kind < BIRCH_SHARE) chunk.leafy.push({ matrix, color: autumnLeaf(0.72) });
+      else chunk[kind > 1 - PINE_SHARE ? 'distantPine' : 'distant'].push({ matrix, color: tint(0.21 + pick() * 0.12, 0.12, (snowy ? 0.5 : 0.34) + pick() * 0.2) });
+    });
+  }
+
   const group = new THREE.Group();
-  if (homes.length) group.add(repeatModel(buildModel(MODELS.cabin(snowy)), createPropMaterial(), homes));
+  if (autumn) {
+    const canopy = createCanopy(samples, shades, sun.from);
+    surfaces.setCanopy(canopy);
+    group.userData.canopy = canopy;
+  }
+  if (clear) {
+    for (const { x, z } of homes) casters.push({ x, z, height: 5.4, kind: 'house' });
+    const shade = createSunShade(samples, casters, sun.from, heightAt);
+    surfaces.setCanopy(shade);
+    group.userData.sunShade = shade;
+  }
+  if (homes.length) group.add(repeatModel(buildModel(MODELS.cabin(snowy, !day)), createPropMaterial(false, day ? surfaces.noise : null), homes));
   if (snowy) {
     const snow = new THREE.MeshLambertMaterial({ color: ground.color });
-    group.add(new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4, look: 'snow' })));
+    const banks = new THREE.Mesh(createSnowbanks(samples, random), surfaces.apply(snow, { wetness: 0, grain: 0.4, look: 'snow' }));
+    banks.receiveShadow = day;
+    group.add(banks);
   }
   group.add(createRoadsigns({ samples }, { snowy, moose }));
   for (const chunk of [...chunks, ...shores]) {
@@ -493,7 +609,7 @@ export function createForest({ samples, length }, heightAt, surfaces, { lakes = 
     const near = [];
     for (const [kind, items] of Object.entries(chunk)) {
       if (items.length === 0) continue;
-      if (kind.startsWith('distant') || kind === 'birch') group.add(build(kind, items));
+      if (kind.startsWith('distant') || kind === 'birch' || kind === 'leafy') group.add(build(kind, items));
       else near.push(build(kind, items));
     }
     // Kaukaa katsottuna lähipuutkin ovat kuvapintoja.

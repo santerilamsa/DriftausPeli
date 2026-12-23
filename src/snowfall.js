@@ -4,6 +4,50 @@ import { HEADLIGHT } from './headlights.js';
 const FLAKES = 2400;
 const BOX = 34; // hiutaleet kiertävät kameran ympärillä tämän kokoisessa kuutiossa
 
+const GLINTS = 420;
+const FROST_BOX = 20;
+
+/** Kirkkaan pakkaspäivän ilmassa leijuvat jääkiteet. Ne välähtävät hetken kerrallaan, kirkkaimmin aurinkoa päin. */
+export function createFrost({ from }) {
+  const seeds = Float32Array.from({ length: GLINTS * 3 }, () => Math.random() * FROST_BOX);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, toSun: { value: new THREE.Vector3(...from).normalize() } },
+    vertexShader: /* glsl */ `
+      uniform float time;
+      uniform vec3 toSun;
+      varying float vGlint;
+      void main() {
+        vec3 fall = vec3(time * 0.22, -time * (0.10 + 0.10 * fract(position.x)), 0.25 * sin(time * 0.3 + position.x));
+        vec3 p = mod(position + fall - cameraPosition, ${FROST_BOX.toFixed(1)}) - ${(FROST_BOX / 2).toFixed(1)};
+        vec4 view = viewMatrix * vec4(p + cameraPosition, 1.0);
+        gl_Position = projectionMatrix * view;
+        gl_PointSize = clamp(14.0 / -view.z, 1.5, 3.2);
+        float toward = max(dot(normalize(p), toSun), 0.0);
+        float turn = max(sin(time * (1.4 + fract(position.y) * 1.8) + position.z * 9.0), 0.0);
+        vGlint = pow(turn, 14.0) * (0.25 + 0.75 * toward * toward) * smoothstep(${(FROST_BOX / 2).toFixed(1)}, 5.0, length(p)) * smoothstep(1.0, 2.5, -view.z);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vGlint;
+      void main() {
+        gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * vGlint * smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)), 1.0);
+      }
+    `,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 3;
+  return {
+    object: points,
+    update(dt) {
+      material.uniforms.time.value += dt;
+    },
+  };
+}
+
 /** Lumisade, jonka liike lasketaan kokonaan näytönohjaimella. */
 export function createSnowfall() {
   const seeds = Float32Array.from({ length: FLAKES * 3 }, () => Math.random() * BOX);

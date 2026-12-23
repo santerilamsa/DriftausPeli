@@ -19,10 +19,39 @@ const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
 const FRONT_PARTS = ['WheelFL', 'WheelFR', 'CaliperFL', 'CaliperFR'];
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
 const TAIL_LIGHTS = [-0.5, 0.5].map((x) => new THREE.Vector3(x, 0.73, 2.33));
+const HEAD_GLOW = 0.8;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
-/** Pieni valostudio, josta maalipinta, lasit ja vanteet saavat heijastuksensa. */
+function toEnvironment(renderer, studio, blur) {
+  const generator = new THREE.PMREMGenerator(renderer);
+  const { texture } = generator.fromScene(studio, blur);
+  generator.dispose();
+  return texture;
+}
+
+/** Pilvinen taivas, metsän reuna ja märkä maa: päivällä valo tulee joka puolelta. */
+function createDayReflections(renderer) {
+  const dome = new THREE.SphereGeometry(20, 24, 16);
+  const position = dome.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  const [ground, wood, sky] = [new THREE.Color(0.05, 0.05, 0.047), new THREE.Color(0.09, 0.1, 0.085), new THREE.Color(0.36, 0.4, 0.43)];
+  const color = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const up = position.getY(i) / 20;
+    color.lerpColors(ground, wood, THREE.MathUtils.smoothstep(up, -0.2, 0)).lerp(sky, THREE.MathUtils.smoothstep(up, 0.15, 0.5)).toArray(colors, i * 3);
+  }
+  dome.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const studio = new THREE.Scene();
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+  studio.add(new THREE.Mesh(dome, material));
+  const texture = toEnvironment(renderer, studio, 0);
+  dome.dispose();
+  material.dispose();
+  return texture;
+}
+
+/** Pieni valostudio, josta maalipinta, lasit ja vanteet saavat yöllä heijastuksensa. */
 function createReflections(renderer) {
   const studio = new THREE.Scene();
   studio.background = new THREE.Color(0x0a1220);
@@ -40,10 +69,7 @@ function createReflections(renderer) {
   panel(0x7f9fd0, 1.2, 16, 2, 0, 2.5, 10);
   panel(0x7f9fd0, 1, 16, 2, 0, 2.5, -10);
 
-  const generator = new THREE.PMREMGenerator(renderer);
-  const { texture } = generator.fromScene(studio, 0.02);
-  generator.dispose();
-  return texture;
+  return toEnvironment(renderer, studio, 0.02);
 }
 
 function createGradient(width, height, draw) {
@@ -83,6 +109,7 @@ function createTailGlow(map) {
   const material = new THREE.SpriteMaterial({
     map, color: 0xff2a14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   });
+  let power = 0.55;
   const glow = new THREE.Group();
   for (const place of TAIL_LIGHTS) {
     const sprite = new THREE.Sprite(material);
@@ -92,21 +119,21 @@ function createTailGlow(map) {
   }
   return {
     object: glow,
+    setDaylight(on) {
+      power = on ? 0.16 : 0.55;
+    },
     set(strength) {
-      material.opacity = 0.55 * strength;
+      material.opacity = power * strength;
       glow.children.forEach((sprite) => sprite.scale.setScalar(1.1 + 0.5 * strength));
     },
   };
 }
 
 /** Ajovalojen hehku umpioiden kohdalla. Edestä katsottuna se on kirkkain. */
-function createHeadGlow(map, model) {
+function createHeadGlow(material, model) {
   const box = new THREE.Box3();
   model.traverse((object) => {
     if (object.isMesh && object.material.name === 'head') box.expandByObject(object);
-  });
-  const material = new THREE.SpriteMaterial({
-    map, color: 0xdfeaff, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   });
   return [-1, 1].map((side) => {
     const sprite = new THREE.Sprite(material);
@@ -174,8 +201,16 @@ function readParts(model, frontSpin, rearSpin) {
  */
 export function createCar(renderer, noise, surroundings, prepare) {
   const loader = new GLTFLoader();
-  const envMap = createReflections(renderer);
+  const nightMap = createReflections(renderer);
+  let dayMap = null; // tehdään vasta, kun päivää ajetaan
+  let envMap = nightMap;
+  const mirrors = new Set(); // materiaalit, joiden ympäristö vaihtuu vuorokaudenajan mukana
+  // Päivällä yleisvalo valaisee maalin jo valmiiksi, joten ympäristön osuus on pienempi.
+  const shineOf = ({ name, userData }) => userData.shine * (envMap !== nightMap && MIRRORS[name] ? 0.2 : 1);
   const glowMap = createGlowMap();
+  const headGlow = new THREE.SpriteMaterial({
+    map: glowMap, color: 0xdfeaff, opacity: HEAD_GLOW, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
   const frontSpin = new THREE.Quaternion();
   const rearSpin = new THREE.Quaternion();
   const turn = new THREE.Quaternion();
@@ -189,10 +224,12 @@ export function createCar(renderer, noise, surroundings, prepare) {
       if (!object.isMesh) return;
       const { material } = object;
       material.envMap = envMap;
+      mirrors.add(material);
       if (material.name === 'paint') {
         material.roughness = 0.15;
-        material.envMapIntensity = 1;
       }
+      material.userData.shine ??= material.name === 'paint' ? 1 : material.envMapIntensity;
+      material.envMapIntensity = shineOf(material);
       if (DIRTY_MATERIALS.has(material.name) && !material.userData.dirty) {
         material.userData.dirty = true;
         addDirt(material, noise);
@@ -209,7 +246,7 @@ export function createCar(renderer, noise, surroundings, prepare) {
       }
     });
     prepare(model);
-    model.getObjectByName('Body').add(...createHeadGlow(glowMap, model));
+    model.getObjectByName('Body').add(...createHeadGlow(headGlow, model));
     return readParts(model, frontSpin, rearSpin);
   }
 
@@ -220,6 +257,18 @@ export function createCar(renderer, noise, surroundings, prepare) {
   const shadow = createContactShadow();
   car.add(shadow, tailGlow.object);
   let brakeLight = 0;
+
+  /** Päivällä maali ja lasit peilaavat pilvistä taivasta, ja ajovalot näkyvät vain himmeinä. */
+  function setDaylight(on) {
+    if (on) dayMap ??= createDayReflections(renderer);
+    envMap = on ? dayMap : nightMap;
+    for (const material of mirrors) {
+      material.envMap = envMap;
+      material.envMapIntensity = shineOf(material);
+    }
+    headGlow.opacity = on ? 0.3 : HEAD_GLOW;
+    tailGlow.setDaylight(on);
+  }
 
   /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
   async function show(id) {
@@ -275,5 +324,5 @@ export function createCar(renderer, noise, surroundings, prepare) {
     for (const part of [parts?.model, shadow, tailGlow.object]) if (part) part.visible = visible;
   }
 
-  return { object: car, setVisible, show, applyVehicle, tailLights };
+  return { object: car, setVisible, setDaylight, show, applyVehicle, tailLights };
 }

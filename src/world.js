@@ -14,21 +14,31 @@ import { planMountain } from './mountainPlan.js';
 import { createRainfall } from './rainfall.js';
 import { createRandom } from './random.js';
 import { createGround, createRoad } from './road.js';
-import { createSnowfall } from './snowfall.js';
+import { createFrost, createSnowfall } from './snowfall.js';
 import { createHeightField, createTerrainTiles } from './terrain.js';
 import { trackOf } from './track.js';
 import { tunnelRange } from './tunnel.js';
 
 const LANE = 2.6; // oikean kaistan keskikohta
+const OPEN_AIR = { shade: 0, roof: 0 };
+
+/** Tasaisen lumen väri päivänvalossa. */
+function litSnow({ ground, ambient, sun }) {
+  const light = new THREE.Color(ambient.sky).multiplyScalar(ambient.intensity);
+  light.add(new THREE.Color(sun.color).multiplyScalar(sun.light * new THREE.Vector3(...sun.from).normalize().y));
+  return light.multiply(new THREE.Color(ground.color)).multiplyScalar(1 / Math.PI);
+}
 
 /** Rakentaa kentän: tien, maiseman, valot ja reunat. */
 export function createWorld(level, surfaces) {
   const { theme } = level;
+  const day = Boolean(theme.sun);
+  surfaces.setDaylight(day, Boolean(theme.sun?.clear));
   const track = trackOf(level);
   const racing = theme.scenery === 'circuit';
   const plan = racing ? planCircuit(track, createRandom(9), theme) : null;
   const mountain = theme.scenery === 'mountain' ? planMountain(track) : null;
-  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps);
+  const lamps = createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, (plan ?? mountain)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -39,17 +49,17 @@ export function createWorld(level, surfaces) {
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
     ?? (wooded ? createForest(track, heightAt, surfaces, theme, snowy) : createHarbour(track, surfaces, theme));
-  const snowfall = snowy ? createSnowfall() : null;
+  const snowfall = snowy ? (day ? createFrost(theme.sun) : createSnowfall()) : null;
   const rainfall = theme.rain ? createRainfall(theme.rain) : null;
   const [roofFrom, roofTo] = tunnelRange(theme.tunnel, track.samples.length);
   const roofed = track.samples.slice(roofFrom, roofTo);
   const object = new THREE.Group();
   const sky = createSky(theme, surfaces.noise);
-  const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0));
+  const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0, { day, haze: theme.haze, snow: day && snowy ? litSnow(theme) : null }));
   for (const lake of lakes) object.add(lake.object);
+  const road = createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
   object.add(
-    sky, ...(mountain ? [] : [createGround(surfaces, theme.ground, terrain)]), createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground),
-    scenery, createFinishLine(track), lamps.object,
+    sky, ...(mountain ? [] : [createGround(surfaces, theme.ground, terrain)]), road, scenery, createFinishLine(track), lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
   if (rainfall) object.add(rainfall.object);
@@ -59,11 +69,17 @@ export function createWorld(level, surfaces) {
     part.matrixAutoUpdate = false;
   });
 
+  const { sunShade, interior } = scenery.userData;
   const { position, right, tangent } = track.samples[0];
   return {
     object,
     track,
+    day,
     lamps,
+    /** Osat, joihin tunnelin valot osuvat päivälläkin. */
+    indoors: interior ? [road, interior] : [],
+    /** Auringon varjo ja katto (0…1) auton kohdalla. */
+    shadeAt: (place) => sunShade?.at(place) ?? OPEN_AIR,
     updateWeather(dt, { x, z }) {
       wind.value = (wind.value + dt) % 3600;
       snowfall?.update(dt);
@@ -81,6 +97,8 @@ export function createWorld(level, surfaces) {
     },
     dispose() {
       city?.dispose();
+      scenery.userData.canopy?.dispose();
+      sunShade?.dispose();
       object.traverse((part) => {
         part.geometry?.dispose();
         part.material?.map?.dispose();

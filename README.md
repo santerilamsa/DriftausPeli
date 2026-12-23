@@ -1,6 +1,6 @@
 # DriftausPeli
 
-Selaimessa pyörivä 3D-driftauspeli: kuusi yöllistä kenttää, katuvalot ja sivuluisu.
+Selaimessa pyörivä 3D-driftauspeli: kuusi yöllistä kenttää, katuvalot ja sivuluisu. Metsätiellä, Talvitiellä ja Vuoristossa voi ajaa myös päivällä.
 Tehty Three.js:llä ja Vitellä.
 
 https://driftaus-peli.vercel.app/

@@ -6,10 +6,11 @@ import { onlyNear } from './detail.js';
 import { createRock, createRockMaterial } from './forest.js';
 import { MOUNTAIN_MODELS, createMirrorTexture, createSignTexture } from './mountainModels.js';
 import { LAYBY, WALL, planMountain } from './mountainPlan.js';
-import { createMountainForest } from './mountainTrees.js';
+import { createMountainForest, spreadOf } from './mountainTrees.js';
 import { MODELS, buildModel, byArea, createPropMaterial, repeatModel } from './props.js';
 import { createRandom } from './random.js';
 import { EDGE_OFFSET, ROAD_WIDTH } from './road.js';
+import { createSunShade } from './sunShade.js';
 
 const CHUNK = 40; // näytepisteitä yhdessä tien vieruksen lohkossa
 const CELL = 5; // maastoruudun leveys (m)
@@ -190,8 +191,25 @@ function createRails({ samples }, runs) {
   return group;
 }
 
-/** Tunneli harjanteen läpi: holvi, suuaukkojen otsat ja päällä oleva maa. */
-function createTunnel(shape, material, earth, lampColor) {
+/** Päivänvalo ei yllä tunneliin kuin suuaukoista: valo hiipuu pinnassa, jonka uv.x on matka tunnelin alusta. */
+function dimInside(material, length) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vInside;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvInside = min(uv.x, ${length.toFixed(1)} - uv.x);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vInside;')
+      .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
+        irradiance *= 0.05 + 0.75 * exp(-max(vInside, 0.0) * 0.1);
+        reflectedLight.directDiffuse *= 0.35 * exp(-max(vInside, 0.0) * 0.5);
+      `);
+  };
+  material.customProgramCacheKey = () => `inside-${length.toFixed(1)}`;
+  return material;
+}
+
+/** Tunneli harjanteen läpi: holvi, suuaukkojen otsat ja päällä oleva maa. Sisäpinnat ovat ryhmässä userData.interior. */
+function createTunnel(shape, material, earth, lampColor, day) {
   const { samples, tunnel: [first, last], sides, profile } = shape;
   const group = new THREE.Group();
   const run = { side: 1, first, length: last - first };
@@ -201,11 +219,15 @@ function createTunnel(shape, material, earth, lampColor) {
   const lining = new THREE.MeshLambertMaterial({ color: 0x8b8d8a, emissive: 0x2b241b, side: THREE.DoubleSide });
   // Betoninen reunus on pientareen soran päällä.
   const floor = [[ROAD_WIDTH / 2 + 0.2, 0.05], [EDGE_OFFSET + 0.4, 0.05]];
-  const concrete = new THREE.MeshLambertMaterial({ color: 0x4f4c45 });
-  group.add(
+  const concrete = new THREE.MeshLambertMaterial({ color: day ? 0x85817a : 0x4f4c45 });
+  if (day) for (const inner of [lining, concrete]) dimInside(inner, run.length * 1.2);
+  const interior = new THREE.Group();
+  interior.add(
     new THREE.Mesh(sweep(samples, run, arch), lining),
     new THREE.Mesh(mergeGeometries([-1, 1].map((side) => sweep(samples, { ...run, side }, floor))), concrete),
   );
+  group.add(interior);
+  group.userData.interior = interior;
 
   // Maa holvin päällä
   const steps = Array.from({ length: 17 }, (_, j) => j / 8 - 1);
@@ -254,7 +276,7 @@ function createTunnel(shape, material, earth, lampColor) {
 }
 
 /** Tasaiset kuvat: varoitusmerkit ja peilit. boards: { x, y, z, turn, size, image }. */
-function createSigns(boards, mirrors) {
+function createSigns(boards, mirrors, day) {
   const map = createSignTexture();
   const material = new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: 0x55534e, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
@@ -271,17 +293,24 @@ function createSigns(boards, mirrors) {
   return [
     repeatModel(plane, material, boards.map((board) => ({ ...board, scale: board.size, x: board.x + Math.sin(board.turn) * 0.06, z: board.z + Math.cos(board.turn) * 0.06 }))),
     pole,
-    repeatModel(new THREE.CircleGeometry(0.45, 24).rotateY(Math.PI / 2).translate(0.135, 2.6, 0), new THREE.MeshBasicMaterial({ map: createMirrorTexture() }), mirrors),
+    repeatModel(new THREE.CircleGeometry(0.45, 24).rotateY(Math.PI / 2).translate(0.135, 2.6, 0), new THREE.MeshBasicMaterial({ map: createMirrorTexture(day) }), mirrors),
   ];
 }
 
-/** Vuoristotien maisema: rinteet, seinämät, kaiteet, tunneli, metsä, esineet ja laakso. */
-export function createMountain(track, surfaces, { ground, lamps, fog }, plan = planMountain(track)) {
+/** Puiden, seinämien ja harjanteiden varjot sekä tunnelin katto. */
+function createShade({ shape, trees }, samples, sun) {
+  const casters = trees.map((tree) => ({ x: tree.x, z: tree.z, height: tree.height, width: spreadOf(tree), kind: 'spruce' }));
+  return createSunShade(samples, casters, sun.from, shape.surfaceAt, shape.tunnel);
+}
+
+/** Vuoristotien maisema: rinteet, seinämät, kaiteet, tunneli, metsä, esineet ja laakso. Päivällä (sun) paistaa aurinko. */
+export function createMountain(track, surfaces, { ground, lamps, fog, sun }, plan = planMountain(track)) {
+  const day = Boolean(sun);
   const { shape } = plan;
   const { samples } = track;
   const group = new THREE.Group();
-  const earth = createSlopeMaterial(surfaces, ground.color);
-  const wall = createWallMaterial(surfaces.noise);
+  const earth = createSlopeMaterial(surfaces, ground.color, day);
+  const wall = createWallMaterial(surfaces.noise, day);
 
   for (const geometry of [...createTerrain(shape), ...createVerges(shape)]) {
     const mesh = new THREE.Mesh(geometry, earth);
@@ -322,7 +351,13 @@ export function createMountain(track, surfaces, { ground, lamps, fog }, plan = p
   gutter.customProgramCacheKey = () => 'gutter';
   const drains = new THREE.Mesh(mergeGeometries(plan.walls.map((run) => sweep(samples, run, [[WALL - 1.0, 0.035], [WALL - 0.2, 0.035]]))), gutter);
   drains.receiveShadow = true;
-  group.add(drains, createRails(shape, plan.rails), createTunnel(shape, wall, earth, lamps));
+  const tunnel = createTunnel(shape, wall, earth, lamps, day);
+  group.add(drains, createRails(shape, plan.rails), tunnel);
+  if (day) {
+    const sunShade = createShade(plan, samples, sun);
+    surfaces.setCanopy(sunShade);
+    Object.assign(group.userData, { sunShade, interior: tunnel.userData.interior });
+  }
 
   const rock = createRock(createRandom(5));
   const boulders = createRockMaterial(surfaces.noise);
@@ -330,8 +365,8 @@ export function createMountain(track, surfaces, { ground, lamps, fog }, plan = p
 
   const props = createPropMaterial();
   const models = { ...MOUNTAIN_MODELS, sedan: MODELS.sedan, van: MODELS.van };
-  for (const [name, places] of Object.entries(plan.props)) group.add(repeatModel(buildModel(models[name]()), props, places));
-  group.add(...createSigns(plan.signs, plan.props.mirror));
-  group.add(createMountainForest(plan), createBackdrop(plan, surfaces.noise, fog));
+  for (const [name, places] of Object.entries(plan.props)) group.add(repeatModel(buildModel(models[name](!day)), props, places));
+  group.add(...createSigns(plan.signs, plan.props.mirror, day));
+  group.add(createMountainForest(plan, day), createBackdrop(plan, surfaces.noise, fog, sun));
   return group;
 }

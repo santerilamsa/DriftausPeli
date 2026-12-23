@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const PROBE_SPACING = 46; // kuvauspaikkojen väli radan varrella (m)
 const SIZE = 128;
 const EYE = 1.1; // kuvauskorkeus (m)
+const DAY_TONE = 0.66;
 const RADIUS = 26; // etäisyys, jolla ympäristön ajatellaan olevan: valot liukuvat korin yli auton liikkuessa
 
 /** Kahden lähimmän kuvauspaikan numerot ja painotus, kun auto on kohdassa progress (0…1) kierrosta. */
@@ -43,6 +44,7 @@ export const PROBES = /* glsl */ `
  * ympäristökuvia, joten ajon aikana maisemaa ei piirretä uudelleen.
  */
 export function createSurroundings(renderer, scene) {
+  let daylight = false;
   const targets = []; // kentät käyttävät samoja kuvia, ja pisin rata määrää niiden määrän
   const addTarget = () => targets.push(new THREE.WebGLCubeRenderTarget(SIZE, {
     type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
@@ -55,6 +57,8 @@ export function createSurroundings(renderer, scene) {
     placeA: { value: new THREE.Vector3() },
     placeB: { value: new THREE.Vector3() },
     probeMix: { value: 0 },
+    lampGlare: { value: 1.6 },
+    baseTone: { value: 1 },
   };
   let samples = null;
   let places = [];
@@ -76,6 +80,18 @@ export function createSurroundings(renderer, scene) {
 
   return {
     uniforms,
+
+    /** Pimeässä kirkkaat valot korostuvat autossa. Päivällä kirkas taivas ei saa polttaa maalia puhki. */
+    setDaylight(on) {
+      daylight = on;
+      uniforms.lampGlare.value = on ? -0.4 : 1.6;
+      uniforms.baseTone.value = on ? DAY_TONE : 1; // maalin oma väri pysyy syvänä taivaan heijastuksen alla
+    },
+
+    /** Maalin kirkkaus päivän varjoissa, 1 = valossa. */
+    setPaint(level) {
+      if (daylight) uniforms.baseTone.value = DAY_TONE * level;
+    },
 
     /** Uusi kenttä: kuvat otetaan uudelleen work-kutsuilla. */
     begin(track) {
@@ -122,7 +138,7 @@ export function createSurroundings(renderer, scene) {
         compile.call(material, shader, ...rest);
         Object.assign(shader.uniforms, uniforms);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${PROBES}`)
+          .replace('#include <common>', `#include <common>\n${PROBES}\nuniform float lampGlare;\nuniform float baseTone;`)
           .replace('#include <opaque_fragment>', /* glsl */ `
             {
               vec3 eyeRay = normalize(vViewPosition);
@@ -130,11 +146,11 @@ export function createSurroundings(renderer, scene) {
               vec3 at = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
               vec3 mirrored = surroundings(at, bounce, 0.0, -1000.0);
               mirrored = min(mirrored, vec3(6.0));
-              mirrored *= 1.0 + 1.6 * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
+              mirrored *= 1.0 + lampGlare * dot(mirrored, vec3(0.333)); // lamput ja neonit kirkkaina pisteinä
               float grazing = pow(1.0 - clamp(dot(normal, eyeRay), 0.0, 1.0), 5.0);
               float amount = mix(${facing.toFixed(3)}, 1.0, grazing) * ${gloss.toFixed(2)};
               vec3 shine = mirrored * amount${dirty ? ' * (1.0 - dirt)' : ''};
-              outgoingLight += shine;
+              outgoingLight = outgoingLight * baseTone + shine;
               ${clear ? 'diffuseColor.a = max(diffuseColor.a, clamp(1.4 * max(shine.r, max(shine.g, shine.b)), 0.0, 1.0));' : ''}
             }
             #include <opaque_fragment>

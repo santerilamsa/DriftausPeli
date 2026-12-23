@@ -21,6 +21,7 @@ const vertexShader = /* glsl */ `
   uniform vec3 ambientColor;
   uniform vec3 tailPosition[2];
   uniform vec3 tailColor;
+  uniform float haze;
   varying vec2 vUv;
   varying vec2 vTurn;
   varying float vAlpha;
@@ -42,7 +43,7 @@ const vertexShader = /* glsl */ `
       return;
     }
     view.xy += corner;
-    vFog = fogAmount(-view.z, center.y + corner.y);
+    vFog = fogAmount(-view.z * haze, center.y + corner.y);
     vHeight = center.y + corner.y - ground;
     vErosion = look.w;
     vTurn = vec2(c, s);
@@ -122,6 +123,7 @@ export function createSmoke(lampUniforms) {
   const uniforms = {
     map: { value: createSmokeTexture() },
     fogColor: { value: new THREE.Color() },
+    haze: { value: 1 },
     ambientColor: { value: new THREE.Color() },
     tailPosition: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     tailColor: { value: new THREE.Color() },
@@ -162,10 +164,11 @@ export function createSmoke(lampUniforms) {
 
   return {
     object: mesh,
-    /** Kentän sumun väri ja yleisvalo. */
-    setTheme(fog, light) {
+    /** Kentän sumun väri ja määrä sekä yleisvalo. shade tummentaa savua, jotta se erottuu lumesta. */
+    setTheme(fog, light, haze, shade = 1) {
+      uniforms.haze.value = haze;
       uniforms.fogColor.value.set(fog);
-      uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75);
+      uniforms.ambientColor.value.set(light.sky).multiplyScalar(light.intensity * 0.75 * shade);
     },
     clear() {
       puffs = [];

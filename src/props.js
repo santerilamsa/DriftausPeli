@@ -90,29 +90,29 @@ export const MODELS = {
     ...wheels([-1.45, 1.45], 0.35, 0.92),
     ...lights(4.64, 1.84, 0.78),
   ],
-  /** Hirsimökki, jonka etuseinä on +x-suunnassa. */
-  cabin: (snowy) => {
+  /** Hirsimökki, jonka etuseinä on +x-suunnassa. Päivällä (lit = false) ikkunoista heijastuu taivas. */
+  cabin: (snowy, lit = true) => {
     const [red, white, warm] = [0x7c2a1e, 0xc8c4ba, 0xffa64a];
     const roof = snowy ? 0xdfe8f4 : 0x2c2b2d;
     const pane = (position, size) => [
       box([0.06, size[1] + 0.24, size[0] + 0.24], position, white),
-      box([0.1, size[1], size[0]], position, 0x000000, { glow: warm, power: 1.25 }),
+      box([0.1, size[1], size[0]], position, lit ? 0x000000 : 0x4b575d, { glow: warm, power: lit ? 1.25 : 0 }),
       box([0.13, size[1], 0.06], position, white),
       box([0.13, 0.06, size[0]], position, white),
     ];
-    const logs = Array.from({ length: 9 }, (_, i) => box([6.1, 0.24, 8.1], [0, 0.55 + i * 0.3, 0], red, { glow: 0xff5a20, power: 0.012 }));
+    const logs = Array.from({ length: 9 }, (_, i) => box([6.1, 0.24, 8.1], [0, 0.55 + i * 0.3, 0], red, { glow: 0xff5a20, power: lit ? 0.012 : 0 }));
     return [
       box([5.9, 7, 7.9], [0, -0.2, 0], 0x4a1a13), ...logs,
       box([6.4, 3, 8.4], [0, -1.3, 0], 0x4c4d4e),
       ...[-1, 1].flatMap((i) => [-1, 1].map((j) => box([0.3, 3, 0.3], [i * 3, 1.7, j * 4], white))),
       // Harjakatto ja päätykolmiot
-      ...[-1, 1].map((side) => box([4.1, 0.22, 9.4], [side * 1.75, 4.05, 0], roof, { rz: -side * 0.62, glow: 0x5a78a8, power: snowy ? 0 : 0.05 })),
+      ...[-1, 1].map((side) => box([4.1, 0.22, 9.4], [side * 1.75, 4.05, 0], roof, { rz: -side * 0.62, glow: 0x5a78a8, power: snowy || !lit ? 0 : 0.05 })),
       ...(snowy ? [] : [box([0.4, 0.14, 9.5], [0, 5.24, 0], 0x1c1c1e)]),
       ...pane([3.06, 1.85, -2.5], [1.5, 1.2]), ...pane([3.06, 1.85, 2.5], [1.5, 1.2]),
       box([0.1, 2.1, 1.05], [3.08, 1.45, 0], 0x3a4a3c), box([0.06, 2.3, 1.3], [3.05, 1.5, 0], white),
-      box([1.5, 0.18, 2.4], [3.8, 0.4, 0], 0x6e5b46, { glow: 0xffa050, power: 0.12 }), box([1.7, 0.12, 2.8], [3.8, 2.85, 0], roof, { rz: -0.18 }),
+      box([1.5, 0.18, 2.4], [3.8, 0.4, 0], 0x6e5b46, { glow: 0xffa050, power: lit ? 0.12 : 0 }), box([1.7, 0.12, 2.8], [3.8, 2.85, 0], roof, { rz: -0.18 }),
       ...[-1, 1].map((side) => box([0.12, 2.3, 0.12], [4.45, 1.6, side * 1.2], white)),
-      box([0.14, 0.2, 0.14], [3.2, 2.35, 0.75], 0xffffff, { glow: 0xffc878, power: 4 }),
+      box([0.14, 0.2, 0.14], [3.2, 2.35, 0.75], 0xffffff, { glow: 0xffc878, power: lit ? 4 : 0 }),
       box([0.7, 1.5, 0.7], [-0.9, 5.3, 1.8], 0x6b4337), box([0.86, 0.14, 0.86], [-0.9, 6.08, 1.8], snowy ? 0xe8eef6 : 0x39312e),
     ];
   },
@@ -194,8 +194,11 @@ export const MODELS = {
 
 export const buildModel = (parts) => mergeGeometries(parts);
 
-/** Yhteinen materiaali pikkuesineille. glossy lisää autojen maaliin kadun valojen kiillon. */
-export function createPropMaterial(glossy = false) {
+/**
+ * Yhteinen materiaali pikkuesineille. glossy lisää autojen maaliin kadun valojen kiillon. weather on kohina,
+ * jolla päivänvalossa näkyvä maali haalistuu ja seinän alaosa likaantuu.
+ */
+export function createPropMaterial(glossy = false, weather = null) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -214,8 +217,26 @@ export function createPropMaterial(glossy = false) {
           outgoingLight += fresnel * (shops * windows * vec3(1.5, 1.15, 0.85) + vec3(0.03, 0.03, 0.05) * step(0.0, bounce.y));
         }
         #include <opaque_fragment>` : '#include <opaque_fragment>');
+    if (!weather) return;
+    shader.uniforms.weather = { value: weather };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nuniform sampler2D weather;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        // Laudan syyt kulkevat vaakaan, sateen valumat pystyyn ja sammal kasvaa katolla.
+        float along = vSpot.z + vSpot.x;
+        float grain = texture2D(weather, vec2(along * 0.11, vSpot.y * 2.3)).r;
+        float runs = texture2D(weather, vec2(along * 0.9, vSpot.y * 0.09)).r;
+        float patchy = texture2D(weather, vec2(along * 0.13, vSpot.y * 0.21)).g;
+        diffuseColor.rgb *= (0.62 + 0.45 * grain + 0.32 * runs) * (0.72 + 0.56 * patchy);
+        diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.1, 1.3, vSpot.y + 0.8 * (runs - 0.5));
+        float roof = smoothstep(3.0, 3.2, vSpot.y) * smoothstep(0.2, 0.1, max(diffuseColor.r, diffuseColor.g));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.056, 0.036) * (0.7 + 0.7 * grain), 0.75 * roof * smoothstep(0.36, 0.72, 0.55 * texture2D(weather, vec2(vSpot.z, vSpot.x) * 0.31).r + 0.5 * runs));
+      `);
   };
-  material.customProgramCacheKey = () => `prop-${glossy}`;
+  material.customProgramCacheKey = () => `prop-${glossy}-${Boolean(weather)}`;
   return material;
 }
 

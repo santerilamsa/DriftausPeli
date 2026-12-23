@@ -89,8 +89,8 @@ function createHaloMaterial(map, color) {
   return material;
 }
 
-/** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). */
-export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null) {
+/** spots antaa valaisinten paikat [{ i, side, offset, drop, inside }], muuten ne seisovat tasavälein vuorotellen kummallakin puolella. Tunnelissa (inside) valo tulee katosta, joten siellä lampuilla ei ole tolppaa. drop laskee valoa alemmas (m). lit = false sammuttaa valot päiväksi, mutta tunnelissa ne palavat aina. */
+export function createLamps({ samples }, lampColor, tunnel, style = 'street', spots = null, lit = true) {
   const { spacing, height, offset, arm, aim, halo, brightness } = STYLES[style];
   const group = new THREE.Group();
   const places = [];
@@ -124,8 +124,7 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
     return mesh;
   };
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  const bulbs = new THREE.MeshBasicMaterial({ color: lampColor });
-  const glowTexture = createGlowTexture();
+  const bulbs = lit ? new THREE.MeshBasicMaterial({ color: lampColor }) : new THREE.MeshLambertMaterial({ color: 0xa9b0b2 });
   if (style === 'flood') {
     repeat(new THREE.CylinderGeometry(0.11, 0.24, height + 0.9, 8), metal, 0, height / 2 + 0.45);
     repeat(new THREE.CylinderGeometry(0.42, 0.46, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x86857f }), 0, 0.35);
@@ -146,21 +145,26 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
     repeat(new THREE.CylinderGeometry(0.07, 0.11, height, 8), metal, 0, height / 2);
     repeat(new THREE.BoxGeometry(arm, 0.09, 0.09), metal, arm / 2, height);
     repeat(new THREE.BoxGeometry(0.8, 0.1, 0.28), bulbs, arm, height - 0.06, true);
-    const beam = repeat(
-      new THREE.CylinderGeometry(0.3, 4.4, height - 0.2, 28, 1, true), createBeamMaterial(lampColor), arm + 0.6, height / 2 - 0.05, true,
-    );
-    beam.renderOrder = 1;
+    if (lit) {
+      const beam = repeat(
+        new THREE.CylinderGeometry(0.3, 4.4, height - 0.2, 28, 1, true), createBeamMaterial(lampColor), arm + 0.6, height / 2 - 0.05, true,
+      );
+      beam.renderOrder = 1;
+    }
   }
 
-  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(halo, halo), createHaloMaterial(glowTexture, lampColor), standing.length);
-  const head = new THREE.Vector3();
-  standing.forEach((matrix, i) => {
-    head.set(arm, height - 0.06, 0).applyMatrix4(matrix);
-    halos.setMatrixAt(i, new THREE.Matrix4().setPosition(head));
-    halos.setColorAt(i, tones[i]);
-  });
-  halos.frustumCulled = false;
-  group.add(halos);
+  if (lit) {
+    const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(halo, halo), createHaloMaterial(createGlowTexture(), lampColor), standing.length);
+    const head = new THREE.Vector3();
+    standing.forEach((matrix, i) => {
+      head.set(arm, height - 0.06, 0).applyMatrix4(matrix);
+      halos.setMatrixAt(i, new THREE.Matrix4().setPosition(head));
+      halos.setColorAt(i, tones[i]);
+    });
+    halos.frustumCulled = false;
+    group.add(halos);
+  }
+  const indoors = places.filter((matrix) => !standing.includes(matrix));
   const heads = places.map((matrix) => ({
     light: lightOf(matrix),
     target: new THREE.Vector3(arm + aim, 0, 0).applyMatrix4(matrix),
@@ -173,12 +177,17 @@ export function createLamps({ samples }, lampColor, tunnel, style = 'street', sp
 
   return {
     object: group,
+    lit,
 
     /** Lamppujen paikat. */
     positions: heads.map(({ light }) => light),
 
+    /** Palavien lamppujen paikat. */
+    burning: (lit ? places : indoors).map(lightOf),
+
     /** Lamput, joiden heijastukset näkyvät auton edessä märässä tiessä. */
     reflections({ x, z, heading }, count) {
+      if (!lit) return [];
       const nearest = byDistance(x - Math.sin(heading) * VIEW_AHEAD, z - Math.cos(heading) * VIEW_AHEAD);
       const { distance: next } = nearest[count];
       return nearest.slice(0, count).map(({ head, distance }) => ({
