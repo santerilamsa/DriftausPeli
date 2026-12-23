@@ -141,15 +141,18 @@ export const LEVELS = [
       scenery: 'city',
       tunnel: [0.515, 0.603], // osuus kierroksesta
       square: { x: -193, z: -98, radius: 35.5 }, // aukio, jonka rata kiertää
-      fog: 0x1b1728,
-      sky: { zenith: 0x090a18, hills: 0, aurora: 0, city: 1, overcast: 1 },
+      offices: [[0.024, 1], [0.121, -1], [0.285, -1], [0.63, 1], [0.777, -1], [0.885, 1]], // punatiiliset toimitalot: osuus kierroksesta ja puoli
+      priceBoards: [[0.044, 1], [0.143, -1], [0.612, 1], [0.868, 1]],
+      cranes: [[0.09, -1, 2.4], [0.33, -1, 0.7], [0.7, 1, 3.6]], // viimeisenä puomin suunta
+      fog: 0x14131c,
+      sky: { zenith: 0x05060d, hills: 0, aurora: 0, city: 1, overcast: 1 },
       ambient: { sky: 0x8a86b0, ground: 0x2a2230, intensity: 1.35 },
       moonlight: 0.5,
-      lamps: 0xffd9b0,
+      lamps: 0xffb85c,
       lampPower: 1.05,
-      rain: 0.8,
+      rain: 0.4,
       road: {
-        asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0, pavement: 0x46464c,
+        asphalt: 0x37373b, verge: 0x4a4a4e, wetness: 1, snow: 0, pavement: 0x46464c, coarse: true,
         crossings: CITY_CROSSINGS,
       },
       ground: { color: 0x2c2c32 },

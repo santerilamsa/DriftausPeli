@@ -65,7 +65,7 @@ export function ribbon(samples, from, to, material, open = false) {
 }
 
 /** surfaces.apply lisää materiaaleihin rakeen ja märkyyden. */
-export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], racingLine }, { color: groundColor, look }) {
+export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor, verge, wetness, snow, pavement, crossings = [], coarse = false, racingLine }, { color: groundColor, look }) {
   const group = new THREE.Group();
   const { half } = room;
   const loop = samples.length * samples[0].position.distanceTo(samples[1].position); // sama matka kuin nauhan uv:ssä
@@ -73,7 +73,7 @@ export function createRoad({ samples, room }, surfaces, { asphalt: asphaltColor,
   const ground = (color, look) => surfaces.apply(new THREE.MeshLambertMaterial({ color }), look);
   // Päällysteen reuna murenee pientareen soraan; kaupungissa reunakiven vieressä on likainen vesiuoma.
   const edge = racingLine ? null : pavement ? 'gutter' : verge;
-  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter' });
+  const asphalt = ground(asphaltColor, { wetness, snow, grain: 0.3, asphalt: true, loop, edge, racing: Boolean(racingLine), strewn: look === 'litter', coarse });
   const paint = { wetness, snow, grain: 0.3, asphalt: true, loop, paintedOn: asphaltColor };
   const white = ground(0xc2c4c4, paint);
   const yellow = ground(0xb88a30, paint);
