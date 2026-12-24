@@ -6,6 +6,8 @@ const ENGINE_LEVEL = 0.6;
 const ECHO_LEVEL = 0.4;
 const ENGINE_CODE = new URL('./engineVoice.js', import.meta.url);
 
+/** Säätimen asento 0…1 voimakkuudeksi: korva kuulee neliöllisen säädön tasaisena. */
+const loudness = (value) => value * value;
 const clamp = (value) => Math.min(Math.max(value, 0), 1);
 const ramp = (value, low, high) => clamp((value - low) / (high - low));
 
@@ -71,12 +73,14 @@ export function createSoundscape(context, spec = engineOf()) {
 
   // Moottori ja tunnelin kaiku
   const engineGain = gainTo(master, ENGINE_LEVEL);
+  const effects = gainTo(master, 1); // renkaat, tuuli ja törmäykset
   const echo = context.createConvolver();
   echo.normalize = false;
   echo.buffer = createEchoResponse(context);
   echo.connect(master);
   const echoSend = gainTo(echo);
   engineGain.connect(echoSend);
+  const effectsEcho = gainTo(echoSend, 1);
   let voice = spec.voice;
   let motor = null;
   const ready = context.audioWorklet?.addModule(ENGINE_CODE).then(() => {
@@ -87,24 +91,27 @@ export function createSoundscape(context, spec = engineOf()) {
 
   // Renkaat, tuuli ja reunan raapiminen samasta kohinasta
   const noise = createNoise(context);
-  const squeal = gainTo(master);
+  const squeal = gainTo(effects);
   const squealTones = [[860, 24, 5], [1290, 28, 3.2], [2150, 20, 1.4]].map(([frequency, q, level], i) => {
     const tone = filter('bandpass', frequency, q);
     loop(noise, i * 0.6).connect(tone).connect(gainTo(squeal, level));
     return { tone, frequency };
   });
-  const scrub = gainTo(master);
+  const scrub = gainTo(effects);
   loop(noise, 0.3).connect(filter('bandpass', 420, 0.8)).connect(scrub);
-  squeal.connect(echoSend);
-  const wind = gainTo(master);
+  squeal.connect(effectsEcho);
+  const wind = gainTo(effects);
   const windTone = filter('lowpass', 300);
   loop(noise, 1.1).connect(windTone).connect(wind);
-  const scrape = gainTo(master);
+  const scrape = gainTo(effects);
   loop(noise, 1.5).connect(filter('bandpass', 1100, 1.2)).connect(scrape);
 
   let time = 0;
   let lastImpact = 0;
   let nextCrash = 0;
+  let muted = false;
+  let volume = 1;
+  const setMaster = () => set(master.gain, muted ? 0 : VOLUME * loudness(volume), 0.03);
 
   function crash(strength) {
     const now = context.currentTime;
@@ -119,13 +126,13 @@ export function createSoundscape(context, spec = engineOf()) {
     // Pellin rysähdys
     const burst = context.createBufferSource();
     burst.buffer = noise;
-    burst.connect(filter('lowpass', 900 + 2600 * level)).connect(envelope(master, 0.9 * level, 0.28));
+    burst.connect(filter('lowpass', 900 + 2600 * level)).connect(envelope(effects, 0.9 * level, 0.28));
     burst.start(now, Math.random(), 0.4);
     // Matala tömähdys
     const thump = context.createOscillator();
     thump.frequency.setValueAtTime(110, now);
     thump.frequency.exponentialRampToValueAtTime(42, now + 0.2);
-    thump.connect(envelope(master, 0.9 * level, 0.3));
+    thump.connect(envelope(effects, 0.9 * level, 0.3));
     thump.start(now);
     thump.stop(now + 0.35);
   }
@@ -138,8 +145,16 @@ export function createSoundscape(context, spec = engineOf()) {
       voice = next.voice;
       motor?.port.postMessage(voice);
     },
-    setMuted(muted) {
-      set(master.gain, muted ? 0 : VOLUME, 0.03);
+    setMuted(value) {
+      muted = value;
+      setMaster();
+    },
+    /** Pelaajan säädöt 0…1: kaikki äänet, moottori sekä renkaat ja ympäristö. Ykkösellä ääni on sellainen kuin se on tehty. */
+    setVolumes(next) {
+      volume = next.volume;
+      setMaster();
+      set(engineGain.gain, ENGINE_LEVEL * loudness(next.engine), 0.03);
+      for (const { gain } of [effects, effectsEcho]) set(gain, loudness(next.effects), 0.03);
     },
     /** enclosed kertoo, kuinka tunnelissa auto on (0…1). Jäällä (icy) renkaat eivät vingu vaan rahisevat lumessa, ja soralla (gravel) rahina on kovempaa ja kuuluu aina. */
     update(vehicle, engine, dt, enclosed = 0, icy = false, gravel = false) {
@@ -183,6 +198,7 @@ export function createSound() {
   let soundscape = null;
   let muted = false;
   let playing = false;
+  let volumes = { volume: 1, engine: 1, effects: 1 };
   let spec = engineOf();
   let zone = null;
   let [icy, gravel] = [false, false];
@@ -195,6 +211,7 @@ export function createSound() {
       // Peli toimii ilman moottorin ääntäkin, jos selain ei saa sitä ladattua.
       soundscape.ready?.catch((error) => console.warn('Moottorin ääni ei latautunut', error));
       soundscape.setMuted(muted);
+      soundscape.setVolumes(volumes);
     }
     if (!context) return;
     if (playing && !document.hidden) context.resume();
@@ -223,6 +240,11 @@ export function createSound() {
     setTrack(track, level) {
       zone = createEchoZone(track, level);
       [icy, gravel] = [Boolean(level.ice), Boolean(level.quarry)];
+    },
+    /** Pelaajan säädöt (settings.js). */
+    setVolumes(next) {
+      volumes = next;
+      soundscape?.setVolumes(volumes);
     },
     toggleMute() {
       muted = !muted;

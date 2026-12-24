@@ -16,10 +16,11 @@ const FIRST_HOLD = 20; // sekuntia, jonka tarkkuutta ei lasketa turhan laskun j�
  * Hetkellinen hidastuminen ei j채t채 kuvaa ep채tarkaksi, sill채 tarkkuus nousee takaisin. Jos suurempi tarkkuus
  * osoittautuu liian raskaaksi, seuraavaa yrityst채 odotetaan aina kauemmin, jottei kuva vaihtele edestakaisin.
  * Jos pienempi tarkkuus ei nopeuta peli채, hidastus johtuu muusta kuin kuvapisteist채 ja tarkkuus palautetaan.
+ * limits ovat pelaajan valitseman grafiikkatason rajat (quality.js).
  */
-export function createResolutionControl(displayScale, apply) {
-  const highest = Math.min(displayScale, HIGHEST);
-  const lowest = Math.min(highest, LOWEST);
+export function createResolutionControl(displayScale, apply, limits = null) {
+  const highest = limits?.highest ?? Math.min(displayScale, HIGHEST);
+  const lowest = limits?.lowest ?? Math.min(highest, LOWEST);
   let scale = highest;
   let total = 0;
   let frames = 0;

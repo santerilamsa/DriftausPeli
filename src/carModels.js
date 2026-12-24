@@ -140,7 +140,7 @@ function copyMaterial(material) {
  */
 export function createCarModels(renderer, noise, surroundings, prepare) {
   const loader = new GLTFLoader();
-  const nightMap = createReflections(renderer);
+  let nightMap = createReflections(renderer);
   let dayMap = null; // tehdään vasta, kun päivää ajetaan
   let envMap = nightMap;
   const mirrors = new Set(); // materiaalit, joiden ympäristö vaihtuu vuorokaudenajan mukana
@@ -196,6 +196,14 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
     return loaded.get(id);
   }
 
+  function useMap(map) {
+    envMap = map;
+    for (const material of mirrors) {
+      material.envMap = envMap;
+      material.envMapIntensity = shineOf(material);
+    }
+  }
+
   return {
     glowMap,
     prepare,
@@ -218,12 +226,16 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
     /** Päivällä maali ja lasit peilaavat pilvistä taivasta, ja ajovalot näkyvät vain himmeinä. */
     setDaylight(on) {
       if (on) dayMap ??= createDayReflections(renderer);
-      envMap = on ? dayMap : nightMap;
-      for (const material of mirrors) {
-        material.envMap = envMap;
-        material.envMapIntensity = shineOf(material);
-      }
+      useMap(on ? dayMap : nightMap);
       headGlow.opacity = on ? 0.3 : HEAD_GLOW;
+    },
+
+    /** Näytönohjaimella piirretyt heijastukset katoavat, kun yhteys siihen katkeaa. */
+    restore() {
+      const day = envMap !== nightMap;
+      nightMap = createReflections(renderer);
+      if (dayMap) dayMap = createDayReflections(renderer);
+      useMap(day ? dayMap : nightMap);
     },
   };
 }

@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 
 const sphere = new THREE.Sphere();
+let share = 1; // osuus etäisyydestä, jolla yksityiskohdat piirretään
+
+/** Grafiikkatason säätö (quality.js). Vaikuttaa heti kaikkiin kenttiin. */
+export function setDetail(value) {
+  share = value;
+}
 
 /**
  * Yksityiskohdat, jotka piirretään vain lähellä: reach on etäisyys (m) kappaleen reunasta.
@@ -24,5 +30,9 @@ export function onlyNear(meshes, reach, simple = null) {
   lod.position.copy(bounds.center);
   lod.addLevel(near, 0);
   lod.addLevel(far, reach + bounds.radius);
+  lod.update = (camera) => {
+    lod.levels[1].distance = reach * share + bounds.radius;
+    THREE.LOD.prototype.update.call(lod, camera);
+  };
   return lod;
 }

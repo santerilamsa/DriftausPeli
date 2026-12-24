@@ -180,6 +180,54 @@ test('haamu väistyy auton ja kameran edestä', () => {
   assert.equal(at(0, -20, 0), 0);
 });
 
+test('kesken ajon pois kytketty haamu katoaa heti ja palaa oikeaan kohtaan', async () => {
+  const store = createGhostStore(fakeBox());
+  await store.save(run('supra'), 1000, 0);
+  const place = async (switches) => {
+    const ghost = createGhost(fakeModels(), store);
+    await ghost.load(level.id, track, 1000);
+    ghost.begin();
+    ghost.update(start, eye, 4);
+    if (switches) {
+      ghost.setOn(false);
+      assert.equal(isShown(ghost), false);
+    }
+    ghost.update(start, eye, 3);
+    assert.equal(isShown(ghost), !switches);
+    ghost.setOn(true);
+    ghost.update(start, eye, 1);
+    assert.equal(isShown(ghost), true);
+    return ghost.object.children[0].position.toArray();
+  };
+  const expected = await place(false);
+  assert.ok(Math.hypot(expected[0] - start.x, expected[2] - start.z) > 5);
+  assert.deepEqual(await place(true), expected);
+});
+
+test('haamun voi kytkeä päälle ajossa, joka alkoi ilman sitä', async () => {
+  const store = createGhostStore(fakeBox());
+  await store.save(run(), 1000, 0);
+  const ghost = createGhost(fakeModels(), store);
+  ghost.setOn(false);
+  ghost.begin();
+  ghost.update(start, eye, 5);
+  ghost.setOn(true);
+  await ghost.load(level.id, track, 1000);
+  ghost.update(start, eye, 1);
+  assert.equal(isShown(ghost), true);
+  const at = ghost.object.children[0].position;
+  assert.ok(Math.hypot(at.x - start.x, at.z - start.z) > 5);
+});
+
+test('uusi ennätys ei tuo pois kytkettyä haamua näkyviin', async () => {
+  const ghost = createGhost(fakeModels(), createGhostStore(fakeBox()));
+  ghost.setOn(false);
+  await ghost.record(run(), 1000, 0);
+  ghost.begin();
+  ghost.update(start, eye, 6);
+  assert.equal(isShown(ghost), false);
+});
+
 test('haamun valinta muistetaan, ja se on aluksi päällä', () => {
   const storage = fakeStorage();
   assert.equal(createGhostChoice(() => storage).get(), ON);
