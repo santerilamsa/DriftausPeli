@@ -3,6 +3,7 @@ import './vignette.css';
 import { createAccount } from './account.js';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
+import { createCarModels } from './carModels.js';
 import { CARS, carOf, handlingOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
@@ -11,6 +12,8 @@ import { createDaylight } from './daylight.js';
 import { atTime, createTimeChoice } from './daytime.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
+import { ON, createGhost, createGhostChoice } from './ghost.js';
+import { createGhostStore, trackId } from './ghostStore.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
@@ -58,9 +61,13 @@ let race = createRace(world.track);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
 surfaces.setMirror(surroundings.uniforms);
-const car = createCar(renderer, noise, surroundings, lampLighting.apply);
+const carModels = createCarModels(renderer, noise, surroundings, lampLighting.apply);
+const car = createCar(carModels);
 await car.show(carId);
-scene.add(car.object);
+const ghost = createGhost(carModels, createGhostStore());
+const ghostChoice = createGhostChoice();
+await ghost.prepare(carId);
+scene.add(car.object, ghost.object);
 
 // Kuun tai auringon valo, joka piirtää auton varjon
 const MOON = { from: [12, 22, 8], color: 0x9db8e8, softness: 1 };
@@ -110,6 +117,7 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle 
   moon.shadow.radius = softness;
   moonOffset.fromArray(from);
   headlights.setOn(!world.day);
+  carModels.setDaylight(world.day);
   car.setDaylight(world.day);
   surroundings.setDaylight(world.day);
   surroundings.begin(world.track);
@@ -132,6 +140,7 @@ let replay = null; // käynnissä oleva uusinta; oikea auto odottaa sen ajan pai
 function captureSurroundings(count) {
   surroundings.work((visible) => {
     car.setVisible(visible);
+    ghost.setVisible(visible);
     headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
     pebbles.setVisible(visible);
@@ -179,7 +188,9 @@ function restart() {
   race = createRace(world.track);
   engine = createDrivetrain(engineOf(carId));
   sound.setEngine(engine.spec);
-  recorder.begin({ level: level.id, car: carId }, vehicle, engine);
+  recorder.begin({ level: level.id, car: carId, track: trackId(world.track) }, vehicle, engine);
+  if (ghostChoice.get() === ON) ghost.begin();
+  else ghost.stop();
   showFrom(vehicle);
   chase.snap(vehicle);
 }
@@ -203,12 +214,18 @@ const isMoving = () => mode === 'driving' || mode === 'finished' || mode === 're
 
 function setMode(next) {
   mode = next;
+  if (mode === 'menu') loadGhost();
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
   menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null, replay: null }[mode], {
-    level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(),
+    level: level.id, car: carId, time: timeChoice.get(), ghost: ghostChoice.get(), gamepad: controls.usingPad(),
   });
+}
+
+/** Hakee pelaajan ennätysajon haamuksi. Yöllä ja päivällä on sama ennätys, joten haamukin on sama. */
+function loadGhost() {
+  ghost.load(level.id, trackId(world.track), ghostChoice.get() === ON ? progress.readRecord(level) : 0);
 }
 
 function selectLevel(id) {
@@ -238,12 +255,16 @@ async function buildLevel() {
   applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
+  loadGhost();
   await reveal(turn);
 }
 
 function finish() {
   recorder.finish();
-  menu.setResult(race, progress.finishLap(level, race.score, carId), recorder.fits());
+  const previousRecord = progress.readRecord(level);
+  const isRecord = progress.finishLap(level, race.score, carId);
+  if (isRecord) ghost.record(recorder.take(), race.score, previousRecord);
+  menu.setResult(race, isRecord, recorder.fits());
   account.sync();
   finishedAt = performance.now();
   setMode('finished');
@@ -254,6 +275,7 @@ function startReplay() {
   const recording = mode === 'finished' ? recorder.take() : null;
   if (!recording) return;
   replay = createReplay(recording, { track: world.track, level, camera, handling: vehicle.handling, spec: engine.spec });
+  ghost.stop();
   showFrom(replay.vehicle);
   setMode('replay');
   replayHint.show(controls.usingPad());
@@ -312,7 +334,10 @@ const config = readCloudConfig({
   VITE_FIREBASE_EMULATOR: import.meta.env.VITE_FIREBASE_EMULATOR,
   DEV: import.meta.env.DEV,
 });
-const account = createAccount({ progress, config, onChange: (state) => menu.setAccount(state) });
+const account = createAccount({ progress, config, onChange(state) {
+  menu.setAccount(state);
+  if (mode === 'menu') loadGhost(); // pelaaja tai ennätys on voinut vaihtua
+} });
 const menu = createMenu({
   levels: LEVELS,
   cars: CARS,
@@ -320,6 +345,10 @@ const menu = createMenu({
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectTime: selectTime,
+  onSelectGhost(choice) {
+    ghostChoice.set(choice);
+    loadGhost();
+  },
   onSelectCar(id) {
     carId = carOf(id).id;
     car.show(carId);
@@ -401,8 +430,13 @@ renderer.setAnimationLoop((now) => {
   smoke.update(shown, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(shown).shade);
   pebbles.update(shown, dt);
   if (replay) return renderer.render(scene, camera);
-  if (mode === 'menu') chase.showcase(vehicle, now / 1000);
-  else if (dt > 0) chase.update(vehicle, dt, world.barriers);
+  if (mode === 'menu') {
+    chase.showcase(vehicle, now / 1000);
+    ghost.warmUp(vehicle);
+  } else if (dt > 0) {
+    chase.update(vehicle, dt, world.barriers);
+    ghost.update(vehicle, camera.position, dt);
+  }
   renderer.render(scene, camera);
   // Valikossa on aikaa kuvata ympäristö valmiiksi, yksi paikka kuvaa kohti.
   if (mode === 'menu') captureSurroundings(1);
