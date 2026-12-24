@@ -1,4 +1,5 @@
 import { CARS } from './cars.js';
+import { categoriesOf, categoryOf } from './categories.js';
 import { RANK_LIMIT } from './leaderboard.js';
 
 /** Auton nimi ilman merkkiä mahtuu kapeaan sarakkeeseen. */
@@ -12,6 +13,7 @@ export function boardAdvice({ signedIn, nickname }) {
 
 /** Valikon näkymä kenttien parhaille driftipisteille. Lista haetaan vain, kun se avataan tai kenttä vaihtuu. */
 export function createBoardView(account, levels, readRecord) {
+  const categories = categoriesOf(levels);
   const element = document.createElement('div');
   element.className = 'menu-panel board';
   element.dataset.view = 'board';
@@ -20,6 +22,9 @@ export function createBoardView(account, levels, readRecord) {
   element.setAttribute('aria-label', 'Parhaat pisteet');
   element.innerHTML = `
     <h2>Parhaat pisteet</h2>
+    <div class="board-levels" role="group" aria-label="Kategoria">
+      ${categories.map(({ id, name }) => `<button type="button" data-board-category="${id}">${name}</button>`).join('')}
+    </div>
     <div class="board-levels" role="group" aria-label="Kenttä">
       ${levels.map(({ id, name }) => `<button type="button" data-board-level="${id}">${name}</button>`).join('')}
     </div>
@@ -61,12 +66,18 @@ export function createBoardView(account, levels, readRecord) {
     const record = readRecord(level);
     const own = record ? `Oma ennätyksesi ${record.toLocaleString('fi-FI')}.` : 'Sinulla ei ole vielä pisteitä tältä kentältä.';
     const rank = !result?.rank ? '' : result.rank > RANK_LIMIT ? `Sijasi on yli ${RANK_LIMIT}.` : `Sijasi on ${result.rank}.`;
-    return [own, rank, boardAdvice(state)].filter(Boolean).join(' ');
+    return [own, rank, state.available ? boardAdvice(state) : ''].filter(Boolean).join(' ');
   }
 
   function render() {
+    const category = categoryOf(level);
+    for (const button of element.querySelectorAll('[data-board-category]')) {
+      button.setAttribute('aria-pressed', button.dataset.boardCategory === category);
+    }
+    find('table').classList.toggle('riding', Boolean(level.ride)); // omalla ajoneuvolla autoa ei tarvitse kertoa
     for (const button of element.querySelectorAll('[data-board-level]')) {
       button.setAttribute('aria-pressed', button.dataset.boardLevel === level.id);
+      button.hidden = !categories.find(({ id }) => id === category).levels.some(({ id }) => id === button.dataset.boardLevel);
     }
     const rows = result?.rows ?? [];
     find('tbody').replaceChildren(...rows.map(rowOf));
@@ -75,6 +86,7 @@ export function createBoardView(account, levels, readRecord) {
     find('[data-do="retry"]').hidden = !failed;
     find('.board-own').textContent = ownText();
     const join = find('[data-action="joinBoard"]');
+    join.hidden = !state.available;
     join.textContent = !state.signedIn ? 'Kirjaudu' : state.nickname ? 'Vaihda nimimerkki' : 'Valitse nimimerkki';
   }
 
@@ -83,6 +95,11 @@ export function createBoardView(account, levels, readRecord) {
     const current = latest;
     result = null;
     failed = false;
+    if (!state.available) {
+      status = 'Muiden pelaajien pisteet eivät ole käytössä tässä osoitteessa. Näet omat ennätyksesi tästä selaimesta.';
+      render();
+      return;
+    }
     status = 'Haetaan pisteitä…';
     render();
     try {
@@ -101,6 +118,9 @@ export function createBoardView(account, levels, readRecord) {
   element.addEventListener('click', ({ target }) => {
     if (target.dataset.boardLevel) {
       level = levels.find(({ id }) => id === target.dataset.boardLevel);
+      load();
+    } else if (target.dataset.boardCategory) {
+      level = categories.find(({ id }) => id === target.dataset.boardCategory).levels[0];
       load();
     } else if (target.dataset.do === 'retry') {
       find('.primary').focus(); // painettu painike katoaa

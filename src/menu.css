@@ -26,6 +26,10 @@
 .menu form {
   width: min(31rem, 100%);
 }
+/* Kategorioissa on eri määrä kenttiä: ylälaidassa valikko ei hyppää, kun kategoria vaihtuu. */
+.menu > :is(form, .board) {
+  margin: 0 0 auto;
+}
 .menu h1,
 .menu h2 {
   margin: 0 0 0.75rem;
@@ -61,16 +65,24 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(150 180 215 / 0.4) transparent;
 }
-/* Yö ja päivä ovat otsikon rivillä oikealla, joten muu valikko pysyy samassa kohdassa. */
+/* Kategoriat ovat otsikon paikalla vasemmalla, yö ja päivä samalla rivillä oikealla, joten muu valikko pysyy samassa kohdassa. */
 .menu .levels {
   position: relative;
 }
-.times {
+.levels legend {
+  visibility: hidden;
+}
+.levels :is(.categories, .times) {
   position: absolute;
   bottom: calc(100% + 0.25rem);
-  right: 0;
   display: flex;
   gap: 0.35rem;
+}
+.categories {
+  left: 0;
+}
+.levels .times {
+  right: 0;
 }
 .time {
   position: relative;
@@ -264,6 +276,9 @@
   color: var(--quiet);
   font-size: 0.9rem;
   font-weight: 400;
+}
+.board .riding :is(th, td):nth-child(3) {
+  display: none;
 }
 .board tr + tr td {
   border-top: 1px solid rgb(150 180 215 / 0.14);
@@ -546,6 +561,13 @@
   color: #14171b;
 }
 @media (max-width: 34rem) {
+  /* Kolme kategoriaa sekä yö ja päivä mahtuvat puhelimen leveydelle. */
+  .levels :is(.categories, .times) {
+    gap: 0.2rem;
+  }
+  .levels .time {
+    padding-inline: 0.45rem;
+  }
   .key-list {
     grid-template-columns: 1fr;
   }
