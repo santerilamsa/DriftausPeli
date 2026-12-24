@@ -100,6 +100,11 @@ export function createBarriers(samples, room = ROAD_ROOM) {
       current = null;
     },
 
+    /** Seuraa autoa, jota ajomalli ei liikuta: reunat, korkeus ja pinta haetaan sen kohdalta. */
+    follow({ x, z }) {
+      current = nearestSample(samples, x, z, current ?? 0, current === null ? samples.length : 8);
+    },
+
     /** Tien pinnan korkeus auton lähellä olevassa pisteessä. */
     levelAt: ({ x, z }) => (hilly && current !== null ? heightAt(samples, x, z, nearestSample(samples, x, z, current, 14)) : 0),
 
@@ -124,7 +129,7 @@ export function createBarriers(samples, room = ROAD_ROOM) {
 
     /** Hidastaa autoa pientareella ja törmäyttää sen reunaan jäykkänä kappaleena. */
     collide(car, dt) {
-      current = nearestSample(samples, car.x, car.z, current ?? 0, current === null ? samples.length : 8);
+      this.follow(car);
       slowDown(car, dt);
       const sin = Math.sin(car.heading);
       const cos = Math.cos(car.heading);

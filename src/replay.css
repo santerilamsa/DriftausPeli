@@ -1,0 +1,21 @@
+/* Uusinnan lopetusohje häipyy itsestään, eikä muuta tekstiä ole. */
+.replay-hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: clamp(1.25rem, 5vh, 3rem);
+  margin: 0;
+  color: #e8e5dc;
+  font: 1rem/1.4 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  text-align: center;
+  text-shadow: 0 0 2px rgb(2 9 14 / 0.9), 0 1px 8px rgb(2 9 14 / 0.9);
+  pointer-events: none;
+  animation: replay-hint 4.5s ease-in forwards;
+}
+.replay-hint[hidden] {
+  display: none;
+}
+@keyframes replay-hint {
+  0%, 75% { opacity: 0.9; }
+  100% { opacity: 0; visibility: hidden; }
+}

@@ -39,7 +39,7 @@ function lapText(seconds) {
 }
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectTime, onSelectCar, onPlay, onResume, onRestart, onQuit }) {
+export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectTime, onSelectCar, onPlay, onResume, onRestart, onReplay, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -89,6 +89,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       <p class="result-bonuses"></p>
       <p class="result-advice"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
+      <button type="button" data-action="replay">Katso uusinta</button>
       <button type="button" data-action="board" hidden>Parhaat pisteet</button>
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>`;
@@ -115,7 +116,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     onPlay();
   });
   const actions = {
-    resume: onResume, restart: onRestart, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount,
+    resume: onResume, restart: onRestart, replay: onReplay, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount,
     board: openBoard, closeBoard, joinBoard: () => openAccount('nickname'),
   };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
@@ -237,7 +238,9 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
     },
 
-    setResult(race, isRecord) {
+    /** hasReplay: ajosta on tallenne. */
+    setResult(race, isRecord, hasReplay) {
+      root.querySelector('[data-action="replay"]').hidden = !hasReplay;
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
         `${isRecord ? 'Uusi ennätys! ' : ''}Paras ketju ${points(race.bestDrift)}. Aika ${lapText(race.time)}.`;

@@ -106,6 +106,7 @@ export function createVehicle({ x = 0, y = 0, z = 0, heading = 0 } = {}, handlin
     rearSlide: 0,
     frontSpin: 0,
     rearSpin: 0,
+    rearRoll: 0, // takapyörien pyörimisnopeus (rad/s), kun sutiminen ja lukkiutuminen lasketaan mukaan
     // Kori jousien varassa: kiihtyvyys (m/s²), jota korin asento vastaa. Paino siirtyy pyörille samaan tahtiin.
     pitch: 0, // + niiaa taakse
     pitchRate: 0,
@@ -256,7 +257,8 @@ function step(car, controls, dt) {
   const turn = Math.PI * 2;
   const wheelspin = 1 + 0.8 * throttle * sliding;
   car.frontSpin = (car.frontSpin - (nextSpeed / WHEEL_RADIUS) * dt) % turn;
-  car.rearSpin = (car.rearSpin - (nextSpeed / WHEEL_RADIUS) * wheelspin * (1 - handbrake) * dt) % turn;
+  car.rearRoll = (nextSpeed / WHEEL_RADIUS) * wheelspin * (1 - handbrake);
+  car.rearSpin = (car.rearSpin - car.rearRoll * dt) % turn;
 }
 
 /** Pyörien paikat maailmassa. */
