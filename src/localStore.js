@@ -9,10 +9,11 @@ const KEY = 'driftauspeli.kehityshuoneet';
 
 /**
  * storage säilyttää tiedot ja channel (BroadcastChannel) kertoo muutoksista muille välilehdille.
- * delay on yhden viestin kesto (ms). wholePath: databaseRules.js.
+ * provider on kirjautumistapa ja delay yhden viestin kesto (ms). wholePath: databaseRules.js.
  */
-export function createLocalStore({ uid, rules, storage, channel, delay = () => 0, now = () => Date.now(), wholePath = true }) {
+export function createLocalStore({ uid: id, provider = 'google.com', rules, storage, channel, delay = () => 0, now = () => Date.now(), wholePath = true }) {
   const engine = createRules(rules, { wholePath });
+  const uid = { uid: id, provider };
   const watchers = new Set();
   const connections = new Set();
   const farewells = new Map(); // mitä palvelin kirjoittaa, kun yhteys katkeaa

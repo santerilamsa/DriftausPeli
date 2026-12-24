@@ -1,6 +1,6 @@
 import { MIN_PASSWORD } from './emailSignIn.js';
 import { RANK_LIMIT } from './leaderboard.js';
-import { MAX_NICKNAME, MIN_NICKNAME, nicknameProblem, tidyNickname } from './nickname.js';
+import { NICKNAME_ERRORS, nicknameProblem, tidyNickname } from './nickname.js';
 import { PASSWORD_ERRORS } from './passwordChange.js';
 import { VERSION, cleanProgress, mergeProgress, sameProgress } from './progressData.js';
 import { recordKey } from './records.js';
@@ -28,9 +28,7 @@ const ERRORS = {
   'auth/network-request-failed': 'Ei verkkoyhteyttä. Yritä myöhemmin uudelleen.',
   'auth/unauthorized-domain': 'Kirjautuminen ei ole käytössä tässä osoitteessa.',
   'tili/jai': 'Tulokset poistettiin pilvestä, mutta tiliä ei. Kirjaudu ja poista pilvitiedot uudelleen.',
-  'nimi/pituus': `Nimimerkissä pitää olla ${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä.`,
-  'nimi/merkit': 'Käytä vain kirjaimia ja numeroita. Sanojen välissä voi olla välilyönti, viiva tai alaviiva.',
-  'nimi/kielletty': 'Tämä nimimerkki ei käy. Valitse toinen.',
+  ...NICKNAME_ERRORS,
   'nimi/odottaa': 'Pilveen ei saatu yhteyttä. Muutos näkyy listalla, kun yhteys palaa.',
   'auth/user-mismatch': 'Valitse sama Google-tili, jolla olet kirjautunut.',
   ...PASSWORD_ERRORS,

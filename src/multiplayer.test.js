@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createAccount } from './account.js';
 import { unpackCar } from './carState.js';
+import { createGuest } from './guest.js';
 import { LEVELS } from './levels.js';
 import { createMultiplayer } from './multiplayer.js';
 import { createOnlineRoom } from './onlineRoom.js';
+import { createProgress } from './progress.js';
+import { recordKey } from './records.js';
 import { verdict } from './roomView.js';
 import { createTestServer } from './testRoom.js';
+import { fakeStorage } from './testStorage.js';
 
 const HOME = 'https://peli.esimerkki/';
 const settle = async () => {
@@ -13,21 +18,37 @@ const settle = async () => {
 };
 
 /** Pelaaja, jonka peli vain kirjaa, mitä moninpeli siltä pyytää. */
-function createPlayer(server, uid, { href = HOME, signedIn = true, nickname = `Kuski ${uid}`, offline = false } = {}) {
-  const player = { uid, href, account: { signedIn, nickname }, calls: [], received: [], states: [], track: { level: 'metsatie', time: 'yo' }, offline, open: 0 };
+function createPlayer(server, uid, { href = HOME, signedIn = true, nickname = signedIn ? `Kuski ${uid}` : '', offline = false } = {}) {
+  const player = { uid, href, account: { signedIn, nickname }, guestIds: new Set(), guestsMade: 0, guestFails: null, storage: fakeStorage(), calls: [], received: [], states: [], track: { level: 'metsatie', time: 'yo' }, offline, open: 0 };
   const ticks = new Set();
   const log = (name) => (...values) => { player.calls.push([name, ...values]); };
+  const openStore = (id, options) => {
+    player.open += 1;
+    const store = server.connect(id, options);
+    player.store = { ...store, close() { player.open -= 1; store.close(); } };
+    return player.store;
+  };
+  const guestId = () => [...player.guestIds][0];
   player.online = createMultiplayer({
     available: true,
     levels: LEVELS,
     identity: () => player.account,
     async connect() {
       if (player.offline) throw new Error('ei verkkoa');
-      player.open += 1;
-      const store = server.connect(uid);
-      player.store = { ...store, close() { player.open -= 1; store.close(); } };
-      return { uid, store: player.store };
+      return { uid, store: openStore(uid) };
     },
+    guest: createGuest({
+      getStorage: () => player.storage,
+      load: async () => ({
+        async signIn() {
+          if (player.guestFails) throw Object.assign(new Error('estetty'), { code: player.guestFails });
+          if (!guestId()) player.guestIds.add(`vieras-${uid}-${++player.guestsMade}`);
+          return guestId();
+        },
+        openStore: () => openStore(guestId(), { provider: 'anonymous' }),
+        async remove() { player.guestIds.clear(); },
+      }),
+    }),
     game: {
       track: () => player.track, begin: log('begin'), stop: log('stop'), timeUp: log('timeUp'), prepare: () => {},
       showTrack(level, time) {
@@ -212,6 +233,148 @@ test('peruttu liittyminen ei vie huoneeseen eikä jätä paikkaa varatuksi', asy
   assert.equal(other.step(), 'entry');
   assert.equal(other.online.inRoom(), false);
   assert.equal(host.online.state().room.players.length, 2);
+});
+
+test('vieras pääsee kutsulinkistä suoraan huoneeseen, ja muut näkevät hänet vieraana', async () => {
+  const { server, host } = await openRoom();
+  const guest = createPlayer(server, 'v', { href: host.online.link(), signedIn: false });
+  guest.online.open('bmw');
+  await settle();
+  assert.equal(guest.step(), 'signin');
+  assert.equal(guest.guestsMade, 0, 'tunnusta ei haeta ennen kuin pelaaja valitsee vieraan');
+  await guest.online.playAsGuest(' x ');
+  assert.match(guest.online.state().message, /3–16 merkkiä/);
+  assert.equal(guest.guestsMade, 0);
+  await guest.online.playAsGuest('Kuski a'); // sama nimi kuin huoneen luojalla
+  await settle();
+  await server.pass();
+  assert.equal(guest.step(), 'room');
+  assert.deepEqual(host.online.state().room.players.map(({ name, guest: isGuest }) => [name, isGuest]), [['Kuski a', false], ['Kuski b', false], ['Kuski a', true]]);
+  assert.equal(guest.online.guestName(), 'Kuski a');
+
+  await guest.online.close();
+  await settle();
+  assert.equal(guest.open, 0);
+  assert.equal(guest.guestIds.size, 0, 'tunnus poistuu moninpelin mukana');
+  assert.equal(host.online.state().room.players.length, 2);
+});
+
+test('vieras luo huoneen, ajaa ja voittaa', async () => {
+  const server = createTestServer();
+  const host = createPlayer(server, 'v', { signedIn: false });
+  host.online.open('viima');
+  await host.online.playAsGuest('Kettu');
+  assert.equal(host.step(), 'entry');
+  assert.equal(host.online.state().guest, 'Kettu');
+  await host.online.create();
+  const friend = createPlayer(server, 'b', { href: host.online.link() });
+  friend.online.open('supra');
+  await settle();
+  await server.pass();
+  await startRace({ server, host });
+  await server.pass(90_000);
+  host.online.finish(7000, false);
+  friend.online.finish(5000, false);
+  await server.pass(1000);
+  assert.equal(verdict(host.online.state().room), 'Voitit!');
+  assert.equal(verdict(friend.online.state().room), 'Kettu (vieras) voitti.');
+});
+
+test('jos vieraana ei pääse, syy kerrotaan ja kutsu odottaa kirjautumista', async () => {
+  const { server, host } = await openRoom();
+  const player = createPlayer(server, 'c', { href: host.online.link(), signedIn: false });
+  player.guestFails = 'auth/admin-restricted-operation';
+  player.online.open('viima');
+  await player.online.playAsGuest('Kettu');
+  assert.equal(player.step(), 'signin');
+  assert.equal(player.online.state().busy, '');
+  assert.match(player.online.state().message, /ei ole vielä käytössä/);
+  player.account = { signedIn: true, nickname: 'Tilillinen' };
+  player.online.refresh();
+  await settle();
+  assert.equal(player.step(), 'room');
+  assert.equal(player.online.state().message, '');
+  assert.equal(player.online.state().room.players.find(({ me }) => me).guest, false);
+});
+
+test('kirjautuminen vaihtaa vieraan yhteyden tiliin ja poistaa tunnuksen', async () => {
+  const server = createTestServer();
+  const player = createPlayer(server, 'a', { signedIn: false });
+  player.online.open('viima');
+  await player.online.playAsGuest('Kettu');
+  await player.online.create();
+  const old = player.guestIds.size;
+  player.account = { signedIn: true, nickname: 'Tilillinen' };
+  player.online.refresh();
+  await settle();
+  assert.equal(old, 1);
+  assert.equal(player.guestIds.size, 0);
+  assert.equal(player.open, 0);
+  assert.equal(server.tree(), null, 'vieraan huone sulkeutuu');
+  assert.equal(player.step(), 'entry');
+  assert.equal(player.online.state().guest, '');
+  await player.online.create();
+  assert.deepEqual(player.online.state().room.players.map(({ name, guest }) => [name, guest]), [['Tilillinen', false]]);
+});
+
+test('vieras voi vaihtaa nimensä tai perua', async () => {
+  const player = createPlayer(createTestServer(), 'a', { signedIn: false });
+  player.online.open('viima');
+  await player.online.playAsGuest('Kettu');
+  player.online.leaveGuest();
+  await settle();
+  assert.equal(player.step(), 'signin');
+  assert.equal(player.guestIds.size, 0);
+  const entering = player.online.playAsGuest('Susi');
+  assert.notEqual(player.online.state().busy, '');
+  player.online.leave();
+  await entering;
+  await settle();
+  assert.equal(player.step(), 'signin');
+  assert.equal(player.guestIds.size, 0, 'peruttu tunnus ei jää Firebaseen');
+});
+
+test('vieraan ennätys pysyy selaimessa ja siirtyy tilille kirjautuessa', async () => {
+  const [level] = LEVELS;
+  const progress = createProgress(() => player.storage);
+  const saved = new Map();
+  let notify;
+  let connections = 0;
+  const account = createAccount({
+    progress, config: { projectId: 'testi' },
+    async load() {
+      connections += 1;
+      return { connectCloud: async () => ({
+        onUser(callback) { (notify = callback)(null); },
+        signIn: async () => notify({ uid: 'tili', name: 'Testi', google: true }),
+        async update(uid, change) {
+          const next = change(saved.get(uid) ?? null);
+          if (next) saved.set(uid, structuredClone(next));
+        },
+      }) };
+    },
+    onChange(state) {
+      player.account = state;
+      player.online.refresh();
+    },
+  });
+  const player = createPlayer(createTestServer(), 'tili', { signedIn: false });
+  player.account = account.state();
+  player.online.open('viima');
+  await player.online.playAsGuest('Kettu');
+  assert.equal(progress.finishLap(level, 8000, 'viima'), true);
+  await account.sync();
+  assert.equal(connections, 0, 'vieraan tuloksista ei avata yhteyttä pilveen');
+  assert.equal(saved.size, 0);
+  assert.equal(progress.uid(), null);
+
+  await account.signIn();
+  await account.sync();
+  await settle();
+  assert.equal(saved.get('tili').records[recordKey(level)], 8000);
+  assert.equal(saved.get('tili').nick.name, '', 'vieraan nimestä ei tule tilin nimimerkkiä');
+  assert.equal(progress.readRecord(level), 8000);
+  assert.equal(player.guestIds.size, 0);
 });
 
 test('voittaja kerrotaan pelaajan omasta näkökulmasta', () => {

@@ -1,6 +1,8 @@
 import { carName } from './boardView.js';
 import { DAY, NIGHT } from './daytime.js';
+import { MAX_NICKNAME, MIN_NICKNAME } from './nickname.js';
 import { showCode } from './roomCode.js';
+import { shownName } from './roomData.js';
 
 const TITLES = { signin: 'Moninpeli', nickname: 'Moninpeli', entry: 'Moninpeli', room: 'Huone', results: 'Tulokset' };
 const STATUS = { ready: 'Valmis', loading: 'Lataa kenttää', driving: 'Ajaa vielä', lost: 'Yhteys katkesi' };
@@ -15,7 +17,7 @@ export function verdict({ race: { done, winners, standings }, seat }) {
   if (!done) return 'Odotetaan muita maaliin.';
   if (!winners.length) return 'Kukaan ei ehtinyt maaliin.';
   if (winners.length > 1) return winners.includes(seat) ? 'Tasapeli. Olet yksi voittajista.' : 'Tasapeli.';
-  return winners[0] === seat ? 'Voitit!' : `${standings[0].name} voitti.`;
+  return winners[0] === seat ? 'Voitit!' : `${shownName(standings[0])} voitti.`;
 }
 
 /**
@@ -33,7 +35,14 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     <p data-text="intro">Aja kavereiden kanssa samaa kenttää yhtä aikaa. Eniten driftipisteitä kerännyt voittaa.</p>
     <section data-step="signin">
       <p data-text="invite"></p>
-      <button class="primary" type="button" data-action="account">Kirjaudu</button>
+      <form data-guest>
+        <label class="field">Nimimerkki vieraana
+          <input type="text" name="guest" autocomplete="off" spellcheck="false" maxlength="${MAX_NICKNAME}" required aria-describedby="guest-hint">
+        </label>
+        <p class="quiet" id="guest-hint">${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä. Älä käytä oikeaa nimeäsi. Muut näkevät, että olet vieras.</p>
+        <button class="primary" type="submit">Pelaa vieraana</button>
+      </form>
+      <button type="button" data-action="account">Kirjaudu</button>
       <button type="button" data-action="closeRoom">Takaisin</button>
     </section>
     <section data-step="nickname">
@@ -42,6 +51,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
       <button type="button" data-action="closeRoom">Takaisin</button>
     </section>
     <section data-step="entry">
+      <p data-text="guest"></p>
       <button class="primary" type="button" data-do="create">Luo huone</button>
       <form data-join>
         <label class="field">Huoneen koodi tai kutsulinkki
@@ -49,6 +59,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
         </label>
         <button type="submit">Liity huoneeseen</button>
       </form>
+      <button type="button" data-do="leaveGuest">Vaihda nimi tai kirjaudu</button>
       <button type="button" data-action="closeRoom">Takaisin</button>
     </section>
     <section data-step="busy">
@@ -87,6 +98,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     target.textContent = value;
     target.hidden = !value;
   };
+  const [guestForm, joinForm] = ['[data-guest]', '[data-join]'].map(find);
   let state = online.state();
   let step = '';
   let copied = '';
@@ -114,7 +126,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     find('[data-step="room"] .room-code').textContent = showCode(code);
     find('[data-do="copy"]').textContent = copied || 'Kopioi kutsulinkki';
     find('[data-list="players"]').replaceChildren(...players.map((player) =>
-      row(player.me ? 'me' : '', player.host ? `${player.name} (luoja)` : player.name, carName(player.car), STATUS[player.status])));
+      row(player.me ? 'me' : '', shownName(player) + (player.host ? ' (luoja)' : ''), carName(player.car), STATUS[player.status])));
     find('[data-part="track"]').hidden = !host;
     press('level', level, running);
     press('time', time, running);
@@ -138,7 +150,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     text('verdict', verdict(room));
     find('[data-list="results"]').replaceChildren(...race.standings.map((driver) => row(
       race.done && race.winners.includes(driver.seat) ? 'winner' : driver.seat === seat ? 'me' : '',
-      driver.name, carName(driver.car), driver.score === null ? UNFINISHED[driver.state] : driver.score.toLocaleString('fi-FI'),
+      shownName(driver), carName(driver.car), driver.score === null ? UNFINISHED[driver.state] : driver.score.toLocaleString('fi-FI'),
     )));
     const own = race.standings.find((driver) => driver.seat === seat);
     text('record', !connected ? 'Yhteys katkesi. Tulos lähetetään, kun yhteys palaa.'
@@ -156,7 +168,10 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     find('h2').textContent = TITLES[state.step];
     element.setAttribute('aria-label', TITLES[state.step]);
     find('[data-text="intro"]').hidden = ['room', 'results'].includes(state.step);
-    text('invite', state.invited ? 'Sinut on kutsuttu huoneeseen. Kirjaudu, niin pääset mukaan.' : 'Moninpeliin tarvitaan kirjautuminen ja nimimerkki.');
+    text('invite', state.invited ? 'Sinut on kutsuttu huoneeseen. Jatka vieraana tai kirjaudu.' : 'Pelaa vieraana tai kirjaudu tilille.');
+    text('guest', state.guest && `Pelaat vieraana: ${state.guest}`);
+    find('[data-do="leaveGuest"]').hidden = !state.guest;
+    if (stepped && step === 'signin') guestForm.guest.value = online.guestName();
     if (step === 'room') renderRoom(state.room);
     if (step === 'results') renderResults(state.room);
     find('.account-message').textContent = state.busy || state.message;
@@ -179,6 +194,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
 
   const chosen = () => state.room ?? {};
   const actions = {
+    leaveGuest: () => online.leaveGuest(),
     create: () => online.create(),
     leave: () => online.leave(),
     start: () => online.start(),
@@ -192,9 +208,13 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     else if (car) onSelectCar(car);
     else actions[target.dataset.do]?.();
   });
-  find('form').addEventListener('submit', (event) => {
+  guestForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    online.join(event.target.code.value);
+    online.playAsGuest(guestForm.guest.value);
+  });
+  joinForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    online.join(joinForm.code.value);
   });
 
   return {
@@ -202,7 +222,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     /** Kertoo, vaihtuiko näkymän osa. */
     update(next) {
       state = next;
-      if (state.step !== 'entry') find('form').code.value = '';
+      if (state.step !== 'entry') joinForm.code.value = '';
       return render();
     },
     /** Askel takaisin. Kertoo, oliko mihin palata. */
