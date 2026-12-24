@@ -178,7 +178,7 @@ export const denied = (path) => Object.assign(new Error(`Säännöt estivät: ${
 
 /**
  * rules on database.rules.json olioina. wholePath kertoo, tarkistetaanko .validate myös muutetun kohdan yläpuolelta.
- * read ja write saavat pelaajan tunnisteen (uid tai null) ja palvelimen ajan (now).
+ * read ja write saavat pelaajan (uid: tunniste, { uid, provider } tai null) ja palvelimen ajan (now).
  */
 export function createRules({ rules }, { wholePath = true } = {}) {
   const parsed = new Map();
@@ -206,7 +206,12 @@ export function createRules({ rules }, { wholePath = true } = {}) {
       yield [node, names, path.slice(0, i + 1)];
     }
   }
-  const authOf = (uid) => (uid === null ? null : { uid, provider: 'google' });
+  /** Pelkkä tunniste on Google-tili, vieras on { uid, provider: 'anonymous' }. */
+  const authOf = (user) => {
+    if (user === null) return null;
+    const { uid, provider } = typeof user === 'string' ? { uid: user, provider: 'google.com' } : user;
+    return { uid, provider, token: { firebase: { sign_in_provider: provider } } };
+  };
 
   function validate(before, after, path, base, touched) {
     const value = valueAt(after, path);

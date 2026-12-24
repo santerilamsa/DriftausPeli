@@ -12,6 +12,7 @@ import { createDaylight } from './daylight.js';
 import { setDetail } from './detail.js';
 import { atTime, createTimeChoice } from './daytime.js';
 import { guardFrames } from './frameGuard.js';
+import { createGuest } from './guest.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
@@ -529,13 +530,16 @@ let wasInRoom = false;
 const online = createMultiplayer({
   available: Boolean(localPlayer || config?.databaseURL),
   levels: LEVELS.filter(({ ride }) => !ride), // moninpeli ajetaan autoilla (firestore ja huoneen säännöt)
-  identity: () => (localPlayer ? { signedIn: true, nickname: localPlayer.name } : account.state()),
+  identity: () => (localPlayer?.name ? { signedIn: true, nickname: localPlayer.name } : account.state()),
   async connect() {
     if (localPlayer) return localRoom.openLocalRoom(localPlayer);
     const uid = await account.session();
     const { openOnlineStore } = await import('./onlineStore.js');
     return { uid, store: openOnlineStore() };
   },
+  guest: createGuest({
+    load: async () => (localPlayer ? localRoom.openLocalGuest(localPlayer) : (await import('./guestCloud.js')).connectGuest(config)),
+  }),
   game: {
     track: () => ({ level: level.ride ? LEVELS[0].id : level.id, time: currentTime() }),
     showTrack,

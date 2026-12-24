@@ -35,9 +35,10 @@ export function createAccountView(account, levels, readRecord, onPartChange, onD
   element.innerHTML = `
     <h2></h2>
     <section data-part="out">
-      <p>Kirjaudu, niin ennätykset ja pisteet säilyvät pilvessä ja näkyvät muillakin laitteillasi. Pelata voi myös kirjautumatta.</p>
+      <p>Kirjaudu, niin ennätykset ja pisteet säilyvät pilvessä ja näkyvät muillakin laitteillasi. Vieraana ennätykset jäävät vain tähän selaimeen.</p>
       <button class="primary" type="button" data-do="signIn">Kirjaudu Google-tilillä</button>
       <button type="button" data-part-button="email">Kirjaudu sähköpostilla</button>
+      <button type="button" data-action="playAsGuest">Pelaa vieraana</button>
       <button type="button" data-action="closeAccount">Takaisin</button>
     </section>
     <form data-part="email" method="post">

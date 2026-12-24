@@ -10,6 +10,13 @@ export const NICKNAME = '[A-Za-z0-9ÅÄÖåäö]+([ _-][A-Za-z0-9ÅÄÖåäö]+)
 export const RUDE = 'vittu|vitun|huora|kyrpa|pillu|mulkku|runkkar|neekeri|nigger|nigga|fuck|cunt|whore|bitch|hitler|natsi|nazi|siegheil|pedofiil|raiskaa';
 export const RESERVED = 'admin|yllapit|moderaat|moderator|driftauspeli'; // nimen alussa: ei voi esiintyä pelin tekijänä
 
+/** Virheet pelaajalle: nimimerkki tilillä ja vieraan nimi moninpelissä. */
+export const NICKNAME_ERRORS = {
+  'nimi/pituus': `Nimimerkissä pitää olla ${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä.`,
+  'nimi/merkit': 'Käytä vain kirjaimia ja numeroita. Sanojen välissä voi olla välilyönti, viiva tai alaviiva.',
+  'nimi/kielletty': 'Tämä nimimerkki ei käy. Valitse toinen.',
+};
+
 /** Numeroilla ja väleillä naamioitu sana samaan muotoon. */
 const plain = (name) => ['[ _-]|', '0|o', '1|i', '3|e', '4|a', '5|s', '7|t', '[äå]|a', 'ö|o']
   .map((pair) => pair.split('|'))

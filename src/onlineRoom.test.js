@@ -318,8 +318,8 @@ test('muiden kirjoittamat tiedot tarkistetaan ennen käyttöä', () => {
   for (const bad of [null, 'x', { ...good, level: 'keksitty' }, { ...good, time: 'ilta' }, { ...good, race: -1 }, { ...good, race: 1.5 },
     { ...good, start: '5' }, { ...good, start: NaN }, { ...good, racers: '9' }, { ...good, racers: [0] }]) assert.equal(readInfo(bad, LEVELS), null);
 
-  const [player] = readPlayers({ 1: { name: '<img src=x onerror=alert(1)>', car: 'lada', loaded: 5, left: 'nyt', visit: {}, out: -3, result: { race: 1, score: 1e9, at: 1 } }, 7: { name: 'Viides' } });
-  assert.deepEqual(player, { seat: 1, name: 'Pelaaja 2', car: 'viima', loaded: '', left: 0, visit: 0, out: 0, result: null });
+  const [player] = readPlayers({ 1: { name: '<img src=x onerror=alert(1)>', car: 'lada', loaded: 5, left: 'nyt', visit: {}, out: -3, guest: 'ei', result: { race: 1, score: 1e9, at: 1 } }, 7: { name: 'Viides' } });
+  assert.deepEqual(player, { seat: 1, name: 'Pelaaja 2', guest: false, car: 'viima', loaded: '', left: 0, visit: 0, out: 0, result: null });
   assert.equal(readPlayers({ 0: { name: 'Admin' } })[0].name, 'Pelaaja 1');
   for (const bad of [null, 5, 'x', { 0: 5 }, []]) assert.deepEqual(readPlayers(bad), []);
 });

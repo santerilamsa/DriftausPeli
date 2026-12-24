@@ -189,6 +189,42 @@ test('kukin muuttaa vain omia tietojaan, ja vain luoja kenttää ja lähtöä', 
   db.no('a', { [`seats/${CODE}`]: null });
 });
 
+test('vieras saa merkin kirjautumistavastaan, eikä merkkiä voi väärentää', () => {
+  const guest = { uid: 'v', provider: 'anonymous' };
+  const marked = (changes, seat, mark = true) => ({ ...changes, [room(`players/${seat}`)]: { ...player(), guest: mark } });
+  const db = openRoom('b');
+  db.no(guest, claim(2, 'v')); // vieras ilman merkkiä
+  for (const mark of [false, 'true', 1, { a: true }]) db.no(guest, marked(claim(2, 'v'), 2, mark), JSON.stringify(mark));
+  db.ok(guest, marked(claim(2, 'v'), 2));
+  assert.equal(db.reads('b', `rooms/${CODE}`).players[2].guest, true);
+  db.no(guest, { [room('players/2/guest')]: null });
+  db.no(guest, { [room('players/2/guest')]: false });
+  db.no(guest, { [room('players/2')]: player('Kettu') });
+  db.no(guest, { [room('players/2/guest')]: null, [room('players/2/name')]: 'Kettu' });
+  db.no(guest, { [room('players/1/guest')]: true });
+  db.ok(guest, { [room('players/2/loaded')]: 'satama.yo' });
+  db.ok(guest, { [room('players/2/left')]: SERVER_TIME });
+  db.ok(guest, { [room('players/2/left')]: 0 });
+  db.ok(guest, { [room('cars/2')]: 'A'.repeat(36) });
+
+  // Tilillä kirjautunut ei voi tekeytyä vieraaksi.
+  for (const provider of ['google.com', 'password']) {
+    db.no({ uid: 'c', provider }, marked(claim(3, 'c'), 3));
+    db.no({ uid: 'b', provider }, { [room('players/1/guest')]: true });
+  }
+  db.ok({ uid: 'c', provider: 'password' }, claim(3, 'c'));
+  db.ok(guest, { [room('players/2')]: null, [room('cars/2')]: null, [`seats/${CODE}/2`]: null });
+});
+
+test('vieras luo huoneen vain merkittynä', () => {
+  const guest = { uid: 'v', provider: 'anonymous' };
+  const db = database();
+  db.no(guest, creation('v'));
+  db.no('a', { ...creation(), [room('players/0')]: { ...player(), guest: true } });
+  db.ok(guest, { ...creation('v'), [room('players/0')]: { ...player(), guest: true } });
+  db.ok(guest, { [`expiry/${CODE}`]: NOW + LIFETIME, ...startOf(db) });
+});
+
 test('vialliset ja tuntemattomat tiedot hylätään', () => {
   const db = openRoom('b');
   db.ok('a', startOf(db));

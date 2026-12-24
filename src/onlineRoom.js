@@ -61,7 +61,7 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
       const row = racing ? race.standings.find((candidate) => candidate.seat === player.seat) : null;
       const offline = player.seat === seat ? !connected : player.left > 0;
       return {
-        seat: player.seat, name: player.name, car: player.car, me: player.seat === seat, host: player.seat === HOST,
+        seat: player.seat, name: player.name, guest: player.guest, car: player.car, me: player.seat === seat, host: player.seat === HOST,
         status: offline ? 'lost' : row?.state === 'driving' ? 'driving' : player.loaded === key ? 'ready' : 'loading',
       };
     });
@@ -85,7 +85,7 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
     }
     for (const racer of info?.start ? info.racers : []) {
       const player = players.find((candidate) => candidate.seat === racer);
-      if (player && !roster.has(racer)) roster.set(racer, { name: player.name, car: player.car, result: null });
+      if (player && !roster.has(racer)) roster.set(racer, { name: player.name, guest: player.guest, car: player.car, result: null });
       if (player?.result?.race === info.race) roster.get(racer).result ??= player.result;
     }
     const race = readRace(info, players, roster, now);
@@ -178,9 +178,9 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
     code = seat = me = null;
   }
 
-  const entry = ({ name, car }) => {
+  const entry = ({ name, car, guest }) => {
     [visit] = crypto.getRandomValues(new Uint32Array(1));
-    me = { name, car, loaded: '', left: 0, visit, out: 0 };
+    me = { name, car, loaded: '', left: 0, visit, out: 0, ...(guest && { guest: true }) };
     return me;
   };
 
@@ -199,15 +199,15 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
     state,
     sweep,
 
-    /** Luo huoneen ja palauttaa sen koodin. */
-    async create({ name, car, level, time }) {
+    /** Luo huoneen ja palauttaa sen koodin. guest: pelaaja on vieras, ja säännöt vaativat siitä merkin. */
+    async create({ name, car, guest, level, time }) {
       const next = createCode();
       expires = store.now() + LIFETIME;
       const ok = await inTime(allowed(store.write({
         [`expiry/${next}`]: Math.floor(expires),
         [`seats/${next}/${HOST}`]: uid,
         [`rooms/${next}/info`]: { level, time, race: 0, start: 0, racers: '' },
-        [`rooms/${next}/players/${HOST}`]: entry({ name, car }),
+        [`rooms/${next}/players/${HOST}`]: entry({ name, car, guest }),
       })));
       if (!ok) throw failure('huone/estetty');
       attach(next, HOST);
@@ -215,7 +215,7 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
     },
 
     /** Liittyy huoneeseen. Virheen code on 'huone/puuttuu', 'huone/vanha', 'huone/taynna' tai 'verkko'. */
-    async join(next, { name, car }) {
+    async join(next, { name, car, guest }) {
       const until = await inTime(store.read(`expiry/${next}`));
       if (!until) throw failure('huone/puuttuu');
       if (until < store.now()) throw failure('huone/vanha');
@@ -226,7 +226,7 @@ export function createOnlineRoom({ store, uid, levels, onChange = () => {}, time
       }))));
       const own = owners.indexOf(uid);
       if (own < 0 && owners[HOST] === null) throw failure('huone/puuttuu');
-      const player = entry({ name, car });
+      const player = entry({ name, car, guest });
       const places = own >= 0 ? [own] : SEATS.slice(1).sort((a, b) => Number(owners[a] !== null) - Number(owners[b] !== null));
       for (const place of places) {
         const claim = own >= 0 ? {} : { [`seats/${next}/${place}`]: uid };

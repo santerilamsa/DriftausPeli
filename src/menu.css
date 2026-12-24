@@ -382,7 +382,7 @@
 .room {
   width: min(33rem, 100%);
 }
-.room section {
+.room :is(section, form) {
   display: grid;
   gap: inherit;
 }
