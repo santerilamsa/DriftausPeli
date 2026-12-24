@@ -1,6 +1,7 @@
 import { COAST_POINTS, COAST_PROFILE } from './coastShape.js';
 import { roundCorners } from './corners.js';
 import { DESERT_POINTS, DESERT_PROFILE } from './desertShape.js';
+import { FELL_POINTS } from './fellShape.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
@@ -311,6 +312,36 @@ export const LEVELS = [
       skidMarks: { color: 0x3c5063, strength: 0.75 },
       ambient: { sky: 0xa6b8d2, ground: 0xb4bece, intensity: 1.35 },
       ground: { color: 0xe6ebf1 },
+    },
+  },
+  {
+    id: 'tunturi',
+    name: 'Tunturi',
+    description: 'Moottorikelkkareitti lumisesta metsästä avotunturin laelle, alas järven jäälle ja laavun kautta takaisin. Kumpareita, hyppyreitä ja syvää lunta.',
+    points: FELL_POINTS,
+    fell: true,
+    /** Kentällä ajetaan aina tällä (rides.js), ei pelaajan autolla. */
+    ride: 'kelkka',
+    theme: {
+      scenery: 'fell',
+      fog: 0x101d30,
+      haze: 0.3,
+      sky: { zenith: 0x040914, hills: 1, aurora: 0, city: 0, ribbons: 1 },
+      ambient: { sky: 0x7d98c0, ground: 0x46566e, intensity: 1.0 },
+      moonlight: 2.9,
+      moon: { from: [-16, 10, -14], color: 0xb4caec, softness: 1.5 },
+      lamps: 0xffb45e,
+      lampPower: 0.5,
+      ground: { color: 0xaab2bc },
+    },
+    /** Kylmä kirkas talvipäivä: aurinko on juuri taivaanrannan yllä ja varjot ovat pitkiä ja sinisiä. */
+    day: {
+      fog: 0xa9bcd2,
+      haze: 0.24,
+      sky: { zenith: 0x3f6fa8, cloud: 0xf1e6dc, shade: 0xa3b0c6, cover: 0.3, hills: 0xb4c3d6, patch: [0.05, 0.06, 0.07], grain: [0.4, 1.5] },
+      sun: { from: [-21, 6.6, -9], color: 0xffdcb0, light: 5.6, glow: 0.5, softness: 2.5, clear: true },
+      ambient: { sky: 0x86aae6, ground: 0x8797b8, intensity: 0.95 },
+      ground: { color: 0xeef1f5 },
     },
   },
   {

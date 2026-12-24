@@ -34,7 +34,8 @@ for (const level of LEVELS) {
     assert.ok(length > shortest && length < longest, `${length.toFixed(0)} m`);
     samples.forEach(({ position }, i) => {
       const step = position.distanceTo(samples[(i + 1) % count].position);
-      assert.ok(Math.abs(step - 1.2) < 0.03, `väli ${step.toFixed(3)} m kohdassa ${i}`);
+      const slack = level.fell ? 0.12 : 0.03; // hyppyrin rinteessä väli on pidempi
+      assert.ok(Math.abs(step - 1.2) < slack, `väli ${step.toFixed(3)} m kohdassa ${i}`);
     });
   });
 
@@ -77,17 +78,17 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
 }
 
 test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
-  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla', 'lentokentta']);
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'tunturi', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla', 'lentokentta']);
   for (const level of LEVELS) {
     const key = recordKey(level);
     assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });
   }
 });
 
-test('vain Vuoristossa, Rantatiellä, Aavikkotiellä ja Japanilaisessa kylässä on mäkiä ja Parkkitalossa ja Soramontussa ramppeja', () => {
+test('vain Vuoristossa, Tunturissa, Rantatiellä, Aavikkotiellä ja Japanilaisessa kylässä on mäkiä ja Parkkitalossa ja Soramontussa ramppeja', () => {
   for (const level of LEVELS) {
     const flat = trackOf(level).samples.every(({ position, grade }) => position.y === 0 && grade === undefined);
-    assert.equal(flat, !['vuoristo', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla'].includes(level.id), level.name);
+    assert.equal(flat, !['vuoristo', 'tunturi', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla'].includes(level.id), level.name);
   }
 });
 

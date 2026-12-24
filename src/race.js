@@ -35,8 +35,17 @@ const TOUCH_PAUSE = 1; // s; reunaan osunut auto ei saa seinäbonusta heti uudel
 const noBonus = () => ({ speed: 0, wall: 0 });
 const noPoints = () => ({ chain: 0, ...noBonus() });
 
-/** Yhden kierroksen pisteet ja matka maaliin. */
-export function createRace({ samples, length, room = ROAD_ROOM }) {
+/** Hyppyjen pisteet ajoneuvoille, jotka lentävät (rides.js). Puhdas alastulo kasvattaa myös ketjun kerrointa. */
+export const JUMP = {
+  shortest: 0.35, // s; lyhyempi ilmalento on vain töyssy
+  metre: 10,
+  second: 100,
+  clean: 1.25,
+  turn: 0.5,
+};
+
+/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. */
+export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false } = {}) {
   const count = samples.length;
   const spacing = length / count;
   let index = 0;
@@ -52,6 +61,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
   let way; // luisun suunta, -1 tai 1
   let leg; // samaan suuntaan driftattu matka
   let settled; // viimeisin suunta, johon on driftattu riittävän pitkään
+  let flights = 0; // ajoneuvon lentojen määrä edellisessä kuvassa
 
   const race = {
     score: 0, // varmistetut pisteet
@@ -62,6 +72,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
     multiplier: 1, // ketjun kerroin ilman bonuksia
     earned: noPoints(), // varmistetut pisteet, jotka kerroin ja kukin bonus toivat
     lost: 0, // törmäyksissä menetetyt pisteet yhteensä
+    jump: null, // viimeisin pisteitä antanut hyppy: { points, clean, count }
     time: 0,
     remaining: count * spacing,
     finished: false,
@@ -80,9 +91,10 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
 
       const angle = Math.min(Math.abs(vehicle.driftAngle), MAX_ANGLE);
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
-      const drifting = angle > MIN_ANGLE && speed > MIN_SPEED && travelled >= furthest - BEHIND;
+      const flying = jumps && vehicle.air > 0;
+      const drifting = !flying && angle > MIN_ANGLE && speed > MIN_SPEED && travelled >= furthest - BEHIND;
       race.rate = drifting ? angle / MAX_ANGLE : 0;
-      pause = drifting && advance > 0 ? 0 : pause + dt;
+      if (!flying) pause = drifting && advance > 0 ? 0 : pause + dt; // ketju odottaa ilmalennon ajan
       updateBonus(vehicle, speed, drifting, dt);
       if (vehicle.speed <= 0) leg = settled = 0; // pyörähdys ei ole suunnanvaihto
       if (drifting) {
@@ -93,6 +105,11 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
         pending.chain += base * (race.multiplier - 1);
         pending.speed += base * fast;
         pending.wall += base * wall;
+      }
+
+      if (jumps && vehicle.flights > flights) {
+        flights = vehicle.flights;
+        if (travelled >= furthest - BEHIND) land(vehicle.flight);
       }
 
       // Sama osuma näkyy monessa kuvassa, mutta se lasketaan vain kerran.
@@ -117,7 +134,24 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
       if (settled) turns++;
       settled = way;
     }
+    updateMultiplier();
+  }
+
+  function updateMultiplier() {
     race.multiplier = Math.min(1 + Math.floor(metres / CHAIN.metres) * CHAIN.step + turns * CHAIN.turn, CHAIN.most);
+  }
+
+  /** Hyppy kuuluu samaan ketjuun luisujen kanssa. Huonosta alastulosta ei saa pisteitä, ja sen osuma katkaisee ketjun. */
+  function land({ time, length: reach, clean, rough }) {
+    if (time < JUMP.shortest || rough) return;
+    const base = (reach * JUMP.metre + time * JUMP.second) * (clean ? JUMP.clean : 1);
+    race.drift += base * race.multiplier;
+    pending.chain += base * (race.multiplier - 1);
+    race.jump = { points: Math.round(base * race.multiplier), clean, count: (race.jump?.count ?? 0) + 1 };
+    pause = 0;
+    if (!clean) return;
+    turns += JUMP.turn / CHAIN.turn;
+    updateMultiplier();
   }
 
   function updateBonus(vehicle, speed, drifting, dt) {
@@ -132,7 +166,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }) {
     const gap = edgeGap(samples, vehicle, index, room);
     sinceTouch = gap < TOUCH_GAP || vehicle.impact > TOUCH ? 0 : sinceTouch + dt;
     const near = gap < wall.gap + (bonus.wall ? WALL_SLACK : 0);
-    bonus.wall = drifting && near && sinceTouch > TOUCH_PAUSE ? wall.add : 0;
+    bonus.wall = !jumps && drifting && near && sinceTouch > TOUCH_PAUSE ? wall.add : 0;
   }
 
   /** Laskee ketjun pisteet talteen ja aloittaa uuden. */

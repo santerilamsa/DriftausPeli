@@ -48,9 +48,9 @@ export function createFrost({ from }) {
   };
 }
 
-/** Lumisade, jonka liike lasketaan kokonaan näytönohjaimella. */
-export function createSnowfall() {
-  const seeds = Float32Array.from({ length: FLAKES * 3 }, () => Math.random() * BOX);
+/** Lumisade, jonka liike lasketaan kokonaan näytönohjaimella. share on hiutaleiden osuus täydestä sateesta. */
+export function createSnowfall(share = 1) {
+  const seeds = Float32Array.from({ length: Math.round(FLAKES * share) * 3 }, () => Math.random() * BOX);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const material = new THREE.ShaderMaterial({

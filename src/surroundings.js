@@ -137,9 +137,9 @@ export function createSurroundings(renderer, scene) {
 
     /**
      * Lisää materiaaliin heijastuksen. facing on heijastus suoraan edestä katsottuna, gloss kirkkaus.
-     * Läpinäkyvä (clear) pinta peittää sitä enemmän, mitä kirkkaampi heijastus siinä on.
+     * tone kirkastaa omaa väriä. Läpinäkyvä (clear) pinta peittää sitä enemmän, mitä kirkkaampi heijastus siinä on.
      */
-    apply(material, { facing, gloss, dirty, clear }) {
+    apply(material, { facing, gloss, tone = 1, dirty, clear }) {
       const compile = material.onBeforeCompile;
       const key = material.customProgramCacheKey();
       material.onBeforeCompile = (shader, ...rest) => {
@@ -158,13 +158,13 @@ export function createSurroundings(renderer, scene) {
               float grazing = pow(1.0 - clamp(dot(normal, eyeRay), 0.0, 1.0), 5.0);
               float amount = mix(${facing.toFixed(3)}, 1.0, grazing) * ${gloss.toFixed(2)};
               vec3 shine = mirrored * amount${dirty ? ' * (1.0 - dirt)' : ''};
-              outgoingLight = outgoingLight * baseTone + shine;
+              outgoingLight = outgoingLight * baseTone${tone === 1 ? '' : ` * ${tone.toFixed(2)}`} + shine;
               ${clear ? 'diffuseColor.a = max(diffuseColor.a, clamp(1.4 * max(shine.r, max(shine.g, shine.b)), 0.0, 1.0));' : ''}
             }
             #include <opaque_fragment>
           `);
       };
-      material.customProgramCacheKey = () => `${key}|surroundings ${facing} ${gloss} ${dirty} ${clear}`;
+      material.customProgramCacheKey = () => `${key}|surroundings ${facing} ${gloss} ${tone} ${dirty} ${clear}`;
     },
   };
 }

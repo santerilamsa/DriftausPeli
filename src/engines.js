@@ -79,6 +79,24 @@ const ENGINES = {
       pops: { from: 3300, rate: 7, level: 0.9 },
     },
   },
+  // Moottorikelkan 850-kuutioinen kaksitahtinen kaksonen: sytytys joka kierroksella kummassakin sylinterissä ja
+  // paisuntakammio, joka laulaa. Tyhjäkäynti pätkii. Ahdinta ei ole; variaattori pitää kierrokset lähellä arvoa peak.
+  kelkka: {
+    idle: 1500, limit: 8300, peak: 7750, response: 9,
+    voice: {
+      level: 1.05,
+      order: [1, 2], revs: 1, banks: [0, 1], bankDelay: 0.0009, uneven: 0.16, jitter: 0.12, lump: 0.85,
+      attack: 0.00009, decay: 0.0016, grit: 0.5,
+      pipe: { delay: 0.0043, feedback: 0.62, damping: 3400 }, header: { delay: 0.0011, feedback: 0.38 },
+      tone: { closed: 1900, open: 6800, bass: 150, drive: 2.1 },
+      formants: [[255, 2.2, 6], [690, 2.6, 7], [1500, 2.4, 6], [3100, 3, 4]],
+      intake: { frequency: 540, q: 1.1, level: 0.6 },
+      clatter: { frequency: 3600, level: 0.07 },
+      turbo: { from: 9000, full: 9500, up: 1, whistle: [3000, 6000], level: 0, hiss: 0 },
+      release: { level: 0, decay: 0.1, from: 2000, to: 1500, flutter: 0, depth: 0 },
+      pops: { from: 5200, rate: 6, level: 0.5 },
+    },
+  },
 };
 
 /** Auton moottori id:n mukaan. Tuntematon auto saa oletusmoottorin. */

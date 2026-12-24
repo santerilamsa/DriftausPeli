@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-const PLACE = new THREE.Vector3(0, 0.62, -2.4); // umpioiden väli auton koordinaateissa
+/** Umpioiden väli auton koordinaateissa. */
+export const HEAD_PLACE = new THREE.Vector3(0, 0.62, -2.4);
 const COLOR = 0xfff0dc; // halogeeni
 const ROAD_LIGHT = 88; // valaistus tiessä heti keilan alussa
 const BEAM = 5200; // rajan alapuolella esineisiin osuva valo
@@ -48,12 +49,13 @@ export function createHeadlights() {
     setOn(on) {
       uniforms.headColor.value.set(on ? COLOR : 0x000000);
     },
-    update(car) {
+    /** place on valojen paikka ajoneuvon koordinaateissa (rigs.js). */
+    update(car, place = HEAD_PLACE) {
       car.updateMatrixWorld();
       const { elements } = car.matrixWorld;
       uniforms.headSide.value.set(elements[0], elements[1], elements[2]);
       uniforms.headAhead.value.set(-elements[8], -elements[9], -elements[10]);
-      uniforms.headPlace.value.copy(PLACE).applyMatrix4(car.matrixWorld);
+      uniforms.headPlace.value.copy(place).applyMatrix4(car.matrixWorld);
     },
   };
 }

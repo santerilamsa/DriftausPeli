@@ -1,5 +1,5 @@
 /**
- * Kentän lataus vaiheittain. build rakentaa valitun kentän, ja compile odottaa sen varjostimia. Vain viimeisin pyyntö saa valmistua:
+ * Kentän lataus vaiheittain. build rakentaa valitun kentän ja voi odottaa sen ajoneuvoa, ja compile odottaa sen varjostimia. Vain viimeisin pyyntö saa valmistua:
  * onReady kutsutaan, kun kenttä on valmis, ja onFail, kun rakentaminen tai kääntäminen kaatui. settle odottaa ennen rakentamista,
  * jotta listaa selatessa rakennetaan vain viimeisin kenttä.
  */
@@ -26,8 +26,8 @@ export function createLoader({ settle, build, compile, onReady, onFail }) {
   }
   function load() {
     built = false;
-    return run([settle, () => {
-      build();
+    return run([settle, async () => {
+      await build();
       built = true;
     }, compile]);
   }

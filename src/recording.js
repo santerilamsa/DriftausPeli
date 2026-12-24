@@ -25,7 +25,11 @@ const CHANNELS = [
   ['rpm', 2], ['load', 30000], ['cut', 1, 'step'], ['braking', 1, 'step'],
 ].map(([name, scale, kind = 'slide']) => ({ name, scale, kind }));
 const WIDTH = CHANNELS.length;
-const VALUES = PLACE.length + WIDTH;
+/** Hyppäävien ajoneuvojen (flight.js) lisäkanavat. Tallenteen tieto flies kertoo, että ne ovat mukana, joten autojen tallenteet eivät muutu. */
+const FLIGHT = [['air', 1000], ['squat', 50000], ['landing', 1000, 'hit'], ['powder', 30000], ['ice', 30000], ['wheelspin', 30000], ['rise', 500], ['flights', 1, 'step']];
+CHANNELS.push(...FLIGHT.map(([name, scale, kind = 'slide']) => ({ name, scale, kind })));
+const widthOf = ({ flies }) => (flies ? CHANNELS.length : WIDTH);
+const VALUES = PLACE.length + CHANNELS.length;
 const AT = Object.fromEntries([...PLACE, ...CHANNELS.map(({ name }) => name)].map((name, i) => [name, i]));
 const KINDS = [...PLACE.map(() => 'slide'), ...CHANNELS.map(({ kind }) => kind)];
 
@@ -34,6 +38,7 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 
 function read(values, vehicle, engine, braking) {
   const { plough } = vehicle;
+  if (vehicle.air !== undefined) for (const [name] of FLIGHT) values[AT[name]] = vehicle[name];
   values[AT.x] = vehicle.x;
   values[AT.y] = vehicle.y;
   values[AT.z] = vehicle.z;
@@ -67,7 +72,7 @@ function read(values, vehicle, engine, braking) {
 export function createRecorder(longest = LONGEST) {
   const most = longest * RATE + 1;
   const places = new Float32Array(most * PLACE.length);
-  const states = new Int16Array(most * WIDTH);
+  const states = new Int16Array(most * CHANNELS.length);
   let before = new Float64Array(VALUES);
   let after = new Float64Array(VALUES);
   let info = null;
@@ -76,9 +81,10 @@ export function createRecorder(longest = LONGEST) {
   let finish = null;
 
   function write(part) {
-    const [place, state] = [count * PLACE.length, count * WIDTH];
+    const width = widthOf(info);
+    const [place, state] = [count * PLACE.length, count * width];
     for (let i = 0; i < PLACE.length; i++) places[place + i] = before[i] + (after[i] - before[i]) * part;
-    for (let i = 0; i < WIDTH; i++) {
+    for (let i = 0; i < width; i++) {
       const at = PLACE.length + i;
       states[state + i] = clamp(Math.round(blend(KINDS[at], before[at], after[at], part) * CHANNELS[i].scale), -32767, 32767);
     }
@@ -86,7 +92,7 @@ export function createRecorder(longest = LONGEST) {
   }
 
   return {
-    /** Aloittaa uuden tallenteen auton lähtöpaikasta. about: { level, car } ovat kentän ja auton id:t. */
+    /** Aloittaa uuden tallenteen auton lähtöpaikasta. about: { level, car } ovat kentän ja auton id:t, ja flies kertoo, että ajoneuvo hyppää. */
     begin(about, vehicle, engine) {
       info = about;
       count = clock[0] = 0;
@@ -121,7 +127,7 @@ export function createRecorder(longest = LONGEST) {
         duration: (count - 1) / RATE,
         finish: Math.min(finish ?? Infinity, (count - 1) / RATE),
         places: places.slice(0, count * PLACE.length),
-        states: states.slice(0, count * WIDTH),
+        states: states.slice(0, count * widthOf(info)),
       };
     },
   };
@@ -132,7 +138,8 @@ export function createRecorder(longest = LONGEST) {
  * samat kentät, mutta ajomallia ei ajeta. Ne ovat samat oliot koko toiston ajan.
  */
 export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
-  const { places, states, count, rate, duration } = recording;
+  const { places, states, count, rate, duration, flies } = recording;
+  const width = widthOf(recording);
   const values = new Float64Array(VALUES);
   const plough = { x: 0, z: 0, depth: 0, speed: 0 };
   const vehicle = { handling, frontSpin: 0, rearSpin: 0, plough: null };
@@ -152,9 +159,9 @@ export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
         const a = places[from * PLACE.length + i];
         values[i] = a + (places[(from + 1) * PLACE.length + i] - a) * part;
       }
-      for (let i = 0; i < WIDTH; i++) {
+      for (let i = 0; i < width; i++) {
         const at = PLACE.length + i;
-        values[at] = blend(KINDS[at], states[from * WIDTH + i], states[(from + 1) * WIDTH + i], part) / CHANNELS[i].scale;
+        values[at] = blend(KINDS[at], states[from * width + i], states[(from + 1) * width + i], part) / CHANNELS[i].scale;
       }
       show(time - playback.time);
       playback.time = time;
@@ -180,6 +187,7 @@ export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
     vehicle.pitch = values[AT.pitch];
     vehicle.roll = values[AT.roll];
     vehicle.impact = values[AT.impact];
+    if (flies) for (const [name] of FLIGHT) vehicle[name] = values[AT[name]];
     // Pyörien asento ei näy tallenteessa, vain pyörimisnopeus.
     vehicle.frontSpin = (vehicle.frontSpin - (vehicle.speed / WHEEL_RADIUS) * dt) % (Math.PI * 2);
     vehicle.rearSpin = (vehicle.rearSpin - vehicle.rearRoll * dt) % (Math.PI * 2);
@@ -219,7 +227,7 @@ export function decodeRecording(bytes) {
     if (!Number.isInteger(count) || count < 2 || !(rate > 0)) return null;
     const start = Math.ceil((12 + length) / 4) * 4;
     const places = new Float32Array(buffer, start, count * PLACE.length);
-    const states = new Int16Array(buffer, start + places.byteLength, count * WIDTH);
+    const states = new Int16Array(buffer, start + places.byteLength, count * widthOf(info));
     if (start + places.byteLength + states.byteLength !== buffer.byteLength || !places.every(Number.isFinite)) return null;
     return { ...info, duration: (count - 1) / rate, places, states };
   } catch {

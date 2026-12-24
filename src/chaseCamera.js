@@ -30,12 +30,14 @@ export function createChaseCamera() {
   let room = 0;
   let roll = 0;
   let time = 0;
+  let view = { distance: 0, height: 0, lift: 0 }; // ajoneuvon poikkeamat (rides.js)
 
-  function place({ x, y, z, climb }, barriers) {
-    const distance = lerp(...DISTANCE, rush) + acceleration * PULL + room;
-    camera.position.set(x + Math.sin(heading) * distance, lerp(...HEIGHT, rush), z + Math.cos(heading) * distance);
+  function place({ x, y, z, climb, air = 0 }, barriers) {
+    const distance = lerp(...DISTANCE, rush) + acceleration * PULL + room - view.distance;
+    camera.position.set(x + Math.sin(heading) * distance, lerp(...HEIGHT, rush) + view.height, z + Math.cos(heading) * distance);
     barriers?.keepInside(camera.position);
-    camera.position.y += barriers?.levelAt(camera.position) ?? y;
+    // Hypyssä kamera nousee osan matkasta mukana, joten lento näkyy.
+    camera.position.y += (barriers?.levelAt(camera.position) ?? y) + view.lift * air;
     camera.lookAt(x - Math.sin(heading) * 4, y + climb * 4 + 0.95, z - Math.cos(heading) * 4);
     camera.fov = lerp(...FOV, rush);
     camera.updateProjectionMatrix();
@@ -43,6 +45,10 @@ export function createChaseCamera() {
 
   return {
     camera,
+    /** Ajoneuvon oma näkymä: { distance, height, lift }. Autoilla sitä ei ole. */
+    setView(next) {
+      view = next ?? { distance: 0, height: 0, lift: 0 };
+    },
     /** Kuinka kauas kentällä näkee (m). */
     setReach(far = REACH) {
       camera.far = far;

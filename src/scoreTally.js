@@ -1,6 +1,7 @@
 // Harvinaisin ensin. Bonukset lisäävät pisteitä ketjun kertoimen päälle.
 const LABELS = [['wall', 'Seinän vieressä'], ['speed', 'Kova vauhti']];
 const LABEL_HOLD = 0.6; // s; kahden voimassa olevan bonuksen tekstit eivät saa vilkkua vuorotellen
+const JUMP_HOLD = 1.1; // s; hypyn teksti näkyy hetken alastulon jälkeen
 const BANKED = 0.7; // s, näin kauan varmistunut drifti näkyy
 const LOST = 1.4;
 const LANDING = 0.3; // s, tässä ajassa driftin pisteet ehtivät kokonaispisteiden kohdalle
@@ -20,6 +21,8 @@ export function createScoreTally({ calm = () => false } = {}) {
   let current = null;
   let seen; // edellisen kuvan score ja lost
   let left; // vaihetta jäljellä (s)
+  let jumped; // hypyn tekstiä jäljellä (s)
+  let jumpCount;
   let hold; // aika, jonka teksti vielä pysyy (s)
   let delay; // aika, jonka jälkeen kokonaispisteet alkavat juosta (s)
   let total;
@@ -30,7 +33,8 @@ export function createScoreTally({ calm = () => false } = {}) {
       if (race !== current) {
         current = race;
         seen = { score: race.score, lost: race.lost };
-        left = hold = delay = amount = 0;
+        left = hold = delay = amount = jumped = 0;
+        jumpCount = race.jump?.count ?? 0;
         total = race.score;
         Object.assign(tally, { phase: 'idle', label: '', multiplier: 1, amount: 0, level: 0 });
       }
@@ -41,6 +45,11 @@ export function createScoreTally({ calm = () => false } = {}) {
       left -= dt;
       hold -= dt;
       delay -= dt;
+      jumped -= dt;
+      if (race.jump && race.jump.count !== jumpCount) {
+        jumpCount = race.jump.count;
+        jumped = JUMP_HOLD;
+      }
 
       const show = (phase, label, points, seconds) => {
         Object.assign(tally, { phase, label });
@@ -62,7 +71,7 @@ export function createScoreTally({ calm = () => false } = {}) {
           if (tally.phase !== 'drift') show('drift', '', 0, 0);
           amount = calm() ? race.drift : approach(amount, race.drift, 14, dt);
           tally.multiplier = race.multiplier;
-          const labels = activeLabels(race);
+          const labels = jumped > 0 ? [race.jump.clean ? 'Puhdas hyppy' : 'Hyppy'] : activeLabels(race);
           // Päättyneen bonuksen teksti ei jää näkyviin.
           const [next = ''] = labels;
           if (next !== tally.label && (hold <= 0 || !labels.includes(tally.label))) {

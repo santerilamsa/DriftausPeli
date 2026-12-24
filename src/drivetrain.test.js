@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { ENGINE_IDS, engineOf } from './engines.js';
+import { RIDES } from './rides.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 
 const NEUTRAL = { throttle: 0, brake: 0, steer: 0, handbrake: 0 };
-const forEachEngine = (name, check) => ENGINE_IDS.forEach((id) => test(`${name}: ${id}`, () => check(engineOf(id))));
+// Muilla ajoneuvoilla ei ole vaihteita (beltDrive.js).
+const GEARED = ENGINE_IDS.filter((id) => !RIDES.some(({ sound }) => sound === id));
+const forEachEngine = (name, check) => GEARED.forEach((id) => test(`${name}: ${id}`, () => check(engineOf(id))));
 
 function drive(car, engine, input, seconds) {
   const gears = [];

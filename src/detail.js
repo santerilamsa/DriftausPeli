@@ -8,6 +8,9 @@ export function setDetail(value) {
   share = value;
 }
 
+/** Nykyinen osuus niille, jotka keventävät itseään muulla tavalla kuin etäisyydellä (snow.js). */
+export const detailShare = () => share;
+
 /**
  * Yksityiskohdat, jotka piirretään vain lähellä: reach on etäisyys (m) kappaleen reunasta.
  * Kauempana näytetään simple tai ei mitään. Pitkällä radalla näkyy kauas, eikä näytönohjaimen

@@ -4,15 +4,13 @@ import { createAccount } from './account.js';
 import { installHeightFog } from './atmosphere.js';
 import { createCar } from './car.js';
 import { createCarModels } from './carModels.js';
-import { CARS, carOf, handlingOf } from './cars.js';
+import { CARS, carOf } from './cars.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
 import { createDaylight } from './daylight.js';
 import { setDetail } from './detail.js';
 import { atTime, createTimeChoice } from './daytime.js';
-import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
-import { engineOf } from './engines.js';
 import { guardFrames } from './frameGuard.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
@@ -29,6 +27,7 @@ import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
 import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
+import { driverOf, rideOf } from './rides.js';
 import { createSettings } from './settings.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -39,7 +38,7 @@ import { startGrid } from './startGrid.js';
 import { createSurroundings } from './surroundings.js';
 import { createAsphaltTexture, createLitterTexture, createNoiseTexture, createWearTexture } from './textures.js';
 import { installToneMapping } from './toneMapping.js';
-import { createVehicle, updateVehicle } from './vehicle.js';
+import { createWake } from './wakes.js';
 import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
 import { createWorld } from './world.js';
 
@@ -74,15 +73,16 @@ const currentTime = () => roomTime ?? timeChoice.get();
 let level = LEVELS[0];
 let world = createWorld(atTime(level, currentTime()), surfaces);
 let carId = CARS[0].id;
-let vehicle = createVehicle(world.start, handlingOf(carId, level.grip));
-let race = createRace(world.track);
+let driver = driverOf(level, carId); // kentän oma ajoneuvo tai pelaajan auto
+let vehicle = driver.create(world.start);
+let race = createRace(world.track, driver.ride ?? undefined);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
 surfaces.setMirror(surroundings.uniforms);
 const carModels = createCarModels(renderer, noise, surroundings, lampLighting.apply);
 const car = createCar(carModels);
-await car.show(carId);
-let shownCar = carId; // viimeisin auto, jonka malli on ladattu
+await car.show(driver.id);
+let shownCar = driver.id; // viimeisin auto, jonka malli on ladattu
 scene.add(car.object);
 
 // Kuun tai auringon valo, joka piirtää auton varjon
@@ -99,6 +99,8 @@ scene.add(moon);
 const skidMarks = createSkidMarks();
 const smoke = createSmoke(lampLighting.uniforms);
 const pebbles = createPebbles();
+const wakes = new Map(); // muiden ajoneuvojen kuin autojen jäljet, tehdään vasta niiden kentällä
+let wake = null; // nykyisen ajoneuvon jäljet, autolla null
 let opponents = null; // muiden pelaajien autot, tehdään vasta moninpelissä
 let smokeTheme;
 scene.add(skidMarks.object, smoke.object, pebbles.object);
@@ -108,10 +110,12 @@ const daylight = createDaylight(surroundings.setPaint, (exposure) => {
 });
 
 const chase = createChaseCamera();
+chase.setView(driver.ride?.camera);
 const { camera } = chase;
 
 /** Kentän sumu ja valaistus kaikkeen, mikä säilyy kentän vaihtuessa. */
-function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null, pebbles: stones = null }) {
+function applyTheme(theme) {
+  const { fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null, pebbles: stones = null } = theme;
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
   lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt), world.lamps.age);
@@ -128,6 +132,13 @@ function applyTheme({ fog, haze = 1, ambient: light, moonlight, moon: moonStyle 
   // Irtomaan urat ja lentävät kivet saavat saman valon kuin maa.
   if (marks?.rut && !world.day) lampLighting.apply(skidMarks.object);
   if (stones !== null && !world.day) lampLighting.apply(pebbles.object);
+  if (driver.ride && !wakes.has(driver.id)) wakes.set(driver.id, createWake(driver.id, headlights.uniforms));
+  wake = wakes.get(driver.id) ?? null;
+  for (const other of wakes.values()) scene.remove(other.object);
+  if (wake) {
+    wake.begin(world, theme, lampLighting.apply);
+    scene.add(wake.object);
+  }
   ambient.color.set(light.sky);
   ambient.groundColor.set(light.ground);
   ambient.intensity = light.intensity;
@@ -150,7 +161,7 @@ const speedBlur = createSpeedBlur(renderer);
 const sound = createSound();
 sound.setVolumes(settings.get());
 sound.setTrack(world.track, level);
-let engine = createDrivetrain(engineOf(carId));
+let engine = driver.createEngine();
 
 const REPLAY_TAIL = 3; // s; uusinta näyttää vielä jarrutuksen maalin jälkeen
 const recorder = createRecorder();
@@ -165,6 +176,7 @@ function captureSurroundings(count) {
     headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
     pebbles.setVisible(visible);
+    if (wake) wake.object.visible = visible;
   }, count);
 }
 
@@ -243,17 +255,19 @@ function levelFailed(error) {
 }
 
 function restart(place = world.start) {
-  vehicle = createVehicle(place, handlingOf(carId, level.grip));
-  race = createRace(world.track);
-  engine = createDrivetrain(engineOf(carId));
+  driver = driverOf(level, carId);
+  vehicle = driver.create(place);
+  race = createRace(world.track, driver.ride ?? undefined);
+  engine = driver.createEngine();
   sound.setEngine(engine.spec);
   beginRecording();
   showFrom(vehicle);
+  chase.setView(driver.ride?.camera);
   chase.snap(vehicle);
 }
 
 function beginRecording() {
-  recorder.begin({ level: level.id, car: carId }, vehicle, engine);
+  recorder.begin({ level: level.id, car: driver.id, ...(driver.ride && { flies: true }) }, vehicle, engine);
 }
 
 /** Näkymä alkaa puhtaana uudesta paikasta: vanhat jäljet ja savut poistuvat. */
@@ -262,6 +276,7 @@ function showFrom(place) {
   skidMarks.clear();
   smoke.clear();
   pebbles.clear();
+  wake?.clear();
   daylight.update(world.shadeAt(place), Infinity);
 }
 
@@ -277,7 +292,7 @@ const isMoving = () => isRacing() || mode === 'finished' || mode === 'replay';
 
 function setMode(next) {
   mode = next;
-  if (mode === 'menu' && shownCar !== carId) showCar();
+  if (mode === 'menu' && shownCar !== driver.id) showCar();
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
@@ -316,7 +331,7 @@ function loadLevel() {
   loader.load();
 }
 
-function buildLevel() {
+async function buildLevel() {
   const timed = atTime(level, currentTime());
   const next = createWorld(timed, surfaces); // jos tämä kaatuu, vanha kenttä jää paikalleen
   scene.remove(world.object);
@@ -324,20 +339,26 @@ function buildLevel() {
   world = next;
   moon.castShadow = quality().shadow;
   scene.add(world.object);
+  driver = driverOf(level, carId);
   applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
+  // Ajoneuvolajin vaihtuessa kenttä on valmis vasta, kun myös uusi malli on ladattu.
+  const { id } = driver;
+  if (shownCar === id || (!driver.ride && !rideOf(shownCar))) return;
+  await car.show(id);
+  shownCar = id;
 }
 
 /** Näyttää valitun auton. Vanha auto näkyy, kunnes uusi on ladattu tai jos lataus ei onnistu. */
 async function showCar() {
-  const id = carId;
+  const { id } = driver;
   try {
     await car.show(id);
-    if (id === carId) shownCar = id;
+    if (id === driver.id) shownCar = id;
   } catch (error) {
     console.error(error);
-    if (id !== carId || mode !== 'menu') return; // valikkoon palatessa yritetään uudelleen
+    if (id !== driver.id || mode !== 'menu' || driver.ride) return; // valikkoon palatessa yritetään uudelleen
     menu.showProblem({
       title: 'Auto ei latautunut',
       text: `${carOf(id).name} ei auennut. Tarkista verkkoyhteys ja yritä uudelleen tai valitse toinen auto.`,
@@ -353,6 +374,7 @@ async function showCar() {
 
 function selectCar(id) {
   carId = carOf(id).id;
+  driver = driverOf(level, carId);
   showCar();
   online.setCar(carId);
 }
@@ -379,7 +401,7 @@ function applySettings({ graphics, volume, engine: motor, effects, keys, rumble,
 
 function finish() {
   recorder.finish();
-  const isRecord = progress.finishLap(level, race.score, carId);
+  const isRecord = progress.finishLap(level, race.score, driver.ride ? '' : carId);
   if (online.racing()) online.finish(race.score, isRecord);
   menu.setResult(race, isRecord, recorder.fits());
   account.sync();
@@ -506,7 +528,7 @@ let waiting = false; // odottaako auto moninpelin lähtöä
 let wasInRoom = false;
 const online = createMultiplayer({
   available: Boolean(localPlayer || config?.databaseURL),
-  levels: LEVELS,
+  levels: LEVELS.filter(({ ride }) => !ride), // moninpeli ajetaan autoilla (firestore ja huoneen säännöt)
   identity: () => (localPlayer ? { signedIn: true, nickname: localPlayer.name } : account.state()),
   async connect() {
     if (localPlayer) return localRoom.openLocalRoom(localPlayer);
@@ -515,7 +537,7 @@ const online = createMultiplayer({
     return { uid, store: openOnlineStore() };
   },
   game: {
-    track: () => ({ level: level.id, time: currentTime() }),
+    track: () => ({ level: level.ride ? LEVELS[0].id : level.id, time: currentTime() }),
     showTrack,
     begin: beginRace,
     stop: leaveRace,
@@ -624,8 +646,8 @@ function drawFrame(now) {
   } else if (dt > 0) {
     const input = mode === 'driving' && !waiting ? controls.read(vehicle, dt) : stopping(vehicle);
     braking = input.brake > 0 || input.handbrake > 0;
-    updateVehicle(vehicle, input, dt, world.barriers);
-    updateDrivetrain(engine, vehicle, input, dt);
+    driver.update(vehicle, input, dt, world.barriers);
+    driver.updateEngine(engine, vehicle, input, dt);
     if (recorder.isRunning(REPLAY_TAIL)) recorder.add(vehicle, engine, braking, dt);
     sound.update(vehicle, engine, dt);
     if (mode === 'driving') controls.rumble(vehicle, dt);
@@ -637,7 +659,8 @@ function drawFrame(now) {
   const shown = replay?.vehicle ?? vehicle;
   if (replay) world.barriers.follow(shown);
   car.applyVehicle(shown, replay?.braking ?? braking);
-  headlights.update(car.object);
+  headlights.update(car.object, car.headlight);
+  world.rider?.set(shown.x, shown.z, -Math.sin(shown.heading) * shown.speed, -Math.cos(shown.heading) * shown.speed);
   if (world.lamps.heightAt) lampLighting.uniforms.lampHeight.value = world.lamps.heightAt(shown.y);
   moon.position.copy(car.object.position).add(moonOffset);
   const isHalted = mode === 'paused' && !online.racing();
@@ -650,9 +673,13 @@ function drawFrame(now) {
   const tailLights = car.tailLights();
   surfaces.setLights([...tailLights, ...world.lamps.reflections(shown, MAX_REFLECTIONS - tailLights.length)]);
   if (replay) replay.aim(); // savu järjestetään kameran mukaan, joten kamera siirtyy ensin
-  skidMarks.update(shown, world.barriers.roughAt);
-  smoke.update(shown, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(shown).shade);
-  pebbles.update(shown, dt);
+  const { shade } = world.shadeAt(shown);
+  if (wake) wake.update(shown, dt, { camera, ground: world.barriers, shade, tail: tailLights[0] });
+  else {
+    skidMarks.update(shown, world.barriers.roughAt);
+    smoke.update(shown, dt, camera, tailLights, world.barriers.roughAt, shade);
+    pebbles.update(shown, dt);
+  }
   if (replay) return renderer.render(scene, camera);
   if (mode === 'menu') {
     chase.showcase(vehicle, now / 1000);
