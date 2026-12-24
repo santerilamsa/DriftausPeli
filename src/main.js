@@ -254,8 +254,8 @@ function restart(place = world.start) {
   engine = createDrivetrain(engineOf(carId));
   sound.setEngine(engine.spec);
   beginRecording();
-  if (ghostChoice.get() === ON && !online.racing()) ghost.begin();
-  else ghost.stop();
+  if (online.racing()) ghost.stop();
+  else ghost.begin();
   showFrom(vehicle);
   chase.snap(vehicle);
 }
@@ -294,13 +294,15 @@ function setMode(next) {
   hud.setVisible(mode === 'driving', world.day);
   const together = online.isOpen();
   menu.show({ menu: together ? 'room' : 'main', paused: 'pause', finished: together ? 'room' : 'result', driving: null, replay: null }[mode], {
-    level: level.id, car: carId, time: timeChoice.get(), ghost: ghostChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
+    level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
   });
 }
 
 /** Hakee pelaajan ennätysajon haamuksi. Yöllä ja päivällä on sama ennätys, joten haamukin on sama. */
 function loadGhost() {
-  ghost.load(level.id, trackId(world.track), ghostChoice.get() === ON ? progress.readRecord(level) : 0);
+  const on = ghostChoice.get() === ON;
+  ghost.setOn(on);
+  if (on) ghost.load(level.id, trackId(world.track), progress.readRecord(level));
 }
 
 function selectLevel(id) {
@@ -385,11 +387,12 @@ async function applyShadow() {
   if (quality().shadow === shadow) moon.castShadow = shadow;
 }
 
-function applySettings({ graphics, volume, engine: motor, effects, keys, rumble, deadZone }) {
+function applySettings({ graphics, ghost: ghostChanged, volume, engine: motor, effects, keys, rumble, deadZone }) {
   if (graphics) {
     applyQuality();
     applyShadow();
   }
+  if (ghostChanged) loadGhost();
   if ([volume, motor, effects].some((value) => value !== undefined)) sound.setVolumes(settings.get());
   if (keys || rumble !== undefined || deadZone !== undefined) controls.configure(settings.get());
 }
@@ -565,13 +568,10 @@ const menu = createMenu({
   account,
   online,
   settings,
+  ghostChoice,
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectTime: selectTime,
-  onSelectGhost(choice) {
-    ghostChoice.set(choice);
-    loadGhost();
-  },
   onSelectCar: selectCar,
   onSettings: applySettings,
   onRoom: () => online.open(carId),

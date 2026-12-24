@@ -61,8 +61,8 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(150 180 215 / 0.4) transparent;
 }
-/* Yö ja päivä sekä haamuauto ovat otsikon rivillä oikealla, joten muu valikko pysyy samassa kohdassa. */
-.menu :is(.levels, .cars) {
+/* Yö ja päivä ovat otsikon rivillä oikealla, joten muu valikko pysyy samassa kohdassa. */
+.menu .levels {
   position: relative;
 }
 .times {
@@ -71,11 +71,6 @@
   right: 0;
   display: flex;
   gap: 0.35rem;
-}
-.times span {
-  align-self: center;
-  margin-right: 0.4rem;
-  color: var(--quiet);
 }
 .time {
   position: relative;

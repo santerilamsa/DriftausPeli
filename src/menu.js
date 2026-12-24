@@ -2,7 +2,6 @@ import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
 import { DAY, NIGHT } from './daytime.js';
-import { OFF, ON } from './ghost.js';
 import { keyName } from './keyBindings.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
@@ -48,7 +47,7 @@ function lapText(seconds) {
 
 /** Aloitus- ja taukovalikko pelin päällä. */
 export function createMenu({
-  levels, cars, account, online, settings, readRecord, onSelectLevel, onSelectTime, onSelectGhost, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
+  levels, cars, account, online, settings, ghostChoice, readRecord, onSelectLevel, onSelectTime, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
 }) {
   const root = document.createElement('div');
   root.className = 'menu';
@@ -82,10 +81,6 @@ export function createMenu({
             <i style="background: ${color}"></i>
             <span><strong>${name}</strong><small>${description}</small></span>
           </label>`).join('')}
-        <div class="times" role="radiogroup" aria-label="Haamuauto">
-          <span>Haamuauto</span>
-          ${[[ON, 'Päällä'], [OFF, 'Pois']].map(([choice, name]) => `<label class="time"><input type="radio" name="ghost" value="${choice}">${name}</label>`).join('')}
-        </div>
       </fieldset>
       <div class="start-row">
         <button class="primary" type="submit">Aja</button>
@@ -128,7 +123,7 @@ export function createMenu({
     form.car.value = id;
     onSelectCar(id);
   });
-  const settingsView = createSettingsView(settings, (changes) => {
+  const settingsView = createSettingsView(settings, ghostChoice, (changes) => {
     if (changes.keys) root.querySelector('.keyboard-keys').innerHTML = keyItems(keyboardKeys(settings.get().keys));
     onSettings(changes);
   });
@@ -139,7 +134,6 @@ export function createMenu({
   form.addEventListener('change', ({ target }) => {
     if (target.name === 'car') onSelectCar(target.value);
     else if (target.name === 'time') onSelectTime(target.value);
-    else if (target.name === 'ghost') onSelectGhost(target.value);
     else {
       showTimes();
       onSelectLevel(target.value);
@@ -189,10 +183,10 @@ export function createMenu({
   };
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
 
-  /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta ja haamusta jatketaan autoon. */
+  /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta jatketaan autoon. */
   function accept(element) {
     element.click();
-    if (['level', 'time', 'ghost'].includes(element.name)) moveCursor(find('[name="car"]:checked'));
+    if (['level', 'time'].includes(element.name)) moveCursor(find('[name="car"]:checked'));
     if (element.name === 'car') moveCursor(find('[type="submit"]'));
   }
   function back(element) {
@@ -203,7 +197,7 @@ export function createMenu({
     else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
     else if (view === 'room') leaveRoomView();
-    else if (['car', 'time', 'ghost'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
+    else if (['car', 'time'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(find('[name="car"]:checked'));
   }
 
@@ -384,7 +378,6 @@ export function createMenu({
       form.level.value = selected.level;
       form.car.value = selected.car;
       form.time.value = selected.time;
-      form.ghost.value = selected.ghost;
       showTimes();
       for (const part of root.querySelectorAll('[data-pause]')) part.hidden = (part.dataset.pause === 'room') !== Boolean(selected.online);
       display(nextView);

@@ -59,6 +59,7 @@ export function createGhost(models, store) {
   let playback = null;
   let clock = 0; // aika lähdöstä (s)
   let running = false;
+  let on = true; // pelaajan valinta
   let warm = false; // onko malli jo näytönohjaimen muistissa
 
   /** Ottaa ajon käyttöön, ellei toista ole jo pyydetty. */
@@ -86,6 +87,11 @@ export function createGhost(models, store) {
     setVisible: car.setVisible,
     /** Haamun varjostimet käännetään kentän mukana, joten sillä pitää olla malli jo ennen ensimmäistä haamua. */
     prepare: car.show,
+    /** Pelaajan valinta. Pois kytketyn haamun ajo etenee piilossa, joten kesken ajon palautettu haamu on oikeassa kohdassa. */
+    setOn(value) {
+      on = value;
+      if (!on) car.hide();
+    },
     /** Hakee ennätysajon (score) tallenteen. Nollalla haamua ei ole. */
     load: (level, track, score) => use(keyOf(level, track, score), () => store.load(level, track, score)),
     /** Uusi ennätysajo: se on haamuna heti seuraavassa ajossa, vaikka tallennus olisi kesken. */
@@ -110,7 +116,7 @@ export function createGhost(models, store) {
     update(vehicle, eye, dt) {
       if (!running) return;
       clock += dt;
-      if (!playback) return;
+      if (!playback || !on) return;
       const left = playback.finish - clock;
       if (left <= 0) return car.hide();
       const { vehicle: place } = playback.seek(clock);
@@ -118,7 +124,7 @@ export function createGhost(models, store) {
     },
     /** Valikossa: malli piirretään kerran näkymättömänä, jotta sen lataus näytönohjaimelle ei nykäise ajoa. */
     warmUp(vehicle) {
-      if (warm || !playback) return car.hide();
+      if (warm || !playback || !on) return car.hide();
       warm = true;
       car.update(vehicle, { opacity: Number.MIN_VALUE });
     },
