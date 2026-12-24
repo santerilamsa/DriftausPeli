@@ -47,7 +47,7 @@ function lapText(seconds) {
 
 /** Aloitus- ja taukovalikko pelin päällä. */
 export function createMenu({
-  levels, cars, account, online, settings, ghostChoice, readRecord, onSelectLevel, onSelectTime, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
+  levels, cars, account, online, settings, readRecord, onSelectLevel, onSelectTime, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
 }) {
   const root = document.createElement('div');
   root.className = 'menu';
@@ -123,7 +123,7 @@ export function createMenu({
     form.car.value = id;
     onSelectCar(id);
   });
-  const settingsView = createSettingsView(settings, ghostChoice, (changes) => {
+  const settingsView = createSettingsView(settings, (changes) => {
     if (changes.keys) root.querySelector('.keyboard-keys').innerHTML = keyItems(keyboardKeys(settings.get().keys));
     onSettings(changes);
   });

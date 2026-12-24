@@ -14,8 +14,6 @@ import { atTime, createTimeChoice } from './daytime.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
 import { guardFrames } from './frameGuard.js';
-import { ON, createGhost, createGhostChoice } from './ghost.js';
-import { createGhostStore, trackId } from './ghostStore.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
@@ -85,10 +83,7 @@ const carModels = createCarModels(renderer, noise, surroundings, lampLighting.ap
 const car = createCar(carModels);
 await car.show(carId);
 let shownCar = carId; // viimeisin auto, jonka malli on ladattu
-const ghost = createGhost(carModels, createGhostStore());
-const ghostChoice = createGhostChoice();
-await ghost.prepare(carId);
-scene.add(car.object, ghost.object);
+scene.add(car.object);
 
 // Kuun tai auringon valo, joka piirtää auton varjon
 const MOON = { from: [12, 22, 8], color: 0x9db8e8, softness: 1 };
@@ -166,7 +161,6 @@ let replay = null; // käynnissä oleva uusinta; oikea auto odottaa sen ajan pai
 function captureSurroundings(count) {
   surroundings.work((visible) => {
     car.setVisible(visible);
-    ghost.setVisible(visible);
     opponents?.setVisible(visible);
     headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
@@ -254,14 +248,12 @@ function restart(place = world.start) {
   engine = createDrivetrain(engineOf(carId));
   sound.setEngine(engine.spec);
   beginRecording();
-  if (online.racing()) ghost.stop();
-  else ghost.begin();
   showFrom(vehicle);
   chase.snap(vehicle);
 }
 
 function beginRecording() {
-  recorder.begin({ level: level.id, car: carId, track: trackId(world.track) }, vehicle, engine);
+  recorder.begin({ level: level.id, car: carId }, vehicle, engine);
 }
 
 /** Näkymä alkaa puhtaana uudesta paikasta: vanhat jäljet ja savut poistuvat. */
@@ -285,10 +277,7 @@ const isMoving = () => isRacing() || mode === 'finished' || mode === 'replay';
 
 function setMode(next) {
   mode = next;
-  if (mode === 'menu') {
-    loadGhost();
-    if (shownCar !== carId) showCar();
-  }
+  if (mode === 'menu' && shownCar !== carId) showCar();
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
@@ -296,13 +285,6 @@ function setMode(next) {
   menu.show({ menu: together ? 'room' : 'main', paused: 'pause', finished: together ? 'room' : 'result', driving: null, replay: null }[mode], {
     level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
   });
-}
-
-/** Hakee pelaajan ennätysajon haamuksi. Yöllä ja päivällä on sama ennätys, joten haamukin on sama. */
-function loadGhost() {
-  const on = ghostChoice.get() === ON;
-  ghost.setOn(on);
-  if (on) ghost.load(level.id, trackId(world.track), progress.readRecord(level));
 }
 
 function selectLevel(id) {
@@ -345,7 +327,6 @@ function buildLevel() {
   applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
-  loadGhost();
 }
 
 /** Näyttää valitun auton. Vanha auto näkyy, kunnes uusi on ladattu tai jos lataus ei onnistu. */
@@ -387,21 +368,18 @@ async function applyShadow() {
   if (quality().shadow === shadow) moon.castShadow = shadow;
 }
 
-function applySettings({ graphics, ghost: ghostChanged, volume, engine: motor, effects, keys, rumble, deadZone }) {
+function applySettings({ graphics, volume, engine: motor, effects, keys, rumble, deadZone }) {
   if (graphics) {
     applyQuality();
     applyShadow();
   }
-  if (ghostChanged) loadGhost();
   if ([volume, motor, effects].some((value) => value !== undefined)) sound.setVolumes(settings.get());
   if (keys || rumble !== undefined || deadZone !== undefined) controls.configure(settings.get());
 }
 
 function finish() {
   recorder.finish();
-  const previousRecord = progress.readRecord(level);
   const isRecord = progress.finishLap(level, race.score, carId);
-  if (isRecord) ghost.record(recorder.take(), race.score, previousRecord);
   if (online.racing()) online.finish(race.score, isRecord);
   menu.setResult(race, isRecord, recorder.fits());
   account.sync();
@@ -419,7 +397,6 @@ function startReplay() {
   const recording = mode === 'finished' ? recorder.take() : null;
   if (!recording) return;
   replay = createReplay(recording, { track: world.track, level, camera, handling: vehicle.handling, spec: engine.spec });
-  ghost.stop();
   showFrom(replay.vehicle);
   setMode('replay');
   replayHint.show(controls.usingPad());
@@ -520,7 +497,6 @@ const config = readCloudConfig({
 const account = createAccount({ progress, config, onChange(state) {
   menu.setAccount(state);
   online.refresh();
-  if (mode === 'menu') loadGhost(); // pelaaja tai ennätys on voinut vaihtua
 } });
 // Kehityspalvelimessa moninpeliä voi kokeilla ilman pilveä (localRoom.js). Julkaistuun peliin tämä ei tule mukaan.
 const localRoom = import.meta.env.DEV ? await import('./localRoom.js') : null;
@@ -568,7 +544,6 @@ const menu = createMenu({
   account,
   online,
   settings,
-  ghostChoice,
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectTime: selectTime,
@@ -638,7 +613,7 @@ function drawFrame(now) {
     startCount.update(online.time());
     if (online.time() >= 0) {
       waiting = false;
-      beginRecording(); // tallenne ja ennätyksen haamu alkavat lähdöstä
+      beginRecording(); // tallenne alkaa lähdöstä
     }
   }
 
@@ -681,10 +656,8 @@ function drawFrame(now) {
   if (replay) return renderer.render(scene, camera);
   if (mode === 'menu') {
     chase.showcase(vehicle, now / 1000);
-    ghost.warmUp(vehicle);
   } else if (dt > 0) {
     chase.update(vehicle, dt, world.barriers);
-    ghost.update(vehicle, camera.position, dt);
     if (online.racing()) opponents.update(online.time(), dt, vehicle, camera, world.shadeAt, online.isHere);
   }
   renderer.render(scene, camera);

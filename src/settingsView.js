@@ -1,4 +1,3 @@
-import { OFF, ON } from './ghost.js';
 import { DEFAULT_KEYS, KEY_ACTIONS, SLOTS, assignKey, keyName } from './keyBindings.js';
 import { QUALITY } from './quality.js';
 import { DEAD_ZONE } from './settings.js';
@@ -20,8 +19,8 @@ const browserScreen = {
   set: (on) => (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()),
 };
 
-/** Valikon näkymä asetuksille. Muutokset tulevat voimaan heti: onChange saa muuttuneet kohdat. Haamun valinnalla on oma tallenne (ghost.js). */
-export function createSettingsView(settings, ghostChoice, onChange, screen = browserScreen) {
+/** Valikon näkymä asetuksille. Muutokset tulevat voimaan heti: onChange saa muuttuneet kohdat. */
+export function createSettingsView(settings, onChange, screen = browserScreen) {
   const element = document.createElement('div');
   element.className = 'menu-panel settings';
   element.dataset.view = 'settings';
@@ -36,7 +35,6 @@ export function createSettingsView(settings, ghostChoice, onChange, screen = bro
       <p class="quiet" data-text="graphics"></p>
       ${screen.available ? chips('fullscreen', 'Koko näyttö', CHOICES) : ''}
       <p class="quiet" role="status" data-text="screen"></p>
-      ${chips('ghost', 'Haamuauto', [[ON, 'Päällä'], [OFF, 'Pois']])}
     </section>
     <section>
       <h3>Äänet</h3>
@@ -71,7 +69,6 @@ export function createSettingsView(settings, ghostChoice, onChange, screen = bro
   function render() {
     const now = settings.get();
     choose('graphics', now.graphics);
-    choose('ghost', ghostChoice.get());
     choose('rumble', now.rumble ? 'on' : 'off');
     if (screen.available) choose('fullscreen', screen.isFull() ? 'on' : 'off');
     find('[data-text="graphics"]').textContent = QUALITY[now.graphics].text;
@@ -123,10 +120,7 @@ export function createSettingsView(settings, ghostChoice, onChange, screen = bro
     const { type, name, value } = target;
     if (type === 'range') change({ [name]: Number(value) / 100 });
     else if (name === 'graphics') change({ graphics: value });
-    else if (name === 'ghost') {
-      ghostChoice.set(value);
-      onChange({ ghost: value });
-    } else if (name === 'rumble') change({ rumble: value === 'on' });
+    else if (name === 'rumble') change({ rumble: value === 'on' });
     else if (name === 'fullscreen') setScreen(value === 'on');
   });
   async function setScreen(on) {
