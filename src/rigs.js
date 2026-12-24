@@ -8,7 +8,7 @@ import { findRider, poseRider } from './riderPose.js';
  *   find(model)               liikkuvat osat kerran mallin latauksen jälkeen; body kantaa takavalot
  *   place(object, vehicle)    paikka ja kaltevuus maailmassa
  *   pose(parts, vehicle)      osien asennot joka kuvassa
- *   tailLights, headlight     valojen paikat, shadow [leveys, pituus] pehmeä varjo alla
+ *   tailLights, headlight     valojen paikat (tyhjä ja null, jos valoja ei ole), shadow [leveys, pituus] pehmeä varjo alla
  */
 const CAR = { find: findParts, place: placeCar, pose: poseParts, tailLights: TAIL_LIGHTS, headlight: HEAD_PLACE, shadow: [3, 5.9] };
 
@@ -112,5 +112,126 @@ const SLED = {
   ground: (sled) => 0.6 * (1 - smoothstep(sled.air ?? 0, 0.02, 0.7)),
 };
 
-const RIGS = { kelkka: SLED };
+const RAKE = THREE.MathUtils.degToRad(27);
+const STEERING = new THREE.Vector3(0, Math.cos(RAKE), Math.sin(RAKE)); // ohjausakseli kallistuu taaksepäin
+const BASE = 1.482; // akseliväli (m)
+const REAR = 0.74; // takapyörän kosketuskohta keskeltä (m)
+const ARM = 0.575; // takahaarukan pituus (m)
+const MOST_LEAN = 0.84; // rad
+
+/**
+ * Pyörän osat sisäkkäin: Chassis kallistuu renkaiden kosketusviivan ympäri, Sprung on jousien varassa, Steer kiertyy
+ * ohjausakselin ympäri ja Slide liukuu haarukan suuntaan etupyörän kanssa.
+ */
+function findBike(model) {
+  const get = (name) => model.getObjectByName(name);
+  const group = (name, at = null) => {
+    const object = new THREE.Group();
+    object.name = name;
+    if (at) object.position.copy(at);
+    return object;
+  };
+  const [body, bars, fork, arm, figure] = ['Body', 'Bars', 'ForkLow', 'Arm', 'Rider'].map(get);
+  const [chassis, sprung, steer, slide, swing] = [group('Chassis'), group('Sprung'), group('Steer', bars.position), group('Slide'), group('Swing', arm.position)];
+  const inside = (parent, ...objects) => objects.forEach((object) => {
+    object.position.sub(parent.position);
+    parent.add(object);
+  });
+  const wheels = ['WheelF', 'WheelR'].map((name) => ({ object: get(name), rest: get(name).quaternion.clone() }));
+  const rider = findRider(model);
+  const pivot = bars.position.clone();
+  inside(steer, bars, fork, wheels[0].object);
+  slide.add(fork, wheels[0].object);
+  inside(swing, arm, wheels[1].object);
+  steer.add(slide);
+  sprung.add(body, steer, swing, figure);
+  chassis.add(sprung);
+  model.add(chassis);
+  return {
+    body: chassis, sprung, steer, slide, swing, wheels, rider, pivot,
+    pose: { lean: 0, rise: 0, shift: 0, bow: 0, ahead: 0, leg: 0, x: null, z: null },
+  };
+}
+
+/** Pyörä: kallistuu kaarteeseen, jouset elävät ja kuljettaja seisoo, istuu ja ojentaa jalan tilanteen mukaan. */
+function poseBike(parts, bike) {
+  const { body, sprung, steer, slide, swing, wheels, rider, pivot, pose } = parts;
+  const { wheelie = 0, fork = 0, shock = 0 } = bike;
+  const flying = smoothstep(bike.air ?? 0, 0.02, 0.3);
+  const speed = Math.hypot(bike.speed, bike.sideSpeed);
+  const moved = pose.x === null ? 1 : Math.min(Math.hypot(bike.x - pose.x, bike.z - pose.z), 2);
+  const dt = clamp(speed > 1 ? moved / speed : 1 / 60, 0.004, 0.05); // sama asento myös uusinnassa
+  const fresh = pose.x === null || moved >= 2;
+  [pose.x, pose.z] = [bike.x, bike.z];
+  const ease = (rate) => (fresh ? 1 : 1 - Math.exp(-rate * dt));
+
+  // Kallistus tasapainottaa kaarrevoiman, ja vallin kaltevuus on jo koko ajoneuvon asennossa (place).
+  const ground = Math.atan(bike.bank);
+  const most = MOST_LEAN * (0.45 + 0.55 * smoothstep(speed, 5, 13)); // hiljaa pyörä pysyy pystymmässä
+  const wanted = clamp(Math.atan(bike.roll / 9.8) * 1.04 + 0.6 * ground, -most, most) + 0.4 * ground;
+  pose.lean += ((flying > 0.5 ? pose.lean * 0.6 : wanted) - pose.lean) * ease(flying > 0.5 ? 3 : 10);
+  body.rotation.set(wheelie, 0, pose.lean, 'ZYX');
+  // Keulan nousu kiertyy takapyörän kosketuskohdan ympäri.
+  body.position.set(0, REAR * Math.sin(wheelie), REAR * (1 - Math.cos(wheelie)));
+  body.position.x = -Math.sin(pose.lean) * body.position.y;
+  body.position.y *= Math.cos(pose.lean);
+
+  sprung.position.y = -(fork + shock) / 2;
+  sprung.rotation.x = Math.atan((shock - fork) / BASE);
+  // Luisussa etupyörä osoittaa menosuuntaan, ja jyrkässä kallistuksessa ohjauskulma jää pieneksi.
+  const turned = clamp(bike.steer * (1 - 0.5 * Math.abs(pose.lean)) + bike.driftAngle * 0.75 * (1 - flying), -0.7, 0.7);
+  steer.quaternion.setFromAxisAngle(STEERING, turned);
+  slide.position.copy(STEERING).multiplyScalar(clamp(fork, -0.12, 0.2) / Math.cos(RAKE));
+  swing.rotation.x = -Math.asin(clamp(shock / ARM, -0.35, 0.4));
+  [bike.frontSpin, bike.rearSpin].forEach((angle, i) => {
+    wheels[i].object.quaternion.setFromAxisAngle(AXIS_X, angle).multiply(wheels[i].rest);
+  });
+
+  if (!rider) return;
+  const hit = clamp((bike.landing ?? 0) / 10, 0, 1);
+  const rough = clamp((bike.powder ?? 0) * speed / 12 + (Math.abs(bike.forkRate ?? 0) + Math.abs(shock) * 6) * 0.22, 0, 1);
+  const corner = clamp((Math.abs(bike.roll) - 5) / 4.5, 0, 1) * (1 - flying) * smoothstep(speed, 3, 6);
+  const crouch = Math.max(hit, clamp((shock - 0.07) / 0.12, 0, 1) * 0.8);
+  const quick = smoothstep(speed, 9, 17);
+  const stand = Math.max(flying, 0.85 * rough, 0.62 * quick) * (1 - 0.95 * corner) * (1 - 0.6 * smoothstep(wheelie, 0.15, 0.45));
+  pose.rise += (lerp(stand * 0.25, 0.03, crouch) - pose.rise) * ease(crouch > 0.3 ? 15 : 7);
+  const inner = Math.sign(bike.roll); // plus on vasemmalle
+  // Vartalo jää pystympään kuin pyörä: paino ulommalla tapilla.
+  pose.shift += (clamp(inner * corner * 0.075 + bike.roll * 0.0012, -0.1, 0.1) - pose.shift) * ease(7);
+  pose.leg += (inner * smoothstep(corner, 0.45, 1) * (1 - smoothstep(speed, 19, 24)) - pose.leg) * ease(8);
+  const push = clamp(bike.pitch * 0.011, -0.1, 0.12);
+  pose.ahead += ((0.10 * corner + 0.04 + 0.45 * pose.rise + push * (1 - flying) - 0.22 * smoothstep(wheelie, 0.1, 0.5)) - pose.ahead) * ease(6);
+  const bow = 0.02 + 0.10 * corner + 0.30 * crouch + 1.35 * pose.rise + push * 1.4 - 0.15 * smoothstep(wheelie, 0.1, 0.5);
+  pose.bow += (bow - pose.bow) * ease(9);
+  const leg = Math.abs(pose.leg);
+  const foot = [-Math.sign(pose.leg) * 0.20 * leg, (-0.02 + 0.10 * Math.sin(Math.PI * leg)) * leg, -0.47 * leg];
+  poseRider(rider, {
+    rise: pose.rise,
+    shift: pose.shift,
+    ahead: pose.ahead,
+    lean: pose.shift * 3.4 + (bike.whip ?? 0),
+    bow: pose.bow,
+    look: clamp(turned * 0.5 + bike.steer * 0.7, -0.6, 0.6),
+    level: clamp(-Math.atan(bike.climb) * 0.5 - wheelie * 0.8, -0.5, 0.3),
+    grip: { pivot, turn: turned, axis: STEERING },
+    feet: leg > 0.01 ? { [pose.leg > 0 ? 'L' : 'R']: foot } : null,
+  });
+}
+
+const MOTOCROSS = {
+  find: findBike,
+  /** Renkaat ovat uran pohjalla ja painuvat pehmeään hiekkaan. */
+  place(object, bike) {
+    const sunk = (bike.dip ?? 0) - 0.045 * (bike.powder ?? 0);
+    object.position.set(bike.x, bike.y + (bike.air > 0 ? 0 : sunk), bike.z);
+    object.rotation.set(Math.atan(bike.climb), bike.heading, -Math.atan(bike.bank));
+  },
+  pose: poseBike,
+  tailLights: [],
+  headlight: null,
+  shadow: [1.0, 2.7],
+  ground: (bike) => 0.7 * (1 - smoothstep(bike.air ?? 0, 0.02, 0.6)),
+};
+
+const RIGS = { kelkka: SLED, motocross: MOTOCROSS };
 export const rigOf = (id) => RIGS[id] ?? CAR;

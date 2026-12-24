@@ -19,7 +19,7 @@ for (const level of LEVELS) {
     assert.ok(race.finished);
     const shots = planShots(recording, track, level);
     const { samples, room } = track;
-    const space = createSpace(track);
+    const space = createSpace(track, level.ride);
     const echo = createEchoZone(track, level);
     const playback = createPlayback(recording);
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 600);

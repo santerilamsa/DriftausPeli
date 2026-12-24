@@ -240,7 +240,7 @@ export function createSound() {
     /** Kentän vaihtuessa: tunnelit, joissa ääni kaikuu. */
     setTrack(track, level) {
       zone = createEchoZone(track, level);
-      [icy, gravel] = [Boolean(level.ice || level.fell), Boolean(level.quarry)];
+      [icy, gravel] = [Boolean(level.ice || level.fell), Boolean(level.quarry || level.moto)];
     },
     /** Pelaajan säädöt (settings.js). */
     setVolumes(next) {

@@ -65,10 +65,10 @@ test('kelkan ennätys kelpaa nykyisille säännöille: tulostaulun rivillä ei o
 });
 
 test('hihnaveto: kierrokset nousevat heti kaasulla, pysyvät rajoissa ja karkaavat ilmassa', () => {
-  for (const { sound } of RIDES) {
+  for (const { sound, spec: handling } of RIDES.filter(({ drive }) => drive.update === updateBeltDrive)) {
     const spec = engineOf(sound);
     const engine = createBeltDrive(spec);
-    const ride = { speed: 0, air: 0, wheelspin: 0, handling: specOf('kelkka') };
+    const ride = { speed: 0, air: 0, wheelspin: 0, handling };
     const run = (throttle, seconds, state = {}) => {
       for (let t = 0; t < seconds; t += 1 / 60) {
         updateBeltDrive(engine, { ...ride, ...state }, { throttle, brake: 0 }, 1 / 60);

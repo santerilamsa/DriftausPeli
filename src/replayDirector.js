@@ -14,6 +14,7 @@ const SHORTEST = 2.6; // s
 const LONGEST = 7;
 const HIDDEN = 0.5; // s; auto saa olla enintään näin kauan peitossa yhden kuvan aikana
 
+const CLEARANCE = 0.62; // mukana kulkevan kameran pienin korkeus maasta hyppyreiden kohdalla (m)
 const MARGIN = 0.7; // kameran etäisyys reunasta (m)
 const EYE = 0.7; // korkeus, josta autoa katsotaan (m)
 const BODY = { ahead: 2.25, side: 0.9 };
@@ -78,8 +79,8 @@ function smooth(values, reach) {
 }
 
 /** Radan vapaa tila kameralle. Näköyhteyksiä tarkistetaan satojatuhansia, joten rata luetaan tavallisiin taulukoihin. */
-export function createSpace({ samples, room }, ride = null) {
-  const ground = ride ? groundOf({ samples, room }, ride) : null;
+export function createSpace({ samples, room, length }, ride = null) {
+  const ground = ride ? groundOf({ samples, room, length }, ride) : null;
   const count = samples.length;
   const read = (pick) => Float64Array.from(samples, pick);
   const [px, py, pz] = [read(({ position }) => position.x), read(({ position }) => position.y), read(({ position }) => position.z)];
@@ -104,6 +105,7 @@ export function createSpace({ samples, room }, ride = null) {
   }
 
   return {
+    uneven: Boolean(ground),
     /** Onko piste ajettavalla alueella vähintään etäisyydellä margin reunasta. */
     isFree: (x, z, from, margin = MARGIN) => edge(x, z, nearest(x, z, from, 14)) >= margin,
     levelAt(x, z, from) {
@@ -212,6 +214,20 @@ export function planShots(recording, track, level) {
     return [x, space.levelAt(x, z, path.index[i]) + height, z];
   }
 
+  /** Hyppyreiden kohdalla kamera nousee niin, ettei pisteiden välinen matka kulje maan läpi. */
+  function overHumps(points, first) {
+    if (!space.uneven) return points;
+    const raised = Array.from({ length: points.length / 3 }, () => 0);
+    for (let n = 0; n < raised.length - 1; n++) {
+      const at = (axis, part) => points[n * 3 + axis] + (points[n * 3 + 3 + axis] - points[n * 3 + axis]) * part;
+      for (const part of [0.25, 0.5, 0.75]) {
+        const lack = space.levelAt(at(0, part), at(2, part), path.index[Math.min(first + n, last)]) + CLEARANCE - at(1, part);
+        for (const end of [n, n + 1]) raised[end] = Math.max(raised[end], lack);
+      }
+    }
+    return points.map((value, i) => (i % 3 === 1 ? value + raised[(i - 1) / 3] : value));
+  }
+
   function movingShots(first) {
     const shots = [];
     for (const rig of RIGS) {
@@ -226,7 +242,7 @@ export function planShots(recording, track, level) {
           values.push(rig.worth + rig.drift * path.drift[i] - 0.25 * (1 - smoothstep(path.speed[i], 2, 9)));
         }
         if (first + values.length > last) points.push(...rigPlace(last + 1, rig, way));
-        if (values.length > least) shots.push({ kind: rig.kind, side: way, height: rig.height, values, points });
+        if (values.length > least) shots.push({ kind: rig.kind, side: way, height: rig.height, values, points: overHumps(points, first) });
       }
     }
     return shots;
@@ -246,7 +262,7 @@ export function planShots(recording, track, level) {
       points.push(...place);
       values.push(0.3);
     }
-    return { kind: 'tail', side: 0, height: 1.1, values, points };
+    return { kind: 'tail', side: 0, height: 1.1, values, points: overHumps(points, first) };
   }
 
   function inside([x, , z], from) {

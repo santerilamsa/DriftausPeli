@@ -27,7 +27,7 @@ const STRIPES = { 0: [0x2456a4, 0xa92c25], 3: [0x2456a4, 0x2456a4], 5: [0x2456a4
 const DOMES = [0xff8a2a, 0x2fb5a0, 0xffc648, 0xe0485a, 0x4f86ff];
 
 /** Keksittyjen yritysten mainokset: [nimi, pohjaväri, tekstin väri, raita]. */
-const ADS = [
+export const ADS = [
   ['VAUHTO', '#c22a22', '#f4f2ec', '#f4f2ec'], ['KIERTORENGAS', '#15181b', '#f2c02e', '#f2c02e'],
   ['HALLA ENERGIA', '#0f5fa8', '#f2f6fa', '#8fd0f5'], ['RAITA ÖLJYT', '#e6e4dc', '#17191c', '#c22a22'],
   ['NORDLAST', '#1e3a55', '#e8ecef', '#d8803a'], ['LOIMU', '#e08a1c', '#17191c', '#17191c'],
@@ -47,7 +47,7 @@ function createCanvas(width, height) {
   return { canvas, context: canvas.getContext('2d') };
 }
 
-function createAdTexture() {
+export function createAdTexture() {
   const [width, height] = [768, 128];
   const { canvas, context } = createCanvas(width, height * ADS.length);
   context.textAlign = 'center';
@@ -178,7 +178,7 @@ function createCrowdTexture(random) {
 }
 
 /** Suorakulmaiset kuvapinnat: { x, y, z, turn, width, height, image }. images on kuvien määrä [vierekkäin, päällekkäin]. */
-function createBoards(map, [columns, rows], glow, items) {
+export function createBoards(map, [columns, rows], glow, items) {
   const material = new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: new THREE.Color().setScalar(glow) });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `attribute float image;\n${shader.vertexShader}`.replace('#include <uv_vertex>', /* glsl */ `
@@ -528,7 +528,7 @@ function createFence(samples, stands, wallAt, metal) {
 }
 
 /** Katsojat riveittäin: rivit ovat { x, y, height }. Sama malli toistuu, mutta jokainen pala näyttää eri kohdan yleisöstä. */
-function createCrowd(groups, random) {
+export function createCrowd(groups, random) {
   const map = createCrowdTexture(random);
   const material = new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: 0x4a4a4e, alphaTest: 0.4, alphaToCoverage: true });
   material.onBeforeCompile = (shader) => {

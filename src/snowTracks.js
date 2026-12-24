@@ -1,11 +1,7 @@
 import * as THREE from 'three';
 import { SNOW_LIGHT } from './snow.js';
+import { createTrackRibbon } from './trackRibbon.js';
 
-const MOST = 9000; // uran pätkiä; vanhimmat peittyvät, kun kierros on ajettu
-const STEP = 0.42; // m
-const ACROSS = [-1, -0.74, 0, 0.74, 1]; // poikkileikkauksen pisteet
-const ROW = ACROSS.length;
-const LIFT = 0.014; // m pinnan yläpuolella
 
 /** Uran muoto: a on matka keskeltä (-1…1), s matka uraa pitkin (m). Palauttaa korkeuden metreinä syvän uran mukaan. */
 const RELIEF = /* glsl */ `
@@ -26,25 +22,6 @@ const RELIEF = /* glsl */ `
  * telan harjat, jyrkät seinät ja irronneet paakut samalla valolla kuin hangelle (snow.js). Urat jäävät näkyviin koko ajoksi.
  */
 export function createSnowTracks() {
-  const vertices = MOST * 2 * ROW;
-  const geometry = new THREE.BufferGeometry();
-  const attribute = (name, size) => {
-    const buffer = new THREE.BufferAttribute(new Float32Array(vertices * size), size).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute(name, buffer);
-    return buffer;
-  };
-  const [position, normal, mark, press, way] = [['position', 3], ['normal', 3], ['mark', 4], ['press', 2], ['way', 2]].map(([name, size]) => attribute(name, size));
-  const buffers = [position, normal, mark, press, way];
-  const index = new Uint32Array(MOST * (ROW - 1) * 6);
-  for (let i = 0; i < MOST; i++) {
-    for (let j = 0; j < ROW - 1; j++) {
-      const [a, b] = [i * 2 * ROW + j, i * 2 * ROW + ROW + j];
-      index.set([a, a + 1, b, a + 1, b + 1, b], (i * (ROW - 1) + j) * 6);
-    }
-  }
-  geometry.setIndex(new THREE.BufferAttribute(index, 1));
-  geometry.setDrawRange(0, 0);
-
   let snow = null;
   const material = new THREE.MeshLambertMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
@@ -99,80 +76,17 @@ export function createSnowTracks() {
   };
   material.customProgramCacheKey = () => 'snow-tracks';
 
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 0.8;
-  mesh.receiveShadow = true;
-
-  let next = 0;
-  let count = 0;
-  let lines = [];
-  let travelled = 0;
-
-  function put(slot, row, { x, z, half, alpha, ski, deep, rightX, rightZ, heightAt, up, along }) {
-    ACROSS.forEach((a, j) => {
-      const v = (slot * 2 + row) * ROW + j;
-      const [px, pz] = [x + rightX * a * half, z + rightZ * a * half];
-      const ridge = Math.abs(a) > 0.5 && Math.abs(a) < 1 ? (0.012 + 0.075 * deep) * (ski ? 0.6 : 1) : 0;
-      position.setXYZ(v, px, heightAt(px, pz) + LIFT + ridge, pz);
-      normal.setXYZ(v, ...up);
-      mark.setXYZW(v, a, along, half, alpha);
-      press.setXY(v, ski ? 1 : 0, deep);
-      way.setXY(v, rightX, rightZ);
-    });
-  }
+  const ribbon = createTrackRibbon(material, { ridge: (a, [ski, deep]) => (Math.abs(a) > 0.5 && Math.abs(a) < 1 ? (0.012 + 0.075 * deep) * (ski ? 0.6 : 1) : 0) });
 
   return {
-    object: mesh,
-    material,
+    ...ribbon,
     /** Kentän lumi (snow.js): varjokartta, valon väri ja lumen väri. */
     setSnow(next_, color) {
       snow = next_;
       for (const name of Object.keys(uniforms)) uniforms[name].value = snow.uniforms[name].value;
       material.color.set(color);
     },
-    clear() {
-      next = count = travelled = 0;
-      lines = [];
-      geometry.setDrawRange(0, 0);
-    },
-    /**
-     * marks: [{ x, z, half, alpha, ski, deep }] eli ajoneuvon jättämät urat tässä kuvassa, aina samassa järjestyksessä.
-     * alpha 0 katkaisee uran, esimerkiksi hypyssä.
-     */
-    add(marks, heightAt, up) {
-      marks.forEach((spot, i) => {
-        const last = lines[i];
-        if (spot.alpha <= 0) {
-          lines[i] = null;
-          return;
-        }
-        if (!last) {
-          lines[i] = { ...spot, along: 0, alpha: 0, rightX: null };
-          return;
-        }
-        const [dx, dz] = [spot.x - last.x, spot.z - last.z];
-        const distance = Math.hypot(dx, dz);
-        if (distance < STEP) return;
-        if (distance > 6) { // siirto uuteen paikkaan
-          lines[i] = null;
-          return;
-        }
-        const here = { ...spot, rightX: -dz / distance, rightZ: dx / distance, along: last.along + distance };
-        last.rightX ??= here.rightX;
-        last.rightZ ??= here.rightZ;
-        put(next, 0, { ...last, heightAt, up });
-        put(next, 1, { ...here, heightAt, up });
-        for (const buffer of buffers) {
-          buffer.addUpdateRange(next * 2 * ROW * buffer.itemSize, 2 * ROW * buffer.itemSize);
-          buffer.needsUpdate = true;
-        }
-        next = (next + 1) % MOST;
-        count = Math.min(count + 1, MOST);
-        geometry.setDrawRange(0, count * (ROW - 1) * 6);
-        lines[i] = here;
-        travelled += distance;
-      });
-    },
+    /** marks: [{ x, z, half, alpha, ski, deep }], muuten kuten nauhalla (trackRibbon.js). */
+    add: (marks, heightAt, up) => ribbon.add(marks.map((spot) => ({ ...spot, press: [spot.ski ? 1 : 0, spot.deep] })), heightAt, up),
   };
 }

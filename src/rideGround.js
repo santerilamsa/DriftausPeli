@@ -10,11 +10,16 @@ const SINK = 0.75; // sen jarrutus ulospäin (1/s metriä kohti)
  * Maa ajoneuvoille, jotka hyppäävät: korkeus myös uran sivuilla, pinnan laatu ja pehmeä reuna. Sama rajapinta kuin
  * autojen reunoilla (barriers.js), joten kamera ja uusinta eivät tiedä eroa.
  *
- * shape: { heightAt(x, z, y, base, u), surfaceAt(x, z, u, index) → { powder, ice }, soft, hard }. y ja base ovat radan
- * korkeus hyppyrin kanssa ja ilman, ja u on matka keskilinjasta (m, oikea on positiivinen).
+ * shape: { heightAt(x, z, y, base, u, spot), surfaceAt(x, z, u, index, sample) → { powder, ice }, soft, hard }. y ja base
+ * ovat radan korkeus hyppyrin kanssa ja ilman, ja u on matka keskilinjasta (m, oikea on positiivinen). spot on kohta
+ * radalla: { along (m lähdöstä), berm (vallin korkeus, plus on oikealla) }. rutAt(u, spot, sample) on urien syvyys (m),
+ * jos pinta on uurteinen: ajomalli kulkee urien yli, mutta pyörät näkyvät niiden pohjalla. guide on, kuinka nopeasti reuna
+ * kääntää keulan takaisin radan suuntaan (rad/s metriä kohti), ja glance osuus törmäysvauhdista, joka jatkuu reunaa pitkin.
  */
-export function createRideGround({ samples, room }, shape) {
+export function createRideGround({ samples, room, length }, shape) {
   const count = samples.length;
+  const spacing = length / count;
+  const { guide = 0.9, glance = 0 } = shape;
   let current = null;
 
   function find(x, z) {
@@ -22,11 +27,11 @@ export function createRideGround({ samples, room }, shape) {
     const [a, b] = [samples[index], samples[(index + 1) % count]];
     const mix = (from, to) => from + (to - from) * part;
     const u = (x - mix(a.position.x, b.position.x)) * mix(a.right.x, b.right.x) + (z - mix(a.position.z, b.position.z)) * mix(a.right.z, b.right.z);
-    return { index, u, y: mix(a.position.y, b.position.y), base: mix(a.base ?? a.position.y, b.base ?? b.position.y) };
+    return { index, u, y: mix(a.position.y, b.position.y), base: mix(a.base ?? a.position.y, b.base ?? b.position.y), along: (index + part) * spacing, berm: mix(a.berm ?? 0, b.berm ?? 0) };
   }
   function heightAt(x, z) {
-    const { y, base, u } = find(x, z);
-    return shape.heightAt(x, z, y, base, u);
+    const { y, base, u, along, berm } = find(x, z);
+    return shape.heightAt(x, z, y, base, u, { along, berm });
   }
 
   return {
@@ -43,7 +48,13 @@ export function createRideGround({ samples, room }, shape) {
     /** Matka keskilinjasta ja pinta: powder on irtolumi ja ice jää 0…1. */
     surfaceAt({ x, z }) {
       const { u, index } = find(x, z);
-      return { u, ...shape.surfaceAt(x, z, u, index) };
+      return { u, ...shape.surfaceAt(x, z, u, index, samples[index]) };
+    },
+    /** Uran syvyys pisteessä (m, miinus on alaspäin). */
+    rutAt(x, z) {
+      if (!shape.rutAt) return 0;
+      const { u, along, berm, index } = find(x, z);
+      return shape.rutAt(u, { along, berm }, samples[index]);
     },
     roughAt({ x, z }) {
       if (current === null) return 0;
@@ -62,7 +73,7 @@ export function createRideGround({ samples, room }, shape) {
     collide(ride, dt) {
       this.follow(ride);
       const { u, index } = find(ride.x, ride.z);
-      const { powder, ice } = shape.surfaceAt(ride.x, ride.z, u, index);
+      const { powder, ice } = shape.surfaceAt(ride.x, ride.z, u, index, samples[index]);
       ride.powder = powder;
       ride.ice = ice;
       const past = Math.abs(u) - shape.soft;
@@ -79,6 +90,9 @@ export function createRideGround({ samples, room }, shape) {
         ride.x += nx * over;
         ride.z += nz * over;
         push = Math.max(push, outward);
+        const { tangent: along } = samples[index];
+        velocity.x += along.x * outward * glance;
+        velocity.z += along.z * outward * glance;
       }
       velocity.x += nx * push;
       velocity.z += nz * push;
@@ -90,7 +104,7 @@ export function createRideGround({ samples, room }, shape) {
       const { tangent } = samples[index];
       const way = Math.atan2(-tangent.x, -tangent.z) - ride.heading;
       const error = Math.atan2(Math.sin(way), Math.cos(way));
-      if (Math.abs(error) < 2.7) ride.heading += error * Math.min(0.9 * past * dt, 0.5);
+      if (Math.abs(error) < 2.7) ride.heading += error * Math.min(guide * past * dt, 0.5);
     },
   };
 }

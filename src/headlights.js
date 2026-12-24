@@ -49,8 +49,12 @@ export function createHeadlights() {
     setOn(on) {
       uniforms.headColor.value.set(on ? COLOR : 0x000000);
     },
-    /** place on valojen paikka ajoneuvon koordinaateissa (rigs.js). */
+    /** place on valojen paikka ajoneuvon koordinaateissa (rigs.js), null jos valoja ei ole. */
     update(car, place = HEAD_PLACE) {
+      if (!place) { // ajoneuvossa ei ole valoja: keila jää kauas kentän alle
+        uniforms.headPlace.value.set(0, -1e5, 0);
+        return;
+      }
       car.updateMatrixWorld();
       const { elements } = car.matrixWorld;
       uniforms.headSide.value.set(elements[0], elements[1], elements[2]);

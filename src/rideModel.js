@@ -92,7 +92,9 @@ function step(ride, controls, ground, dt) {
       const slide = Math.abs(Math.sin(ride.driftAngle));
       along = drive * Math.cos(ride.driftAngle) - resist * (1 - 0.6 * ride.throttle) - spec.brake * surface.stop * brake - spec.slide.drag * slide * speed + slope;
       // Sukset purevat: kaarre kiristyy ohjauksella, ja luisussa perän potku auttaa mutkan sisään.
-      const carve = surface.bite * grip * (1 + spec.slide.pull * Math.min(slide * 2, 1) * ride.throttle);
+      // Vallin kaltevuus kantaa ajoneuvoa mutkan sisään (spec.berm).
+      const banked = 1 + (spec.berm ?? 0) * clamp(-Math.sign(steer) * ride.lean, -0.25, 0.7);
+      const carve = surface.bite * grip * banked * (1 + spec.slide.pull * Math.min(slide * 2, 1) * ride.throttle);
       const limit = Math.min(carve, speed * spec.turn);
       ride.roll += (steer * limit - ride.roll) * ease(surface.nimble, dt);
       across = ride.roll;

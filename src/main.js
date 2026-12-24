@@ -28,7 +28,7 @@ import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
 import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
-import { driverOf, rideOf } from './rides.js';
+import { aboutRide, driverOf, rideOf } from './rides.js';
 import { createSettings } from './settings.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -119,7 +119,8 @@ function applyTheme(theme) {
   const { fog, haze = 1, ambient: light, moonlight, moon: moonStyle = MOON, sun, lamps, lampPower, lampStyle, smokeShade, snowCloud, skidMarks: marks, view, dust = null, pebbles: stones = null } = theme;
   // Päivällä valot palavat vain tunnelissa, joten muualta jää pois niiden ja ajovalojen laskenta.
   const { burning, positions } = world.lamps;
-  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt), world.lamps.age);
+  lampLighting.setLamps(burning.length ? burning : positions, burning.length ? lamps : 0x000000, lampPower, lampStyle === 'flood' || Boolean(world.lamps.heightAt ?? world.lamps.above), world.lamps.age);
+  lampLighting.uniforms.lampAbove.value = world.lamps.above ?? 0;
   for (const part of world.day ? world.indoors : [world.object]) lampLighting.apply(part);
   scene.fog.color.set(fog);
   scene.fog.density = haze;
@@ -268,7 +269,7 @@ function restart(place = world.start) {
 }
 
 function beginRecording() {
-  recorder.begin({ level: level.id, car: driver.id, ...(driver.ride && { flies: true }) }, vehicle, engine);
+  recorder.begin({ level: level.id, car: driver.id, ...aboutRide(driver.ride) }, vehicle, engine);
 }
 
 /** Näkymä alkaa puhtaana uudesta paikasta: vanhat jäljet ja savut poistuvat. */
@@ -666,6 +667,7 @@ function drawFrame(now) {
   headlights.update(car.object, car.headlight);
   world.rider?.set(shown.x, shown.z, -Math.sin(shown.heading) * shown.speed, -Math.cos(shown.heading) * shown.speed);
   if (world.lamps.heightAt) lampLighting.uniforms.lampHeight.value = world.lamps.heightAt(shown.y);
+  world.lamps.aim?.(car.object.position, moonOffset);
   moon.position.copy(car.object.position).add(moonOffset);
   const isHalted = mode === 'paused' && !online.racing();
   if (!isHalted) {

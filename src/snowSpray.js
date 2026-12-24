@@ -5,11 +5,14 @@ import { createSmokeTexture } from './smokeTexture.js';
 
 const MOST = 460;
 const WIND = { x: 0.7, z: -0.4 };
+const WHITE = [1, 1, 1];
+const OVERHEAD = { from: [0.3, 1, 0.2], color: 0xfff0d6 }; // mastojen valo, jos kentällä ei ole omaa kuuta
 
 const vertexShader = /* glsl */ `
   attribute vec3 center;
   attribute vec4 look; // koko, peitto, kierto, hajoaminen
   attribute float cloud; // kuva 0…3, paakuilla -1
+  attribute vec3 tint;
   uniform float haze;
   uniform vec3 ambientColor;
   uniform vec3 sunColor;
@@ -26,6 +29,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vBase;
   varying vec3 vSun;
   varying vec3 vSunView;
+  varying vec3 vTint;
   ${FOG_AMOUNT}
   ${HEADLIGHT}
   void main() {
@@ -39,6 +43,7 @@ const vertexShader = /* glsl */ `
     float c = cos(look.z), s = sin(look.z);
     view.xy += mat2(c, s, -s, c) * position.xy * look.x;
     vCorner = position.xy;
+    vTint = tint;
     vTurn = vec2(c, s);
     vFog = fogAmount(-view.z * haze, center.y);
     vErosion = look.w;
@@ -69,6 +74,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vBase;
   varying vec3 vSun;
   varying vec3 vSunView;
+  varying vec3 vTint;
   void main() {
     float alpha;
     vec3 color;
@@ -86,13 +92,16 @@ const fragmentShader = /* glsl */ `
       color = vBase * (0.8 + 0.3 * normal.y) * (0.75 + 0.4 * puff.b) + vSun * (0.35 + 0.9 * lit * lit) * (1.15 - 0.35 * density);
     }
     if (alpha < 0.004) discard;
-    gl_FragColor = vec4(mix(color, fogColor, vFog), alpha);
+    gl_FragColor = vec4(mix(color * vTint, fogColor, vFog), alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
-/** Telasta ja suksista pöllyävä lumi: pehmeitä pilviä ja niiden seassa lentäviä paakkuja, yhtenä piirtokutsuna. */
+/**
+ * Telasta ja suksista pöllyävä lumi: pehmeitä pilviä ja niiden seassa lentäviä paakkuja, yhtenä piirtokutsuna. Sama
+ * tekijä käy muullekin irtoaineelle, kun spawn saa sävyn (dirtWake.js).
+ */
 export function createSnowSpray(headlights) {
   const quad = new THREE.CircleGeometry(0.52, 8);
   const geometry = new THREE.InstancedBufferGeometry();
@@ -103,7 +112,7 @@ export function createSnowSpray(headlights) {
     geometry.setAttribute(name, buffer);
     return buffer;
   };
-  const [center, look, cloud] = [attribute('center', 3), attribute('look', 4), attribute('cloud', 1)];
+  const [center, look, cloud, tint] = [attribute('center', 3), attribute('look', 4), attribute('cloud', 1), attribute('tint', 3)];
   geometry.instanceCount = 0;
   const uniforms = {
     ...headlights,
@@ -125,7 +134,7 @@ export function createSnowSpray(headlights) {
 
   return {
     object: mesh,
-    setTheme({ fog, haze = 1, ambient, sun, moon, moonlight }) {
+    setTheme({ fog, haze = 1, ambient, sun, moon = OVERHEAD, moonlight }) {
       uniforms.fogColor.value.set(fog);
       uniforms.haze.value = haze;
       night = sun ? 0.15 : 1; // päivällä takavalo ei värjää lunta
@@ -138,13 +147,18 @@ export function createSnowSpray(headlights) {
       flakes = [];
       geometry.instanceCount = 0;
     },
-    /** Uusi hiukkanen: paikka, nopeus { x, y, z }, voima 0…1. clump on lentävä paakku, muuten pehmeä pilvi. */
-    spawn(x, y, z, velocity, strength, clump = false) {
+    /** Uusi hiukkanen: paikka, nopeus { x, y, z }, voima 0…1. clump on lentävä paakku, muuten pehmeä pilvi. tone on sävy, ja size ja life kertovat oletuskoon ja -keston. */
+    spawn(x, y, z, velocity, strength, clump = false, { tone = WHITE, size = 1, life = 1 } = {}) {
       if (flakes.length >= MOST) flakes.shift();
       const r = Math.random;
       flakes.push(clump
         ? { x, y, z, vx: velocity.x, vy: velocity.y, vz: velocity.z, age: 0, life: 0.45 + 0.5 * r(), size: 0.014 + 0.05 * r() ** 3, growth: 0, angle: 0, spin: 0, cloud: -1, strength: 0.85, floor: y - 0.3, distance: 0 }
         : { x, y, z, vx: velocity.x, vy: velocity.y, vz: velocity.z, age: 0, life: 0.7 + 1.1 * r() * (0.5 + strength), size: 0.26 + 0.26 * r(), growth: (1.2 + 1.9 * r()) * (0.5 + 0.8 * strength), angle: r() * 6.28, spin: (r() - 0.5) * 1.6, cloud: Math.floor(r() * 4), strength, floor: y - 0.3, distance: 0 });
+      const flake = flakes.at(-1);
+      flake.tone = tone;
+      flake.size *= size;
+      flake.growth *= size;
+      flake.life *= life;
     },
     update(dt, camera, { shade = 0, tail = null } = {}) {
       uniforms.sunColor.value.copy(sunlight).multiplyScalar(1 - 0.8 * shade);
@@ -176,9 +190,10 @@ export function createSnowSpray(headlights) {
         center.setXYZ(i, flake.x, flake.y + (solid ? 0 : size * 0.22), flake.z);
         look.setXYZW(i, size, solid ? flake.strength * Math.min((1 - t) * 4, 1) : 0.95 * flake.strength * Math.min(t / 0.06, 1) * (1 - t) ** 1.25, flake.angle, 0.1 + 0.8 * t);
         cloud.setX(i, flake.cloud);
+        tint.setXYZ(i, ...flake.tone);
       });
       geometry.instanceCount = flakes.length;
-      center.needsUpdate = look.needsUpdate = cloud.needsUpdate = true;
+      center.needsUpdate = look.needsUpdate = cloud.needsUpdate = tint.needsUpdate = true;
     },
   };
 }

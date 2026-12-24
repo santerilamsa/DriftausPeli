@@ -2,6 +2,7 @@ import { COAST_POINTS, COAST_PROFILE } from './coastShape.js';
 import { roundCorners } from './corners.js';
 import { DESERT_POINTS, DESERT_PROFILE } from './desertShape.js';
 import { FELL_POINTS } from './fellShape.js';
+import { MOTO_EARTH, MOTO_POINTS } from './motoShape.js';
 import { MOUNTAIN_POINTS, MOUNTAIN_PROFILE, TUNNEL } from './mountainPlan.js';
 import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.js';
 import { RAMPS } from './parkingRoom.js';
@@ -342,6 +343,40 @@ export const LEVELS = [
       sun: { from: [-21, 6.6, -9], color: 0xffdcb0, light: 5.6, glow: 0.5, softness: 2.5, clear: true },
       ambient: { sky: 0x86aae6, ground: 0x8797b8, intensity: 0.95 },
       ground: { color: 0xeef1f5 },
+    },
+  },
+  {
+    id: 'motocross',
+    name: 'Motocross',
+    description: 'Crossirata luonnonrinteessä: vallikaarteita, pöytä- ja tuplahyppyjä, jyrkkä nousu, syvää hiekkaa, aallokko ja maalihyppy.',
+    points: MOTO_POINTS,
+    moto: true,
+    ride: 'motocross',
+    /** Iltakisa: mastovalot rataa pitkin, ja pöly näkyy niiden valokeiloissa. */
+    theme: {
+      scenery: 'moto',
+      view: 900,
+      fog: 0x18202c,
+      haze: 0.42,
+      sky: { zenith: 0x060b18, hills: 0, aurora: 0, city: 0 },
+      ambient: { sky: 0x7484a4, ground: 0x4a3c2e, intensity: 0.85 },
+      moonlight: 0.7,
+      lamps: 0xfff0d6,
+      lampPower: 3.4,
+      ground: { color: 0x6b4c33 },
+      earth: MOTO_EARTH,
+      plants: { needles: 2.6, grass: 1.7, bush: 1.8 },
+    },
+    /** Alkuillan lämmin aurinko lännestä ja korkeat poutapilvet. */
+    day: {
+      fog: 0xc6c9c4,
+      haze: 0.2,
+      sky: { zenith: 0x3f7fbe, cloud: 0xfff6e6, shade: 0xa5afba, cover: 0.42, hills: 0x4c5f3c, patch: [0.03, 0.035, 0.0] },
+      sun: { from: [-17, 11, 8], color: 0xffe2b6, light: 5.6, glow: 0.5, softness: 2, clear: true },
+      ambient: { sky: 0xb4cbe6, ground: 0x937653, intensity: 1.35 },
+      ground: { color: 0x8a6546 },
+      earth: MOTO_EARTH,
+      plants: { needles: 2.9, grass: 2.0, bush: 2.3 },
     },
   },
   {

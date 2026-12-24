@@ -27,8 +27,12 @@ const CHANNELS = [
 const WIDTH = CHANNELS.length;
 /** Hyppäävien ajoneuvojen (flight.js) lisäkanavat. Tallenteen tieto flies kertoo, että ne ovat mukana, joten autojen tallenteet eivät muutu. */
 const FLIGHT = [['air', 1000], ['squat', 50000], ['landing', 1000, 'hit'], ['powder', 30000], ['ice', 30000], ['wheelspin', 30000], ['rise', 500], ['flights', 1, 'step']];
+/** Ajoneuvolajin omat kentät FLIGHT-kanavien jälkeen. Tallenteen tieto extras (rides.js) on tämän avain. */
+const EXTRAS = { bike: [['wheelie', 20000], ['fork', 50000], ['shock', 50000], ['dip', 50000]] };
 CHANNELS.push(...FLIGHT.map(([name, scale, kind = 'slide']) => ({ name, scale, kind })));
-const widthOf = ({ flies }) => (flies ? CHANNELS.length : WIDTH);
+const EXTRA = CHANNELS.length;
+CHANNELS.push(...EXTRAS.bike.map(([name, scale, kind = 'slide']) => ({ name, scale, kind })));
+const widthOf = ({ flies, extras }) => (flies ? EXTRA + (EXTRAS[extras]?.length ?? 0) : WIDTH);
 const VALUES = PLACE.length + CHANNELS.length;
 const AT = Object.fromEntries([...PLACE, ...CHANNELS.map(({ name }) => name)].map((name, i) => [name, i]));
 const KINDS = [...PLACE.map(() => 'slide'), ...CHANNELS.map(({ kind }) => kind)];
@@ -39,6 +43,7 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 function read(values, vehicle, engine, braking) {
   const { plough } = vehicle;
   if (vehicle.air !== undefined) for (const [name] of FLIGHT) values[AT[name]] = vehicle[name];
+  if (vehicle.wheelie !== undefined) for (const [name] of EXTRAS.bike) values[AT[name]] = vehicle[name];
   values[AT.x] = vehicle.x;
   values[AT.y] = vehicle.y;
   values[AT.z] = vehicle.z;
@@ -92,7 +97,7 @@ export function createRecorder(longest = LONGEST) {
   }
 
   return {
-    /** Aloittaa uuden tallenteen auton lähtöpaikasta. about: { level, car } ovat kentän ja auton id:t, ja flies kertoo, että ajoneuvo hyppää. */
+    /** Aloittaa uuden tallenteen auton lähtöpaikasta. about: { level, car } ovat kentän ja auton id:t, flies kertoo, että ajoneuvo hyppää, ja extras sen omat kentät. */
     begin(about, vehicle, engine) {
       info = about;
       count = clock[0] = 0;
@@ -138,7 +143,7 @@ export function createRecorder(longest = LONGEST) {
  * samat kentät, mutta ajomallia ei ajeta. Ne ovat samat oliot koko toiston ajan.
  */
 export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
-  const { places, states, count, rate, duration, flies } = recording;
+  const { places, states, count, rate, duration, flies, extras } = recording;
   const width = widthOf(recording);
   const values = new Float64Array(VALUES);
   const plough = { x: 0, z: 0, depth: 0, speed: 0 };
@@ -188,6 +193,7 @@ export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
     vehicle.roll = values[AT.roll];
     vehicle.impact = values[AT.impact];
     if (flies) for (const [name] of FLIGHT) vehicle[name] = values[AT[name]];
+    for (const [name] of EXTRAS[extras] ?? []) vehicle[name] = values[AT[name]];
     // Pyörien asento ei näy tallenteessa, vain pyörimisnopeus.
     vehicle.frontSpin = (vehicle.frontSpin - (vehicle.speed / WHEEL_RADIUS) * dt) % (Math.PI * 2);
     vehicle.rearSpin = (vehicle.rearSpin - vehicle.rearRoll * dt) % (Math.PI * 2);

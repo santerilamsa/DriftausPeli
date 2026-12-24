@@ -143,7 +143,7 @@ function createHeaps(heaps) {
 }
 
 /** Havumetsä, pensaat ja heinä penkereen reunalla. */
-function createPlants({ trees, tufts, bushes }, light) {
+export function createPlants({ trees, tufts, bushes }, light, cells = { front: 45, far: 120, tufts: 40, bushes: 60 }) {
   const group = new THREE.Group();
   const random = createRandom(68);
   const textures = createPlantTextures(false);
@@ -170,15 +170,15 @@ function createPlants({ trees, tufts, bushes }, light) {
     return mesh;
   };
   const front = trees.filter(({ beyond }) => beyond < 15);
-  for (const part of byArea(front, 45)) group.add(onlyNear([build('trunk', part), build('spruce', part)], 60, build('distant', part)));
-  for (const part of byArea(trees.filter(({ beyond }) => beyond >= 15), 120)) group.add(build('distant', part));
-  for (const part of byArea(tufts, 40)) group.add(onlyNear([build('grass', part)], NEAR));
-  for (const part of byArea(bushes, 60)) group.add(onlyNear([build('bush', part)], 170));
+  for (const part of byArea(front, cells.front)) group.add(onlyNear([build('trunk', part), build('spruce', part)], 60, build('distant', part)));
+  for (const part of byArea(trees.filter(({ beyond }) => beyond >= 15), cells.far)) group.add(build('distant', part));
+  for (const part of byArea(tufts, cells.tufts)) group.add(onlyNear([build('grass', part)], NEAR));
+  for (const part of byArea(bushes, cells.bushes)) group.add(onlyNear([build('bush', part)], 170));
   return group;
 }
 
 /** Räjäytetty kivi: teräviä särmiä, ja jokainen sivu on oma pintansa. */
-function shatter(geometry, seed) {
+export function shatter(geometry, seed) {
   const random = createRandom(seed);
   const position = geometry.getAttribute('position');
   const moved = new Map();
