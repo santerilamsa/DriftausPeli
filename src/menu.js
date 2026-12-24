@@ -148,7 +148,7 @@ export function createMenu({
     onPlay();
   });
   const actions = {
-    resume: onResume, restart: onRestart, replay: onReplay, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount,
+    resume: onResume, restart: onRestart, replay: onReplay, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount, playAsGuest,
     board: openBoard, closeBoard, joinBoard: () => openAccount('nickname'),
     room: openRoom, closeRoom, leaveRoom: () => online.leave(), giveUp: () => online.giveUp(),
     settings: openSettings, closeSettings, retry: () => problem.retry(), leaveProblem: () => problem.leave(),
@@ -267,6 +267,11 @@ export function createMenu({
     display(beforeAccount);
     if (view === 'board') boardView.open();
     moveCursor(view === 'main' ? find('.account-button') : initial());
+  }
+  /** Ilman tiliä pääsee valitsemaan kentän, tai moninpelistä tulleena takaisin sinne. */
+  function playAsGuest() {
+    closeAccount();
+    moveCursor(initial());
   }
   /** Lomakkeesta ja poiston vahvistuksesta palataan ensin profiiliin tai kirjautumisen alkuun. */
   function leaveAccount() {

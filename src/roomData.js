@@ -8,7 +8,7 @@ import { nicknameProblem } from './nickname.js';
  * seats/KOODI/PAIKKA    pelaajan tunniste. Vain pelaaja itse voi lukea sen, joten tunnisteet eivät näy muille.
  * expiry/KOODI          milloin huone vanhenee
  * rooms/KOODI/info      kenttä ja lähtö; vain huoneen luoja (paikka 0) muuttaa niitä
- * rooms/KOODI/players   nimimerkki, auto, tila ja tulos paikan mukaan
+ * rooms/KOODI/players   nimimerkki, auto, tila ja tulos paikan mukaan; guest on vieraan merkki, jonka säännöt varmistavat
  * rooms/KOODI/cars      autojen tilat ajon aikana (carState.js)
  */
 export const SEATS = [0, 1, 2, 3];
@@ -52,6 +52,7 @@ export function readPlayers(raw) {
     players.push({
       seat,
       name: named ? player.name : `Pelaaja ${seat + 1}`,
+      guest: player.guest === true,
       car: CARS.some(({ id }) => id === player.car) ? player.car : CARS[0].id,
       loaded: typeof player.loaded === 'string' ? player.loaded : '',
       left: isWhole(player.left) ? player.left : 0,
@@ -62,6 +63,9 @@ export function readPlayers(raw) {
   }
   return players;
 }
+
+/** Nimi muille näytettäväksi. Nimimerkissä ei voi olla sulkeita, joten merkkiä ei voi kirjoittaa itse. */
+export const shownName = ({ name, guest }) => (guest ? `${name} (vieras)` : name);
 
 /** Onko pelaaja poistunut huoneesta tai ollut poissa liian kauan. */
 export const isGone = (player, now) => !player || (player.left > 0 && now - player.left > GRACE);
@@ -76,8 +80,8 @@ export function readRace(info, players, roster, now) {
     const player = players.find((candidate) => candidate.seat === seat);
     const known = roster.get(seat);
     const result = player?.result?.race === info.race ? player.result : known?.result ?? null;
-    const { name, car } = known ?? player ?? { name: `Pelaaja ${seat + 1}`, car: CARS[0].id };
-    return { seat, name, car, player, result };
+    const { name, guest, car } = known ?? player ?? { name: `Pelaaja ${seat + 1}`, guest: false, car: CARS[0].id };
+    return { seat, name, guest, car, player, result };
   });
   const first = Math.min(...rows.map(({ result }) => result?.at ?? Infinity));
   const deadline = Math.min(first + LAST_CALL, info.start + LONGEST_RACE);

@@ -44,7 +44,7 @@
 
         "players": {
           "$seat": {
-            ".write": "auth != null && $seat.matches(/^[0-3]$/) && (newData.exists() ? newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).val() === auth.uid && newData.parent().parent().parent().parent().child('expiry/' + $code).val() > now : root.child('seats/' + $code + '/' + $seat).val() === auth.uid && !newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).exists())",
+            ".write": "auth != null && $seat.matches(/^[0-3]$/) && (newData.exists() ? newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).val() === auth.uid && newData.parent().parent().parent().parent().child('expiry/' + $code).val() > now && (auth.token.firebase.sign_in_provider === 'anonymous' ? newData.child('guest').val() === true : !newData.child('guest').exists()) : root.child('seats/' + $code + '/' + $seat).val() === auth.uid && !newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).exists())",
             ".validate": "$seat.matches(/^[0-3]$/) && newData.hasChildren(['name', 'car', 'loaded', 'left', 'visit', 'out'])",
             "name": { ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 16 && newData.val().matches(/^[A-Za-z0-9ÅÄÖåäö]+([ _-][A-Za-z0-9ÅÄÖåäö]+)*$/)" },
             "car": { ".validate": "newData.isString() && newData.val().matches(/^(viima|varjo|supra|bmw)$/)" },
@@ -52,6 +52,7 @@
             "left": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === now)" },
             "visit": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295 && newData.val() % 1 === 0" },
             "out": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999 && newData.val() % 1 === 0" },
+            "guest": { ".validate": "newData.val() === true" },
             "result": {
               ".validate": "newData.hasChildren(['race', 'score', 'at']) && newData.child('race').val() === root.child('rooms/' + $code + '/info/race').val() && newData.child('race').val() !== data.child('race').val() && root.child('rooms/' + $code + '/info/racers').val().contains($seat) && root.child('rooms/' + $code + '/info/start').val() < now - 30000",
               "race": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9999" },

@@ -22,14 +22,17 @@ const CLOSED = {
 /**
  * Moninpelin kulku: kirjautuminen, huone, lähtö, ajo ja tulokset. Tämä ei piirrä mitään.
  *
- * identity() antaa pelaajan tilan: { signedIn, nickname }. connect() avaa yhteyden: { uid, store }.
+ * identity() antaa tilin tilan: { signedIn, nickname }. connect() avaa tilin yhteyden: { uid, store }.
+ * guest on kirjautumaton pelaaja (guest.js): nimi ja anonyymi tunnus.
  * game on peli: track() kertoo valitun kentän, showTrack(level, time) vaihtaa kentän, begin(race) aloittaa ajon, stop() vie takaisin huoneeseen,
  * timeUp() päättää kesken jääneen ajon, prepare(players) lataa muiden autot ja receive(seat, text, time) saa niiden tilat.
  * onChange saa valikon tilan (state).
  */
-export function createMultiplayer({ available, levels, identity, connect, game, onChange, createRoom = createOnlineRoom, address = browserAddress }) {
+export function createMultiplayer({ available, levels, identity, connect, guest, game, onChange, createRoom = createOnlineRoom, address = browserAddress }) {
   let isOpen = false;
   let link = null; // yhteys: { uid, store }
+  let guestName = ''; // vieraana pelaavan nimi
+  let way = ''; // kirjautumistapa, jolla yhteys on avattu: 'account', 'guest' tai ''
   let room = null; // huone, jossa pelaaja on
   let snapshot = null;
   let busy = '';
@@ -44,14 +47,17 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
   let unwatch = [];
 
   const now = () => link.store.now();
+  const currentWay = () => (identity().signedIn ? 'account' : guestName ? 'guest' : '');
   function disconnect() {
     link?.store.close();
     link = null;
+    guest.remove();
   }
   function state() {
     const { signedIn, nickname } = identity();
-    const step = room ? (results ? 'results' : 'room') : !signedIn ? 'signin' : !nickname ? 'nickname' : 'entry';
-    return { step, busy, message, invited: Boolean(invited), record, room: snapshot };
+    const isGuest = !signedIn && Boolean(guestName);
+    const step = room ? (results ? 'results' : 'room') : isGuest ? 'entry' : !signedIn ? 'signin' : !nickname ? 'nickname' : 'entry';
+    return { step, busy, message, invited: Boolean(invited), guest: isGuest ? guestName : '', record, room: snapshot };
   }
   const changed = () => onChange(state());
 
@@ -116,7 +122,10 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
     changed();
     let next = null;
     try {
-      link ??= await connect();
+      const from = way;
+      const opened = link ?? await (from === 'guest' ? connectGuest() : connect());
+      if (from !== way) return opened.store.close();
+      link = opened;
       if (turn !== attempt) return isOpen ? undefined : disconnect();
       const { uid, store } = link;
       next = createRoom({ store, uid, levels, onChange: (state_) => room === next && follow(state_) });
@@ -132,6 +141,7 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
       follow(room.state());
     } catch (error) {
       if (turn !== attempt) return;
+      if (way === 'guest' && !link) return refuseGuest(error);
       busy = '';
       invited = null;
       message = TROUBLES[error.code] ?? NO_CONNECTION;
@@ -139,13 +149,30 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
       changed();
     }
   }
+  const connectGuest = async () => ({ uid: await guest.signIn(), store: guest.openStore() });
+  /** Vieraana ei päästy sisään: pelaaja voi kirjautua, ja kutsu odottaa yhä. */
+  function refuseGuest(error) {
+    busy = guestName = way = '';
+    message = guest.explain(error) ?? NO_CONNECTION;
+    changed();
+  }
+  /** Kirjautumistapa vaihtui: vanhalla tunnuksella avattu huone ja yhteys suljetaan. */
+  async function switchWay() {
+    way = currentWay();
+    const old = link;
+    link = null;
+    message = '';
+    if (old || busy) await online.leave();
+    old?.store.close();
+    if (way !== 'guest') guest.remove();
+  }
   function join(code) {
     return enter('Liitytään huoneeseen…', (next) => next.join(code, me()));
   }
   let car = null;
-  const me = () => ({ name: identity().nickname, car });
+  const me = () => (way === 'guest' ? { name: guestName, car, guest: true } : { name: identity().nickname, car });
 
-  return {
+  const online = {
     available,
     /** Avattiinko sivu kutsulinkistä. */
     invited: () => Boolean(invited),
@@ -173,10 +200,47 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
     },
     /** Kirjautuminen tai nimimerkki on voinut muuttua. */
     refresh() {
-      if (!identity().signedIn && room) this.leave();
+      if (identity().signedIn) guestName = '';
+      if (way !== currentWay()) switchWay();
       if (!isOpen) return;
       if (invited && !busy && state().step === 'entry') join(invited);
       else changed();
+    },
+    /** Vieraan nimi ehdotukseksi. */
+    guestName: () => guest.name(),
+    /** Jatkaa ilman tiliä. Kutsulinkistä pääsee suoraan huoneeseen. */
+    async playAsGuest(text) {
+      if (busy || room || currentWay()) return;
+      let name;
+      try {
+        name = guest.choose(text);
+      } catch (error) {
+        message = guest.explain(error);
+        return changed();
+      }
+      const turn = ++attempt;
+      busy = 'Avataan moninpeliä…';
+      message = '';
+      changed();
+      try {
+        await guest.signIn();
+      } catch (error) {
+        if (turn === attempt) refuseGuest(error);
+        return;
+      }
+      if (turn !== attempt || currentWay()) {
+        if (!guestName) guest.remove();
+        return;
+      }
+      busy = '';
+      guestName = name;
+      this.refresh();
+    },
+    /** Vieras haluaa vaihtaa nimen tai kirjautua. */
+    leaveGuest() {
+      if (busy || room) return;
+      guestName = '';
+      this.refresh();
     },
     async create() {
       await enter('Luodaan huonetta…', async (next) => {
@@ -250,6 +314,7 @@ export function createMultiplayer({ available, levels, identity, connect, game, 
       follow(room.state());
     },
   };
+  return online;
 }
 
 /** Sivun osoiterivi. Huone pysyy siinä, joten sivun voi ladata uudelleen. */
