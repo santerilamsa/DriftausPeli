@@ -42,7 +42,7 @@ export const RIDES = [
   {
     id: 'motocross',
     name: 'Motocrosspyörä',
-    category: 'Motocross',
+    category: 'Cross',
     description: '450-kuutioinen nelitahtinen',
     color: '#c8201c',
     spec: BIKE,
