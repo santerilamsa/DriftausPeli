@@ -301,11 +301,11 @@
   gap: inherit;
   width: auto;
 }
-.account .field {
+:is(.account, .room) .field {
   color: var(--quiet);
   font-size: 0.95rem;
 }
-.account .field input {
+:is(.account, .room) .field input {
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -319,11 +319,11 @@
   font: inherit;
   font-size: 1.05rem;
 }
-.account .field input:focus {
+:is(.account, .room) .field input:focus {
   outline: 2px solid var(--text);
   outline-offset: 1px;
 }
-:is(.account, .board) .pair {
+:is(.account, .board, .room) .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: inherit;
@@ -378,6 +378,69 @@
 }
 .account-message {
   min-height: 1.4em;
+}
+/* Moninpelin huone */
+.room {
+  width: min(33rem, 100%);
+}
+.room section {
+  display: grid;
+  gap: inherit;
+}
+.room :is(p, dl, ol) {
+  margin: 0;
+}
+.room .quiet {
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+.room-code {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+.room h3 {
+  margin: 0.25rem 0 0;
+  color: var(--quiet);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.room-list {
+  padding: 0;
+  background: rgb(4 8 14 / 0.6);
+  list-style: none;
+}
+.room-list li {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr auto;
+  gap: 0.75rem;
+  padding: 0.3rem 0.6rem;
+}
+.room-list li + li {
+  border-top: 1px solid rgb(150 180 215 / 0.14);
+}
+.room-list span:nth-child(2) {
+  color: var(--quiet);
+}
+.room-list span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.room-list .me {
+  background: rgb(150 180 215 / 0.2);
+}
+.room-list .winner {
+  background: var(--line);
+  color: #14171b;
+  font-weight: 700;
+}
+.room-list .winner span:nth-child(2) {
+  color: inherit;
+}
+.menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
 @media (max-height: 1340px) {

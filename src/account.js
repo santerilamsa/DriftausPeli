@@ -201,6 +201,13 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       changed();
     },
 
+    /** Kirjautuneen pelaajan tunniste, kun yhteys pilveen on valmis. */
+    async session() {
+      await inTime(connect());
+      if (!user) throw Object.assign(new Error('Ei kirjautunut'), { code: 'tili/puuttuu' });
+      return user.uid;
+    },
+
     signIn: () => act(() => (cloud ? cloud.signIn() : inTime(connect()).then(() => cloud.signIn()))),
 
     signInWithEmail: (email, password) => withEmail((service) => service.signIn(email, password)),

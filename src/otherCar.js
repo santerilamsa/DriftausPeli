@@ -17,7 +17,7 @@ const GHOST_ORDER = 1.5;
  * Auton läpikuultava versio. Ensin piirretään pelkkä syvyys ja sitten värit, joten auton läpi näkyy vain maisema
  * eivätkä sen omat takimmaiset pinnat.
  */
-function createGhostLook(models) {
+function createGhostLook(models, { fade = GHOST_FADE, glow = GHOST_GLOW } = {}) {
   // Syvyys on hieman kauempana, jotta väri osuu varmasti sen päälle.
   const depth = new THREE.MeshBasicMaterial({
     colorWrite: false, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
@@ -27,8 +27,8 @@ function createGhostLook(models) {
   function lookOf(material) {
     if (!looks.has(material)) {
       const look = new THREE.MeshLambertMaterial({
-        color: material.color.clone().lerp(GHOST_PAINT, GHOST_FADE),
-        emissive: new THREE.Color().copy(GHOST_PAINT).multiplyScalar(GHOST_GLOW),
+        color: material.color.clone().lerp(GHOST_PAINT, fade),
+        emissive: new THREE.Color().copy(GHOST_PAINT).multiplyScalar(glow),
         vertexColors: material.vertexColors, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
       });
       looks.set(material, look);
@@ -85,19 +85,39 @@ function createGhostLook(models) {
 
 function createFullLook(models) {
   const car = createCar(models);
-  return { object: car.object, setDaylight: car.setDaylight, show: car.show, apply: car.applyVehicle };
+  return { object: car.object, setDaylight: car.setDaylight, show: car.show, apply: car.applyVehicle, tailLights: car.tailLights };
+}
+
+/** Täysi auto, joka vaihtuu läpikuultavaksi versioksi, kun sen pitää häipyä näkymän edestä. */
+function createFadingLook(models) {
+  const full = createFullLook(models);
+  const faded = createGhostLook(models, { fade: 0, glow: 0 });
+  const object = new THREE.Group();
+  object.add(full.object, faded.object);
+  return {
+    object,
+    setDaylight: full.setDaylight,
+    tailLights: full.tailLights,
+    show: (id) => Promise.all([full.show(id), faded.show(id)]),
+    apply(vehicle, braking, opacity) {
+      full.object.visible = opacity >= 1;
+      faded.object.visible = opacity < 1;
+      full.apply(vehicle, braking); // jarruvalot ja savun valo seuraavat autoa myös häipyneenä
+      if (opacity < 1) faded.apply(vehicle, braking, opacity);
+    },
+  };
 }
 
 /**
- * Pelissä näkyvä toinen auto: haamu (ghost) tai toinen pelaaja täysin näkyvänä. Auto vain piirretään: se ei törmää,
+ * Pelissä näkyvä toinen auto: haamu (ghost) tai toinen pelaaja täysin näkyvänä, tarvittaessa häipyvänä (fades). Auto vain piirretään: se ei törmää,
  * jätä jälkiä eikä kuulu. Geometriat ja materiaalit ovat samat kuin pelaajan autolla (models, src/carModels.js).
  *
  * show(id) vaihtaa automallin. update(vehicle, …) kutsutaan joka kuvassa, ja vehicle on ajomallin auto,
  * createPlayback-kutsun vehicle tai muu olio, jossa on samat tiedot: x, y, z, heading, climb, bank, steer, pitch, roll,
  * frontSpin, rearSpin ja handling.lean.
  */
-export function createOtherCar(models, { ghost = false } = {}) {
-  const look = ghost ? createGhostLook(models) : createFullLook(models);
+export function createOtherCar(models, { ghost = false, fades = false } = {}) {
+  const look = ghost ? createGhostLook(models) : fades ? createFadingLook(models) : createFullLook(models);
   const object = new THREE.Group();
   object.add(look.object);
   look.object.visible = false;
@@ -105,7 +125,9 @@ export function createOtherCar(models, { ghost = false } = {}) {
     object,
     show: look.show,
     setDaylight: look.setDaylight,
-    /** Näyttää auton annetussa tilassa. opacity 0…1 koskee haamua; nolla piilottaa kummankin. */
+    /** Takavalojen paikat ja väri maailmassa. Haamulla niitä ei ole. */
+    tailLights: look.tailLights,
+    /** Näyttää auton annetussa tilassa. opacity 0…1 koskee haamua ja häipyvää autoa; nolla piilottaa jokaisen. */
     update(vehicle, { braking = false, opacity = 1 } = {}) {
       look.object.visible = opacity > 0;
       if (opacity > 0) look.apply(vehicle, braking, opacity);
