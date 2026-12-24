@@ -2,6 +2,7 @@ import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
 import { DAY, NIGHT } from './daytime.js';
+import { OFF, ON } from './ghost.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
 import { isTyping } from './typing.js';
@@ -39,7 +40,7 @@ function lapText(seconds) {
 }
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectTime, onSelectCar, onPlay, onResume, onRestart, onReplay, onQuit }) {
+export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectTime, onSelectGhost, onSelectCar, onPlay, onResume, onRestart, onReplay, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -71,6 +72,10 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
             <i style="background: ${color}"></i>
             <span><strong>${name}</strong><small>${description}</small></span>
           </label>`).join('')}
+        <div class="times" role="radiogroup" aria-label="Haamuauto">
+          <span>Haamuauto</span>
+          ${[[ON, 'Päällä'], [OFF, 'Pois']].map(([choice, name]) => `<label class="time"><input type="radio" name="ghost" value="${choice}">${name}</label>`).join('')}
+        </div>
       </fieldset>
       <button class="primary" type="submit">Aja</button>
       ${keyList(KEYS, 'keyboard-keys')}
@@ -102,6 +107,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   form.addEventListener('change', ({ target }) => {
     if (target.name === 'car') onSelectCar(target.value);
     else if (target.name === 'time') onSelectTime(target.value);
+    else if (target.name === 'ghost') onSelectGhost(target.value);
     else {
       showTimes();
       onSelectLevel(target.value);
@@ -109,7 +115,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   });
   /** Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
   function showTimes() {
-    root.querySelector('.times').hidden = !levels.find(({ id }) => id === form.level.value)?.day;
+    root.querySelector('.levels .times').hidden = !levels.find(({ id }) => id === form.level.value)?.day;
   }
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -144,10 +150,10 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   const initial = () => find(view === 'main' ? 'input:checked' : '.primary:not([hidden], [hidden] *)');
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
 
-  /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta jatketaan autoon. */
+  /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta ja haamusta jatketaan autoon. */
   function accept(element) {
     element.click();
-    if (element.name === 'level' || element.name === 'time') moveCursor(find('[name="car"]:checked'));
+    if (['level', 'time', 'ghost'].includes(element.name)) moveCursor(find('[name="car"]:checked'));
     if (element.name === 'car') moveCursor(find('.primary'));
   }
   function back(element) {
@@ -155,7 +161,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     else if (view === 'account') leaveAccount();
     else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
-    else if (element.name === 'car' || element.name === 'time') moveCursor(find('[name="level"]:checked'));
+    else if (['car', 'time', 'ghost'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit') moveCursor(find('[name="car"]:checked'));
   }
 
@@ -273,6 +279,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       form.level.value = selected.level;
       form.car.value = selected.car;
       form.time.value = selected.time;
+      form.ghost.value = selected.ghost;
       showTimes();
       display(nextView);
       if (view) moveCursor(initial());
