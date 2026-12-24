@@ -47,7 +47,7 @@ export function createFinishLine({ samples, room }) {
   group.add(strip);
 
   const metal = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
-  const reach = room.edgeAt(1, FINISH_SAMPLE) + 0.5;
+  const reach = room.gate?.reach ?? room.edgeAt(1, FINISH_SAMPLE) + 0.5;
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, height + tall, 0.22), metal);
     post.position.set(side * reach, (height + tall) / 2, 0);

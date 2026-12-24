@@ -113,7 +113,8 @@ export function createSoundscape(context, spec = engineOf()) {
   let volume = 1;
   const setMaster = () => set(master.gain, muted ? 0 : VOLUME * loudness(volume), 0.03);
 
-  function crash(strength) {
+  /** soft on alastulo tai osuma lumeen: pelkkä tömähdys ilman pellin rysähdystä. */
+  function crash(strength, soft) {
     const now = context.currentTime;
     const level = 0.25 + 0.75 * ramp(strength, 1, 14);
     const envelope = (target, peak, decay) => {
@@ -126,7 +127,7 @@ export function createSoundscape(context, spec = engineOf()) {
     // Pellin rysähdys
     const burst = context.createBufferSource();
     burst.buffer = noise;
-    burst.connect(filter('lowpass', 900 + 2600 * level)).connect(envelope(effects, 0.9 * level, 0.28));
+    burst.connect(filter('lowpass', soft ? 420 : 900 + 2600 * level)).connect(envelope(effects, (soft ? 0.55 : 0.9) * level, 0.28));
     burst.start(now, Math.random(), 0.4);
     // Matala tömähdys
     const thump = context.createOscillator();
@@ -184,7 +185,7 @@ export function createSoundscape(context, spec = engineOf()) {
       const ploughing = ramp(vehicle.plough?.depth ?? 0, 0, 0.7);
       set(scrape.gain, Math.max(0.5 * ramp(vehicle.impact, 0.05, 1.2), 0.32 * ploughing, gravel ? 0.1 + 0.2 * amount : 0) * ramp(speed, 3, 20), 0.03);
       if (vehicle.impact > lastImpact + 0.8 && time > nextCrash) {
-        crash(vehicle.impact);
+        crash(vehicle.impact, vehicle.air !== undefined);
         nextCrash = time + 0.12;
       }
       lastImpact = vehicle.impact;
@@ -239,7 +240,7 @@ export function createSound() {
     /** Kentän vaihtuessa: tunnelit, joissa ääni kaikuu. */
     setTrack(track, level) {
       zone = createEchoZone(track, level);
-      [icy, gravel] = [Boolean(level.ice), Boolean(level.quarry)];
+      [icy, gravel] = [Boolean(level.ice || level.fell), Boolean(level.quarry)];
     },
     /** Pelaajan säädöt (settings.js). */
     setVolumes(next) {

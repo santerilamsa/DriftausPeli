@@ -1,13 +1,10 @@
-import { createBarriers, nearestSample } from './barriers.js';
-import { handlingOf } from './cars.js';
-import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
-import { engineOf } from './engines.js';
+import { nearestSample } from './barriers.js';
 import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
+import { driverOf, groundOf } from './rides.js';
 import { trackOf } from './track.js';
-import { createVehicle, updateVehicle } from './vehicle.js';
 
-/** Testien apu: ajaa kentän ympäri driftaten ja palauttaa ajon tallenteen, radan ja pisteet. */
+/** Testien apu: ajaa kentän ympäri driftaten sen omalla ajoneuvolla tai autolla. Palauttaa ajon tallenteen, radan ja pisteet. */
 export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, each = () => {} } = {}) {
   const track = trackOf(level);
   const { samples, length } = track;
@@ -21,12 +18,13 @@ export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, ea
 
   const { position, right, tangent } = samples[0];
   const start = { x: position.x + right.x * 2.6, y: position.y, z: position.z + right.z * 2.6, heading: Math.atan2(-tangent.x, -tangent.z) };
-  const vehicle = createVehicle(start, handlingOf(car, level.grip));
-  const engine = createDrivetrain(engineOf(car));
-  const barriers = createBarriers(samples, track.room);
-  const race = createRace(track);
+  const driver = driverOf(level, car);
+  const vehicle = driver.create(start);
+  const engine = driver.createEngine();
+  const barriers = groundOf(track, level.ride);
+  const race = createRace(track, driver.ride ?? undefined);
   const recorder = createRecorder();
-  recorder.begin({ level: level.id, car }, vehicle, engine);
+  recorder.begin({ level: level.id, car: driver.id, ...(driver.ride && { flies: true }) }, vehicle, engine);
   let index = 0;
   while (!race.finished && race.time < seconds) {
     index = nearestSample(samples, vehicle.x, vehicle.z, index, 10);
@@ -43,8 +41,8 @@ export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, ea
       steer: Math.min(Math.max(error * (corner ? 14 : 6), -1), 1),
       handbrake: corner && !sliding && Math.abs(error) > 0.06 ? 1 : 0,
     };
-    updateVehicle(vehicle, input, dt, barriers);
-    updateDrivetrain(engine, vehicle, input, dt);
+    driver.update(vehicle, input, dt, barriers);
+    driver.updateEngine(engine, vehicle, input, dt);
     race.update(vehicle, dt);
     const braking = input.brake > 0 || input.handbrake > 0;
     recorder.add(vehicle, engine, braking, dt);

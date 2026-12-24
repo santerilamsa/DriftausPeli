@@ -1,18 +1,21 @@
 import * as THREE from 'three';
-import { TAIL_LIGHTS, createContactShadow, createTailGlow, findParts, placeCar, poseParts } from './carParts.js';
+import { createContactShadow, createTailGlow } from './carParts.js';
+import { rigOf } from './rigs.js';
 
 const TAIL_POWER = 0.55;
 
 /**
- * Täysin näkyvä auto: malli, varjo auton alla, takavalot ja jarruvalot. Keula osoittaa paikalliseen -z-suuntaan ja
- * renkaat ovat tasolla y = 0. Malli vaihdetaan show-kutsulla, ja jo näytetyt mallit pysyvät muistissa.
+ * Täysin näkyvä auto tai muu ajoneuvo (rigs.js): malli, varjo sen alla, takavalot ja jarruvalot. Keula osoittaa
+ * paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0. Malli vaihdetaan show-kutsulla, ja jo näytetyt mallit pysyvät muistissa.
  */
 export function createCar(models) {
   const car = new THREE.Group();
   car.rotation.order = 'YXZ';
-  const tailGlow = createTailGlow(models.glowMap);
-  const shadow = createContactShadow();
+  let rig = rigOf(null);
+  let tailGlow = createTailGlow(models.glowMap, rig.tailLights);
+  let shadow = createContactShadow(rig.shadow);
   car.add(shadow, tailGlow.object);
+  let daylight = false;
   const shown = new Map();
   let wanted = null;
   let parts = null;
@@ -21,7 +24,19 @@ export function createCar(models) {
 
   async function load(id) {
     const { model, tail } = await models.create(id);
-    return { model, tail, tailIntensity: tail.emissiveIntensity * TAIL_POWER, ...findParts(model) };
+    return { model, tail, tailIntensity: tail.emissiveIntensity * TAIL_POWER, rig: rigOf(id), ...rigOf(id).find(model) };
+  }
+
+  /** Varjon ja valojen paikat vaihtuvat, kun ajoneuvolaji vaihtuu. */
+  function useRig(next) {
+    if (next === rig) return;
+    rig = next;
+    car.remove(shadow, tailGlow.object);
+    tailGlow = createTailGlow(models.glowMap, rig.tailLights);
+    tailGlow.setDaylight(daylight);
+    shadow = createContactShadow(rig.shadow);
+    shadow.visible = tailGlow.object.visible = visible;
+    car.add(shadow, tailGlow.object);
   }
 
   /** Vaihtaa näkyvän auton. Vanha malli näkyy, kunnes uusi on ladattu. */
@@ -38,18 +53,20 @@ export function createCar(models) {
     if (wanted !== id) return; // pelaaja ehti valita toisen
     if (parts) car.remove(parts.model);
     parts = next;
+    useRig(parts.rig);
     parts.model.visible = visible;
     car.add(parts.model);
   }
 
   /** Siirtää mallin ajomallin asentoon: sijainti, pyörät ja korin kallistelu. */
   function applyVehicle(vehicle, braking = false) {
-    placeCar(car, vehicle);
+    rig.place(car, vehicle);
     if (!parts) return;
     brakeLight += ((braking ? 1 : 0) - brakeLight) * 0.35;
     parts.tail.emissiveIntensity = parts.tailIntensity * (1 + 1.6 * brakeLight);
     tailGlow.set(1 + 0.8 * brakeLight);
-    poseParts(parts, vehicle);
+    rig.pose(parts, vehicle);
+    if (rig.ground) shadow.material.opacity = rig.ground(vehicle);
     tailGlow.object.rotation.copy(parts.body.rotation);
   }
 
@@ -57,7 +74,7 @@ export function createCar(models) {
   function tailLights() {
     car.updateMatrixWorld();
     const color = new THREE.Color(0xff1a0c).multiplyScalar(9 + 9 * brakeLight);
-    return TAIL_LIGHTS.map((place) => ({ position: car.localToWorld(place.clone()), color }));
+    return rig.tailLights.map((place) => ({ position: car.localToWorld(place.clone()), color }));
   }
 
   /** Piilottaa auton ympäristökuvien ajaksi. Ryhmä itse pysyy, koska kuun valo seuraa sitä. */
@@ -66,5 +83,21 @@ export function createCar(models) {
     for (const part of [parts?.model, shadow, tailGlow.object]) if (part) part.visible = visible;
   }
 
-  return { object: car, setVisible, setDaylight: tailGlow.setDaylight, show, applyVehicle, tailLights };
+  function setDaylight(on) {
+    daylight = on;
+    tailGlow.setDaylight(on);
+  }
+
+  return {
+    object: car,
+    setVisible,
+    setDaylight,
+    show,
+    applyVehicle,
+    tailLights,
+    /** Ajovalojen väli ajoneuvon koordinaateissa. */
+    get headlight() {
+      return rig.headlight;
+    },
+  };
 }

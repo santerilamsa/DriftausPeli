@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { rideOf } from './rides.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
 const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'trim', 'plate', 'steel']);
@@ -10,7 +12,15 @@ const MIRRORS = {
   glass: { facing: 0.12, gloss: 1, clear: true },
   tailDark: { facing: 0.08, gloss: 0.8 },
 };
+// Lumi ympärillä on niin kirkas, että autojen heijastus haalistaisi kelkan maalin.
+const SNOWY_MIRRORS = {
+  ...MIRRORS,
+  paint: { facing: 0.035, gloss: 0.7, tone: 1.2 },
+  stripe: { facing: 0.025, gloss: 0.5 },
+};
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
+const RIDE_SHADOW_MATERIALS = new Set([...SHADOW_MATERIALS, 'jacket', 'pants', 'helmet', 'interior']);
+const SNOWY_MATERIALS = new Set(['paint', 'stripe', 'trim', 'plate', 'steel', 'interior', 'rubber', 'pants', 'boot', 'pack']);
 const HEAD_GLOW = 0.8;
 
 function toEnvironment(renderer, studio, blur) {
@@ -81,15 +91,15 @@ const createGlowMap = () => createGradient(128, 128, (context) => {
 });
 
 /** Ajovalojen hehku umpioiden kohdalla. Edestä katsottuna se on kirkkain. */
-function createHeadGlow(material, model) {
+function createHeadGlow(material, model, narrow = false) {
   const box = new THREE.Box3();
   model.traverse((object) => {
     if (object.isMesh && object.material.name === 'head') box.expandByObject(object);
   });
   return [-1, 1].map((side) => {
     const sprite = new THREE.Sprite(material);
-    sprite.position.set(side * (box.max.x - 0.13), (box.min.y + box.max.y) / 2, box.min.z - 0.2); // kaltevan keulan edessä
-    sprite.scale.setScalar(1.5);
+    sprite.position.set(side * (box.max.x - (narrow ? 0.07 : 0.13)), (box.min.y + box.max.y) / 2, box.min.z - 0.2); // kaltevan keulan edessä
+    sprite.scale.setScalar(narrow ? 0.85 : 1.5);
     return sprite;
   });
 }
@@ -126,6 +136,32 @@ function addDirt(material, noise) {
   material.customProgramCacheKey = () => 'dirt';
 }
 
+/** Pöllyävä lumi tarttuu ylöspäin oleviin pintoihin, eniten alas ja perään. */
+function addSnowDust(material, noise) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.dirtNoise = { value: noise };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying float vTop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;\nvTop = normal.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying float vTop;\nuniform sampler2D dirtNoise;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float clumps = texture2D(dirtNoise, vBody.xz * 0.6 + vBody.y * 0.4).g;
+        float specks = texture2D(dirtNoise, vec2(vBody.z + vBody.x, vBody.y) * 2.3).r;
+        float low = smoothstep(0.75, 0.15, vBody.y);
+        float dirt = smoothstep(0.45, 0.95, vTop) * (0.25 + 0.75 * low + 0.35 * smoothstep(0.2, 1.1, vBody.z)) + 0.55 * low * low;
+        dirt = clamp(smoothstep(0.62, 1.15, dirt * (0.35 + 1.1 * clumps + 0.7 * specks)), 0.0, 0.92);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92), dirt);
+      `)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, dirt);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - dirt;');
+  };
+  material.customProgramCacheKey = () => 'snow-dust';
+}
+
+/** Mallin kopio. Kuljettajan iho tarvitsee omat luunsa. */
+const copy = (model) => (model.userData.skinned ? cloneSkinned(model) : model.clone());
+
 /** Materiaalin kopio samalla varjostimella. clone jättää varjostimen muutokset pois. */
 function copyMaterial(material) {
   const copy = material.clone();
@@ -154,7 +190,12 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
 
   async function load(id) {
     const { scene: model } = await loader.loadAsync(modelUrl(id));
+    const riding = Boolean(rideOf(id));
     model.traverse((object) => {
+      if (object.isSkinnedMesh) {
+        model.userData.skinned = true;
+        object.frustumCulled = false; // luut liikkuvat, joten lepoasennon rajat eivät päde
+      }
       if (!object.isMesh) return;
       const { material } = object;
       material.envMap = envMap;
@@ -165,23 +206,24 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
       material.userData.shine ??= material.name === 'paint' ? 1 : material.envMapIntensity;
       material.envMapIntensity = shineOf(material);
       if (material.name === 'tail') material.emissive.setRGB(1, 0, 0.004); // kirkas punainen haalistuisi sävytyksessä oranssiksi
-      if (DIRTY_MATERIALS.has(material.name) && !material.userData.dirty) {
+      const dirty = (riding ? SNOWY_MATERIALS : DIRTY_MATERIALS).has(material.name);
+      if (dirty && !material.userData.dirty) {
         material.userData.dirty = true;
-        addDirt(material, noise);
+        (riding ? addSnowDust : addDirt)(material, noise);
       }
       if (MIRRORS[material.name] && !material.userData.mirror) {
         material.userData.mirror = true;
-        surroundings.apply(material, { ...MIRRORS[material.name], dirty: DIRTY_MATERIALS.has(material.name) });
+        surroundings.apply(material, { ...(riding ? SNOWY_MIRRORS : MIRRORS)[material.name], dirty });
       }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
-      object.castShadow = SHADOW_MATERIALS.has(material.name);
+      object.castShadow = (riding ? RIDE_SHADOW_MATERIALS : SHADOW_MATERIALS).has(material.name);
       if (material.transparent) {
         material.depthWrite = false;
         material.side = THREE.FrontSide; // taaempi lasi jää piirtämättä
       }
     });
     prepare(model);
-    model.getObjectByName('Body').add(...createHeadGlow(headGlow, model));
+    model.getObjectByName('Body').add(...createHeadGlow(headGlow, model, riding));
     return model;
   }
 
@@ -208,10 +250,11 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
     glowMap,
     prepare,
     get,
+    copy,
 
     /** Uusi auto. Vain takavalojen materiaali on sen oma, koska jarruvalot syttyvät jokaisessa autossa erikseen. */
     async create(id) {
-      const model = (await get(id)).clone();
+      const model = copy(await get(id));
       let tail = null;
       model.traverse((object) => {
         if (object.material?.name !== 'tail') return;

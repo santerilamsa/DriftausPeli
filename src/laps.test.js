@@ -57,7 +57,7 @@ function driveLap(track, limits, handling) {
   return { finished: race.finished, time: race.time, tilt, jolt };
 }
 
-for (const level of LEVELS) {
+for (const level of LEVELS.filter(({ ride }) => !ride)) { // muut ajoneuvot: ride.test.js
   const { name } = level;
   const track = trackOf(level);
   const limits = speedLimits(track.samples, track.length / track.samples.length);

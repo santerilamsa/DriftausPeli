@@ -2,6 +2,7 @@ import { nearestSample } from './barriers.js';
 import { createEchoZone } from './echo.js';
 import { heightAt } from './elevation.js';
 import { createPlayback } from './recording.js';
+import { groundOf } from './rides.js';
 
 /**
  * Uusinnan ohjaaja: jakaa tallenteen kuviin ja etsii niille kamerapaikat. Koko ajo tiedetään etukäteen, joten jokainen
@@ -77,7 +78,8 @@ function smooth(values, reach) {
 }
 
 /** Radan vapaa tila kameralle. Näköyhteyksiä tarkistetaan satojatuhansia, joten rata luetaan tavallisiin taulukoihin. */
-export function createSpace({ samples, room }) {
+export function createSpace({ samples, room }, ride = null) {
+  const ground = ride ? groundOf({ samples, room }, ride) : null;
   const count = samples.length;
   const read = (pick) => Float64Array.from(samples, pick);
   const [px, py, pz] = [read(({ position }) => position.x), read(({ position }) => position.y), read(({ position }) => position.z)];
@@ -104,7 +106,11 @@ export function createSpace({ samples, room }) {
   return {
     /** Onko piste ajettavalla alueella vähintään etäisyydellä margin reunasta. */
     isFree: (x, z, from, margin = MARGIN) => edge(x, z, nearest(x, z, from, 14)) >= margin,
-    levelAt: (x, z, from) => heightAt(samples, x, z, nearest(x, z, from, 14)),
+    levelAt(x, z, from) {
+      if (!ground) return heightAt(samples, x, z, nearest(x, z, from, 14));
+      ground.follow({ x, z }); // kinokset uran vieressä ovat uraa korkeammalla
+      return ground.heightAt(x, z);
+    },
     /** Näkyykö piste b pisteestä a. Säde kulkee b:stä ulospäin, ja sen on pysyttävä ajettavalla alueella ja maan yläpuolella. */
     sees(ax, ay, az, bx, by, bz, from) {
       const length = Math.hypot(ax - bx, az - bz);
@@ -142,7 +148,7 @@ export function planShots(recording, track, level) {
   const count = samples.length;
   const spacing = track.length / count;
   const path = readPath(recording, samples);
-  const space = createSpace(track);
+  const space = createSpace(track, level.ride);
   const echo = createEchoZone(track, level);
   const covered = new Map();
   const isCovered = (index) => {

@@ -13,13 +13,13 @@ const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 /** Pehmeä varjo auton alla: se sitoo auton tiehen myös katuvalojen välissä. */
-export function createContactShadow() {
+export function createContactShadow([width, length] = [3, 5.9]) {
   const map = createGradient(64, 128, (context) => {
     context.filter = 'blur(5px)';
     context.fillRect(16, 16, 32, 96);
   });
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3, 5.9).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false }),
   );
   shadow.position.y = 0.026;
@@ -28,13 +28,13 @@ export function createContactShadow() {
 }
 
 /** Takavalojen hehku kameran linssissä. */
-export function createTailGlow(map) {
+export function createTailGlow(map, places = TAIL_LIGHTS) {
   const material = new THREE.SpriteMaterial({
     map, color: 0xff2a14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   });
   let power = 0.55;
   const glow = new THREE.Group();
-  for (const place of TAIL_LIGHTS) {
+  for (const place of places) {
     const sprite = new THREE.Sprite(material);
     sprite.position.copy(place);
     sprite.position.z += 0.06;

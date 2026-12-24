@@ -5,6 +5,7 @@ import { DAY, NIGHT } from './daytime.js';
 import { keyName } from './keyBindings.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
+import { rideOf } from './rides.js';
 import { createRoomView } from './roomView.js';
 import { createSettingsView } from './settingsView.js';
 import { isTyping } from './typing.js';
@@ -75,8 +76,9 @@ export function createMenu({
       </fieldset>
       <fieldset class="cars">
         <legend>Auto</legend>
+        <div class="car ride" hidden><i></i><span><strong></strong><small></small></span></div>
         ${cars.map(({ id, name, description, color }) => `
-          <label class="car">
+          <label class="car choice">
             <input type="radio" name="car" value="${id}">
             <i style="background: ${color}"></i>
             <span><strong>${name}</strong><small>${description}</small></span>
@@ -136,12 +138,25 @@ export function createMenu({
     else if (target.name === 'time') onSelectTime(target.value);
     else {
       showTimes();
+      showRide();
       onSelectLevel(target.value);
     }
   });
   /** Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
   function showTimes() {
     root.querySelector('.levels .times').hidden = !levels.find(({ id }) => id === form.level.value)?.day;
+  }
+  /** Kentällä, jolla on oma ajoneuvo, näkyy se autojen tilalla. */
+  function showRide() {
+    const ride = rideOf(levels.find(({ id }) => id === form.level.value)?.ride);
+    root.querySelector('.cars legend').textContent = ride ? 'Ajoneuvo' : 'Auto';
+    for (const choice of root.querySelectorAll('.cars .choice')) choice.hidden = Boolean(ride);
+    const card = root.querySelector('.cars .ride');
+    card.hidden = !ride;
+    if (!ride) return;
+    card.querySelector('i').style.background = ride.color;
+    card.querySelector('strong').textContent = ride.name;
+    card.querySelector('small').textContent = `${ride.description}. Tällä kentällä ajetaan aina sillä.`;
   }
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -183,10 +198,13 @@ export function createMenu({
   };
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
 
+  /** Valittu auto, jos autoa voi tällä kentällä valita. */
+  const chosenCar = () => [find('[name="car"]:checked')].find(isShown);
+
   /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta jatketaan autoon. */
   function accept(element) {
     element.click();
-    if (['level', 'time'].includes(element.name)) moveCursor(find('[name="car"]:checked'));
+    if (['level', 'time'].includes(element.name)) moveCursor(chosenCar() ?? find('[type="submit"]'));
     if (element.name === 'car') moveCursor(find('[type="submit"]'));
   }
   function back(element) {
@@ -198,7 +216,7 @@ export function createMenu({
     else if (view === 'result') onQuit();
     else if (view === 'room') leaveRoomView();
     else if (['car', 'time'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
-    else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(find('[name="car"]:checked'));
+    else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(chosenCar() ?? find('[name="level"]:checked'));
   }
 
   function showRecords() {
@@ -343,7 +361,7 @@ export function createMenu({
       root.querySelector('[data-action="replay"]').hidden = !hasReplay;
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
-        `${isRecord ? 'Uusi ennätys! ' : ''}Paras ketju ${points(race.bestDrift)}. Aika ${lapText(race.time)}.`;
+        `${isRecord ? 'Uusi ennätys! ' : ''}Paras ketju ${points(race.bestDrift)}. ${race.jump ? `Hyppyjä ${race.jump.count}. ` : ''}Aika ${lapText(race.time)}.`;
       const { chain, speed, wall } = race.earned;
       const bonuses = [['ketjut', chain], ['kova vauhti', speed], ['seinän vieressä', wall]]
         .filter(([, value]) => value >= 1)
@@ -379,6 +397,7 @@ export function createMenu({
       form.car.value = selected.car;
       form.time.value = selected.time;
       showTimes();
+      showRide();
       for (const part of root.querySelectorAll('[data-pause]')) part.hidden = (part.dataset.pause === 'room') !== Boolean(selected.online);
       display(nextView);
       if (view) moveCursor(initial());
