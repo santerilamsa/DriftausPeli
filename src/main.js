@@ -19,6 +19,8 @@ import { createMenu } from './menu.js';
 import { createPebbles } from './pebbles.js';
 import { createProgress } from './progress.js';
 import { createRace } from './race.js';
+import { createRecorder } from './recording.js';
+import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -121,6 +123,11 @@ const sound = createSound();
 sound.setTrack(world.track, level);
 let engine = createDrivetrain(engineOf(carId));
 
+const REPLAY_TAIL = 3; // s; uusinta näyttää vielä jarrutuksen maalin jälkeen
+const recorder = createRecorder();
+const replayHint = createReplayHint();
+let replay = null; // käynnissä oleva uusinta; oikea auto odottaa sen ajan paikallaan
+
 /** Kuvaa auton heijastuksiin puuttuvat ympäristöt ilman autoa ja sen savua. */
 function captureSurroundings(count) {
   surroundings.work((visible) => {
@@ -135,7 +142,7 @@ const RESULT_DELAY = 600; // ms; ajossa painettu risti ei saa ohittaa tuloksia
 let finishedAt = 0;
 let previous = performance.now(); // edellisen kuvan hetki
 
-/** Tila on 'menu', 'driving', 'paused' tai 'finished'. */
+/** Tila on 'menu', 'driving', 'paused', 'finished' tai 'replay'. */
 let mode;
 
 const SETTLE = 120; // ms; valinta ehtii näkyä, ja listaa selatessa rakennetaan vain viimeisin kenttä
@@ -172,12 +179,18 @@ function restart() {
   race = createRace(world.track);
   engine = createDrivetrain(engineOf(carId));
   sound.setEngine(engine.spec);
+  recorder.begin({ level: level.id, car: carId }, vehicle, engine);
+  showFrom(vehicle);
+  chase.snap(vehicle);
+}
+
+/** Näkymä alkaa puhtaana uudesta paikasta: vanhat jäljet ja savut poistuvat. */
+function showFrom(place) {
   world.barriers.reset();
   skidMarks.clear();
   smoke.clear();
   pebbles.clear();
-  chase.snap(vehicle);
-  daylight.update(world.shadeAt(vehicle), Infinity);
+  daylight.update(world.shadeAt(place), Infinity);
 }
 
 // Kameran linssin tummuvat reunat
@@ -186,14 +199,14 @@ vignette.className = 'vignette';
 document.body.append(vignette);
 const hud = createHud();
 // Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
-const isMoving = () => mode === 'driving' || mode === 'finished';
+const isMoving = () => mode === 'driving' || mode === 'finished' || mode === 'replay';
 
 function setMode(next) {
   mode = next;
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
-  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null }[mode], {
+  menu.show({ menu: 'main', paused: 'pause', finished: 'result', driving: null, replay: null }[mode], {
     level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(),
   });
 }
@@ -229,8 +242,30 @@ async function buildLevel() {
 }
 
 function finish() {
-  menu.setResult(race, progress.finishLap(level, race.score, carId));
+  recorder.finish();
+  menu.setResult(race, progress.finishLap(level, race.score, carId), recorder.fits());
   account.sync();
+  finishedAt = performance.now();
+  setMode('finished');
+}
+
+/** Uusinta vain näyttää tallenteen. Pisteet, ennätykset ja oikea auto pysyvät sellaisina kuin ne maalissa olivat. */
+function startReplay() {
+  const recording = mode === 'finished' ? recorder.take() : null;
+  if (!recording) return;
+  replay = createReplay(recording, { track: world.track, level, camera, handling: vehicle.handling, spec: engine.spec });
+  showFrom(replay.vehicle);
+  setMode('replay');
+  replayHint.show(controls.usingPad());
+  previous = performance.now(); // kuvien suunnitteluun kulunut aika ei kuulu uusintaan
+}
+
+function endReplay() {
+  replay = null;
+  replayHint.hide();
+  showFrom(vehicle);
+  world.barriers.follow(vehicle); // kamera tarvitsee tien korkeuden jo ennen ajomallin seuraavaa askelta
+  chase.snap(vehicle);
   finishedAt = performance.now();
   setMode('finished');
 }
@@ -253,8 +288,13 @@ const controls = createControls({
   onPause() {
     if (mode === 'driving') setMode('paused');
     else if (mode === 'paused') setMode('driving');
+    else if (mode === 'replay') endReplay();
   },
   onMenu(action) {
+    if (mode === 'replay') {
+      if (action === 'back') endReplay();
+      return;
+    }
     if (mode === 'finished' && performance.now() - finishedAt < RESULT_DELAY) return;
     menu.navigate(action);
   },
@@ -287,6 +327,7 @@ const menu = createMenu({
   onPlay: play,
   onResume: () => setMode('driving'),
   onRestart: play,
+  onReplay: startReplay,
   onQuit() {
     restart();
     setMode('menu');
@@ -325,32 +366,41 @@ renderer.setAnimationLoop((now) => {
   previous = now;
   adjustResolution(elapsed);
 
-  if (dt > 0) {
+  if (replay && dt > 0) {
+    replay.advance(dt);
+    if (replay.finished) endReplay();
+    else sound.update(replay.vehicle, replay.engine, dt);
+  } else if (dt > 0) {
     const input = mode === 'driving' ? controls.read(vehicle, dt) : stopping(vehicle);
     braking = input.brake > 0 || input.handbrake > 0;
     updateVehicle(vehicle, input, dt, world.barriers);
     updateDrivetrain(engine, vehicle, input, dt);
+    if (recorder.isRunning(REPLAY_TAIL)) recorder.add(vehicle, engine, braking, dt);
     sound.update(vehicle, engine, dt);
     if (mode === 'driving') controls.rumble(vehicle, dt);
     race.update(vehicle, dt);
     if (mode === 'driving') hud.update(race, dt);
     if (race.finished && mode === 'driving') finish();
   }
-  car.applyVehicle(vehicle, braking);
+  const shown = replay?.vehicle ?? vehicle;
+  if (replay) world.barriers.follow(shown);
+  car.applyVehicle(shown, replay?.braking ?? braking);
   headlights.update(car.object);
-  if (world.lamps.heightAt) lampLighting.uniforms.lampHeight.value = world.lamps.heightAt(vehicle.y);
+  if (world.lamps.heightAt) lampLighting.uniforms.lampHeight.value = world.lamps.heightAt(shown.y);
   moon.position.copy(car.object.position).add(moonOffset);
   if (mode !== 'paused') {
-    world.updateWeather(Math.min(elapsed, 0.1), vehicle);
+    world.updateWeather(Math.min(elapsed, 0.1), shown);
     surfaces.update(Math.min(elapsed, 0.1));
   }
-  surroundings.update(vehicle);
-  if (mode !== 'paused') daylight.update(world.shadeAt(vehicle), Math.min(elapsed, 0.1));
+  surroundings.update(shown);
+  if (mode !== 'paused') daylight.update(world.shadeAt(shown), Math.min(elapsed, 0.1));
   const tailLights = car.tailLights();
-  surfaces.setLights([...tailLights, ...world.lamps.reflections(vehicle, MAX_REFLECTIONS - tailLights.length)]);
-  skidMarks.update(vehicle, world.barriers.roughAt);
-  smoke.update(vehicle, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(vehicle).shade);
-  pebbles.update(vehicle, dt);
+  surfaces.setLights([...tailLights, ...world.lamps.reflections(shown, MAX_REFLECTIONS - tailLights.length)]);
+  if (replay) replay.aim(); // savu järjestetään kameran mukaan, joten kamera siirtyy ensin
+  skidMarks.update(shown, world.barriers.roughAt);
+  smoke.update(shown, dt, camera, tailLights, world.barriers.roughAt, world.shadeAt(shown).shade);
+  pebbles.update(shown, dt);
+  if (replay) return renderer.render(scene, camera);
   if (mode === 'menu') chase.showcase(vehicle, now / 1000);
   else if (dt > 0) chase.update(vehicle, dt, world.barriers);
   renderer.render(scene, camera);
