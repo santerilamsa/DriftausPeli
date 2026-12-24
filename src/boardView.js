@@ -2,7 +2,7 @@ import { CARS } from './cars.js';
 import { RANK_LIMIT } from './leaderboard.js';
 
 /** Auton nimi ilman merkkiä mahtuu kapeaan sarakkeeseen. */
-const carName = (id) => CARS.find((car) => car.id === id)?.name.split(' ').slice(1).join(' ') ?? '';
+export const carName = (id) => CARS.find((car) => car.id === id)?.name.split(' ').slice(1).join(' ') ?? '';
 
 /** Miten pelaajan oma tulos pääsee listalle, tai '' kun se on jo siellä. */
 export function boardAdvice({ signedIn, nickname }) {

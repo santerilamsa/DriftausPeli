@@ -129,8 +129,22 @@ test('puuttuva tai tyhjä asetus poistaa kirjautumisen käytöstä', () => {
     assert.equal(readCloudConfig({ ...env, [key]: '' }), null);
     assert.equal(readCloudConfig({ ...env, [key]: undefined }), null);
   }
-  assert.deepEqual(readCloudConfig(env), { apiKey: 'k', authDomain: 'd', projectId: 'p', appId: 'i', emulator: false });
+  assert.deepEqual(readCloudConfig(env), { apiKey: 'k', authDomain: 'd', projectId: 'p', appId: 'i', databaseURL: '', emulator: false });
   assert.equal(readCloudConfig({ ...env, VITE_FIREBASE_EMULATOR: '1' }).emulator, false);
+});
+
+test('moninpeli tarvitsee tietokannan osoitteen, ja viallinen osoite jää pois', () => {
+  const env = {
+    VITE_FIREBASE_API_KEY: 'k', VITE_FIREBASE_AUTH_DOMAIN: 'd', VITE_FIREBASE_PROJECT_ID: 'p', VITE_FIREBASE_APP_ID: 'i',
+  };
+  const urlOf = (value) => readCloudConfig({ ...env, VITE_FIREBASE_DATABASE_URL: value }).databaseURL;
+  const good = 'https://peli-default-rtdb.europe-west1.firebasedatabase.app';
+  assert.equal(urlOf(good), good);
+  assert.equal(urlOf(` ${good}/ `), good);
+  assert.equal(urlOf('https://peli.firebaseio.com'), 'https://peli.firebaseio.com');
+  for (const bad of [undefined, '', 'peli', good.replace('https', 'http'), 'https://esimerkki.fi', `${good}.esimerkki.fi`, `${good}/huoneet`]) {
+    assert.equal(urlOf(bad), '', String(bad));
+  }
 });
 
 test('kirjautumaton ei lataa Firebasea kierroksen jälkeen', async () => {

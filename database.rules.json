@@ -1,0 +1,77 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "expiry": {
+      ".read": "auth != null && query.orderByValue && query.endAt != null && query.endAt < now && query.limitToFirst <= 20",
+      ".indexOn": ".value",
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (newData.exists() ? newData.parent().parent().child('seats/' + $code + '/0').val() === auth.uid && (!data.exists() || data.val() > now) : data.exists() && (data.val() < now || (!newData.parent().parent().child('rooms/' + $code).exists() && !newData.parent().parent().child('seats/' + $code).exists())))",
+        ".validate": "$code.matches(/^[2-9A-HJ-NP-Z]{12}$/) && newData.isNumber() && newData.val() > now && newData.val() <= now + 14400000"
+      }
+    },
+
+    "seats": {
+      "$code": {
+        ".write": "auth != null && data.exists() && !newData.exists() && !newData.parent().parent().child('rooms/' + $code).exists()",
+        ".validate": "$code.matches(/^[2-9A-HJ-NP-Z]{12}$/)",
+        "$seat": {
+          ".read": "auth != null && (!data.exists() || data.val() === auth.uid)",
+          ".write": "auth != null && $seat.matches(/^[0-3]$/) && (newData.exists() ? newData.val() === auth.uid && newData.parent().parent().parent().child('expiry/' + $code).val() > now && newData.parent().parent().parent().child('rooms/' + $code + '/players/' + $seat).exists() && ($seat === '0' ? !root.child('rooms/' + $code).exists() && !root.child('seats/' + $code).exists() : newData.parent().child('0').exists() && (!data.exists() || (root.child('rooms/' + $code + '/players/' + $seat + '/left').val() > 0 && root.child('rooms/' + $code + '/players/' + $seat + '/left').val() < now - 30000))) && ($seat === '0' || newData.parent().child('0').val() !== auth.uid) && ($seat === '1' || newData.parent().child('1').val() !== auth.uid) && ($seat === '2' || newData.parent().child('2').val() !== auth.uid) && ($seat === '3' || newData.parent().child('3').val() !== auth.uid) : data.val() === auth.uid && !newData.parent().parent().parent().child('rooms/' + $code + '/players/' + $seat).exists())",
+          ".validate": "$seat.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 128"
+        }
+      }
+    },
+
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && (root.child('seats/' + $code + '/0').val() === auth.uid || root.child('seats/' + $code + '/1').val() === auth.uid || root.child('seats/' + $code + '/2').val() === auth.uid || root.child('seats/' + $code + '/3').val() === auth.uid)",
+        ".write": "auth != null && data.exists() && !newData.exists() && (root.child('expiry/' + $code).val() < now || ((root.child('seats/' + $code + '/0').val() === auth.uid || root.child('seats/' + $code + '/1').val() === auth.uid || root.child('seats/' + $code + '/2').val() === auth.uid || root.child('seats/' + $code + '/3').val() === auth.uid) && (root.child('seats/' + $code + '/0').val() === auth.uid || !data.child('players/0').exists() || (data.child('players/0/left').val() > 0 && data.child('players/0/left').val() < now - 30000)) && (root.child('seats/' + $code + '/1').val() === auth.uid || !data.child('players/1').exists() || (data.child('players/1/left').val() > 0 && data.child('players/1/left').val() < now - 30000)) && (root.child('seats/' + $code + '/2').val() === auth.uid || !data.child('players/2').exists() || (data.child('players/2/left').val() > 0 && data.child('players/2/left').val() < now - 30000)) && (root.child('seats/' + $code + '/3').val() === auth.uid || !data.child('players/3').exists() || (data.child('players/3/left').val() > 0 && data.child('players/3/left').val() < now - 30000))))",
+        ".validate": "$code.matches(/^[2-9A-HJ-NP-Z]{12}$/)",
+
+        "info": {
+          ".write": "auth != null && newData.exists() && newData.parent().parent().parent().child('seats/' + $code + '/0').val() === auth.uid && newData.parent().parent().parent().child('expiry/' + $code).val() > now",
+          ".validate": "newData.hasChildren(['level', 'time', 'race', 'start', 'racers'])",
+          "level": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{3,20}$/)" },
+          "time": { ".validate": "newData.val() === 'yo' || newData.val() === 'paiva'" },
+          "race": { ".validate": "newData.isNumber() && newData.val() <= 9999 && (data.exists() ? newData.val() === data.val() || newData.val() === data.val() + 1 : newData.val() === 0)" },
+          "start": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === data.val() || (newData.val() > now && newData.val() < now + 20000))" },
+          "racers": { ".validate": "newData.isString() && newData.val().matches(/^[0-3]{0,4}$/)" },
+          "$other": { ".validate": false }
+        },
+
+        "players": {
+          "$seat": {
+            ".write": "auth != null && $seat.matches(/^[0-3]$/) && (newData.exists() ? newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).val() === auth.uid && newData.parent().parent().parent().parent().child('expiry/' + $code).val() > now : root.child('seats/' + $code + '/' + $seat).val() === auth.uid && !newData.parent().parent().parent().parent().child('seats/' + $code + '/' + $seat).exists())",
+            ".validate": "$seat.matches(/^[0-3]$/) && newData.hasChildren(['name', 'car', 'loaded', 'left', 'visit', 'out'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 16 && newData.val().matches(/^[A-Za-z0-9ÅÄÖåäö]+([ _-][A-Za-z0-9ÅÄÖåäö]+)*$/)" },
+            "car": { ".validate": "newData.isString() && newData.val().matches(/^(viima|varjo|supra|bmw)$/)" },
+            "loaded": { ".validate": "newData.isString() && newData.val().length <= 26 && (newData.val() === '' || newData.val().matches(/^[a-z]{3,20}[.](yo|paiva)$/))" },
+            "left": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === now)" },
+            "visit": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295 && newData.val() % 1 === 0" },
+            "out": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999 && newData.val() % 1 === 0" },
+            "result": {
+              ".validate": "newData.hasChildren(['race', 'score', 'at']) && newData.child('race').val() === root.child('rooms/' + $code + '/info/race').val() && newData.child('race').val() !== data.child('race').val() && root.child('rooms/' + $code + '/info/racers').val().contains($seat) && root.child('rooms/' + $code + '/info/start').val() < now - 30000",
+              "race": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9999" },
+              "score": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 250000 && newData.val() % 1 === 0 && newData.parent().child('race').val() !== data.parent().child('race').val()" },
+              "at": { ".validate": "newData.val() === now && newData.parent().child('race').val() !== data.parent().child('race').val()" },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "cars": {
+          "$seat": {
+            ".write": "auth != null && $seat.matches(/^[0-3]$/) && root.child('seats/' + $code + '/' + $seat).val() === auth.uid && (!newData.exists() || root.child('expiry/' + $code).val() > now)",
+            ".validate": "$seat.matches(/^[0-3]$/) && newData.isString() && newData.val().length === 36 && newData.val().matches(/^[A-Za-z0-9_-]*$/)"
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

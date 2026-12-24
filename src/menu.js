@@ -5,6 +5,7 @@ import { DAY, NIGHT } from './daytime.js';
 import { OFF, ON } from './ghost.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
+import { createRoomView } from './roomView.js';
 import { isTyping } from './typing.js';
 
 const KEYS = [
@@ -40,7 +41,7 @@ function lapText(seconds) {
 }
 
 /** Aloitus- ja taukovalikko pelin päällä. */
-export function createMenu({ levels, cars, account, readRecord, onSelectLevel, onSelectTime, onSelectGhost, onSelectCar, onPlay, onResume, onRestart, onReplay, onQuit }) {
+export function createMenu({ levels, cars, account, online, readRecord, onSelectLevel, onSelectTime, onSelectGhost, onSelectCar, onRoom, onPlay, onResume, onRestart, onReplay, onQuit }) {
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -48,6 +49,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       <header>
         <h1>Driftaus<span>Peli</span></h1>
         <div class="header-buttons">
+          <button type="button" data-action="room" hidden>Moninpeli</button>
           <button type="button" data-action="board" hidden>Parhaat pisteet</button>
           <button class="account-button" type="button" data-action="account" hidden></button>
         </div>
@@ -83,9 +85,12 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     </form>
     <div class="menu-panel" data-view="pause" role="dialog" aria-label="Tauko">
       <h2>Tauko</h2>
+      <p data-pause="room">Muut ajavat koko ajan. Autosi jarruttaa, kunnes jatkat.</p>
       <button class="primary" type="button" data-action="resume">Jatka</button>
-      <button type="button" data-action="restart">Aloita alusta</button>
-      <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
+      <button type="button" data-action="restart" data-pause="alone">Aloita alusta</button>
+      <button type="button" data-action="quit" data-pause="alone">Vaihda kenttää tai autoa</button>
+      <button type="button" data-action="giveUp" data-pause="room">Keskeytä ajo ja palaa huoneeseen</button>
+      <button type="button" data-action="leaveRoom" data-pause="room">Poistu huoneesta</button>
     </div>
     <div class="menu-panel" data-view="result" role="dialog" aria-label="Tulos">
       <h2>Maalissa</h2>
@@ -101,7 +106,12 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   document.body.append(root);
   const accountView = createAccountView(account, levels, readRecord, (element) => moveCursor(element ?? initial()), closeAccount);
   const boardView = createBoardView(account, levels, readRecord);
-  root.append(accountView.element, boardView.element);
+  const roomView = createRoomView(online, levels, cars, () => online.link(), (id) => {
+    form.car.value = id;
+    onSelectCar(id);
+  });
+  root.append(accountView.element, boardView.element, roomView.element);
+  root.querySelector('[data-action="room"]').hidden = !online.available;
 
   const form = root.querySelector('form');
   form.addEventListener('change', ({ target }) => {
@@ -124,6 +134,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   const actions = {
     resume: onResume, restart: onRestart, replay: onReplay, quit: onQuit, account: () => openAccount(), closeAccount, leaveAccount,
     board: openBoard, closeBoard, joinBoard: () => openAccount('nickname'),
+    room: openRoom, closeRoom, leaveRoom: () => online.leave(), giveUp: () => online.giveUp(),
   };
   root.addEventListener('click', ({ target }) => actions[target.dataset.action]?.());
 
@@ -134,6 +145,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     root.classList.toggle('gamepad', value);
   }
   function moveCursor(element) {
+    if (!element) return;
     root.querySelector('.cursor')?.classList.remove('cursor');
     element.classList.add('cursor');
     element.focus();
@@ -147,7 +159,11 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     return box.top > frame.top - box.height / 2 && box.bottom < frame.bottom + box.height / 2;
   };
   const isShown = (element) => element.getClientRects().length > 0;
-  const initial = () => find(view === 'main' ? 'input:checked' : '.primary:not([hidden], [hidden] *)');
+  const initial = () => {
+    if (view === 'main') return find('input:checked');
+    const choices = [...root.querySelectorAll(`[data-view="${view}"] button:enabled`)].filter(isShown);
+    return choices.find((button) => button.classList.contains('primary')) ?? choices[0];
+  };
   for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => setGamepad(false), true);
 
   /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta ja haamusta jatketaan autoon. */
@@ -161,6 +177,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     else if (view === 'account') leaveAccount();
     else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
+    else if (view === 'room') leaveRoomView();
     else if (['car', 'time', 'ghost'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit') moveCursor(find('[name="car"]:checked'));
   }
@@ -182,6 +199,20 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
   // Näkymät palaavat sinne, mistä ne avattiin: tulostaululle pääsee valikosta ja maalista, tilille myös tulostaululta.
   let beforeAccount = 'main';
   let beforeBoard = 'main';
+  function openRoom() {
+    onRoom();
+    display('room');
+    moveCursor(initial());
+  }
+  function closeRoom() {
+    online.close();
+    display('main');
+    moveCursor(initial());
+  }
+  /** Tuloksista palataan huoneeseen, huoneesta moninpelin alkuun ja sieltä valikkoon. */
+  function leaveRoomView() {
+    if (!roomView.back()) closeRoom();
+  }
   function openBoard() {
     beforeBoard = view;
     boardView.open(form.level.value);
@@ -213,12 +244,23 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     if (event.code !== 'Escape' || isTyping(event)) return;
     if (view === 'account') leaveAccount();
     else if (view === 'board') closeBoard();
+    else if (view === 'room') leaveRoomView();
   });
 
   return {
     /** Aja-painike kertoo, kun valittua kenttää vielä odotetaan. */
     setLoading(on) {
       form.querySelector('[type="submit"]').textContent = on ? 'Ladataan…' : 'Aja';
+    },
+
+    /** Avaa moninpelin näkymän, kun pelaaja tuli kutsulinkistä. */
+    openRoom,
+
+    /** Moninpelin tila muuttui (src/multiplayer.js). */
+    setRoom(state) {
+      const hadFocus = roomView.element.contains(document.activeElement);
+      const stepped = roomView.update(state);
+      if (view === 'room' && (stepped || (hadFocus && (!isShown(document.activeElement) || document.activeElement.disabled)))) moveCursor(initial());
     },
 
     /** Kirjautumisen tila muuttui (src/account.js). */
@@ -261,7 +303,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
     navigate(action) {
       if (!view) return;
       setGamepad(true);
-      const shown = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button)`)].filter(isShown);
+      const shown = [...root.querySelectorAll(`[data-view="${view}"] :is(input, button):enabled`)].filter(isShown);
       const current = shown.includes(document.activeElement) ? document.activeElement : initial();
       // Listan ulkopuolelta pääsee vain niihin kenttiin, jotka vieritetyssä listassa näkyvät.
       const items = shown.filter((item) => item.name !== 'level' || current.name === 'level' || isInList(item));
@@ -273,7 +315,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       }
     },
 
-    /** view: 'main', 'pause', 'result' tai null, kun valikko on piilossa. */
+    /** view: 'main', 'pause', 'result', 'room' tai null, kun valikko on piilossa. */
     show(nextView, selected) {
       setGamepad(selected.gamepad);
       form.level.value = selected.level;
@@ -281,6 +323,7 @@ export function createMenu({ levels, cars, account, readRecord, onSelectLevel, o
       form.time.value = selected.time;
       form.ghost.value = selected.ghost;
       showTimes();
+      for (const part of root.querySelectorAll('[data-pause]')) part.hidden = (part.dataset.pause === 'room') !== Boolean(selected.online);
       display(nextView);
       if (view) moveCursor(initial());
       else document.activeElement?.blur();

@@ -132,9 +132,9 @@ const fragmentShader = /* glsl */ `
 
 /**
  * Luisuvien takarenkaiden savu yhtenä piirtokutsuna.
- * lampUniforms on katuvalojen valokartta, josta savu saa valonsa.
+ * lampUniforms on katuvalojen valokartta, josta savu saa valonsa. share on pilvien määrä pelaajan omaan savuun verrattuna.
  */
-export function createSmoke(lampUniforms) {
+export function createSmoke(lampUniforms, share = 1) {
   // Kahdeksankulmio jättää pilven tyhjät kulmat piirtämättä.
   const quad = new THREE.CircleGeometry(0.52, 8);
   const geometry = new THREE.InstancedBufferGeometry();
@@ -173,7 +173,7 @@ export function createSmoke(lampUniforms) {
   let puffs = [];
   let pending = 0;
   let previousRear = null;
-  let style = SMOKE;
+  let style = SMOKE; // korvautuu kentän arvoilla (setTheme)
   let ploughed = 0;
   let dusty = false;
   let dust = 0;
@@ -211,6 +211,7 @@ export function createSmoke(lampUniforms) {
       dusty = dustColor !== null;
       if (dusty) uniforms.dustColor.value.set(dustColor).multiplyScalar(1.6);
       style = { ...SMOKE, ...cloud };
+      if (share < 1) style = { ...style, most: Math.ceil(style.most * share), rate: style.rate * share };
       uniforms.nearFade.value.set(...style.near);
       sunlight.setRGB(0, 0, 0);
       if (sun && style.tinted) {
