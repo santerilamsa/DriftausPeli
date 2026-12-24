@@ -13,6 +13,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  * Ajoneuvot, joilla on oma kenttänsä autojen sijaan. Kentän ride (levels.js) on tämän listan id, ja sama id on mallin
  * tiedostonimi (public/models/<id>.glb), asentojen tekijä (rigs.js) ja jälkien ja hiukkasten tekijä (wakes.js).
  *
+ *   category  kategorian nimi valikossa ja tulostaululla (categories.js)
  *   spec    ajettavuus (rideModel.js), sound  moottorin tai muun äänen id (engines.js)
  *   ground  maan korkeus ja pinta (rideGround.js)
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
@@ -22,6 +23,7 @@ export const RIDES = [
   {
     id: 'kelkka',
     name: 'Moottorikelkka',
+    category: 'Kelkka',
     description: 'Kaksitahtinen tunturikelkka',
     color: '#d9601a',
     spec: SLED,

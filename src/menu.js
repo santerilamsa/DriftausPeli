@@ -1,6 +1,7 @@
 import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
+import { categoriesOf, categoryOf } from './categories.js';
 import { DAY, NIGHT } from './daytime.js';
 import { keyName } from './keyBindings.js';
 import { nextIndex } from './menuCursor.js';
@@ -50,6 +51,7 @@ function lapText(seconds) {
 export function createMenu({
   levels, cars, account, online, settings, readRecord, onSelectLevel, onSelectTime, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
 }) {
+  const categories = categoriesOf(levels);
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
@@ -58,7 +60,7 @@ export function createMenu({
         <h1>Driftaus<span>Peli</span></h1>
         <div class="header-buttons">
           <button type="button" data-action="room" hidden>Moninpeli</button>
-          <button type="button" data-action="board" hidden>Parhaat pisteet</button>
+          <button type="button" data-action="board">Parhaat pisteet</button>
           <button class="account-button" type="button" data-action="account" hidden></button>
         </div>
       </header>
@@ -70,6 +72,9 @@ export function createMenu({
             ${trackOutline(line)}
             <span><strong>${name}</strong><small>${description}</small><small data-record="${id}"></small></span>
           </label>`).join('')}</div>
+        <div class="categories" role="radiogroup" aria-label="Kategoria">
+          ${categories.map(({ id, name }) => `<label class="time"><input type="radio" name="category" value="${id}">${name}</label>`).join('')}
+        </div>
         <div class="times" role="radiogroup" aria-label="Vuorokaudenaika">
           ${[[NIGHT, 'Yö'], [DAY, 'Päivä']].map(([time, name]) => `<label class="time"><input type="radio" name="time" value="${time}">${name}</label>`).join('')}
         </div>
@@ -109,7 +114,7 @@ export function createMenu({
       <p class="result-advice"></p>
       <button class="primary" type="button" data-action="restart">Aja uudelleen</button>
       <button type="button" data-action="replay">Katso uusinta</button>
-      <button type="button" data-action="board" hidden>Parhaat pisteet</button>
+      <button type="button" data-action="board">Parhaat pisteet</button>
       <button type="button" data-action="quit">Vaihda kenttää tai autoa</button>
     </div>
     <div class="menu-panel" data-view="problem" role="alertdialog" aria-labelledby="problem-title" aria-describedby="problem-text">
@@ -137,11 +142,22 @@ export function createMenu({
     if (target.name === 'car') onSelectCar(target.value);
     else if (target.name === 'time') onSelectTime(target.value);
     else {
+      if (target.name === 'category') form.level.value = lastLevel.get(target.value);
+      showCategory();
       showTimes();
       showRide();
-      onSelectLevel(target.value);
+      onSelectLevel(form.level.value);
     }
   });
+  const lastLevel = new Map(categories.map(({ id, levels: [first] }) => [id, first.id])); // kategoriassa viimeksi valittu kenttä
+  /** Listassa näkyvät vain valitun kentän kategorian kentät. */
+  function showCategory() {
+    const chosen = categoryOf(levels.find(({ id }) => id === form.level.value));
+    lastLevel.set(chosen, form.level.value);
+    root.querySelector(`[name="category"][value="${chosen}"]`).checked = true;
+    for (const level of levels) boxOf(root.querySelector(`[name="level"][value="${level.id}"]`)).hidden = categoryOf(level) !== chosen;
+    boxOf(root.querySelector('[name="level"]:checked')).scrollIntoView({ block: 'nearest' });
+  }
   /** Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
   function showTimes() {
     root.querySelector('.levels .times').hidden = !levels.find(({ id }) => id === form.level.value)?.day;
@@ -204,6 +220,7 @@ export function createMenu({
   /** Risti valitsee kentän, sitten auton ja lopuksi ajaa; ympyrä palaa samaa reittiä. Vuorokaudenajasta jatketaan autoon. */
   function accept(element) {
     element.click();
+    if (element.name === 'category') moveCursor(find('[name="level"]:checked'));
     if (['level', 'time'].includes(element.name)) moveCursor(chosenCar() ?? find('[type="submit"]'));
     if (element.name === 'car') moveCursor(find('[type="submit"]'));
   }
@@ -215,7 +232,7 @@ export function createMenu({
     else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
     else if (view === 'room') leaveRoomView();
-    else if (['car', 'time'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
+    else if (['car', 'time', 'category'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(chosenCar() ?? find('[name="level"]:checked'));
   }
 
@@ -343,7 +360,6 @@ export function createMenu({
       const button = root.querySelector('.account-button');
       button.hidden = !state.available;
       button.textContent = state.signedIn ? 'Profiili' : 'Kirjaudu';
-      for (const opener of root.querySelectorAll('[data-action="board"]')) opener.hidden = !state.available;
       root.querySelector('.result-advice').textContent = state.available ? boardAdvice(state) : '';
       boardView.update(state);
       const hadFocus = accountView.element.contains(document.activeElement);
@@ -401,6 +417,7 @@ export function createMenu({
       form.level.value = selected.level;
       form.car.value = selected.car;
       form.time.value = selected.time;
+      showCategory();
       showTimes();
       showRide();
       for (const part of root.querySelectorAll('[data-pause]')) part.hidden = (part.dataset.pause === 'room') !== Boolean(selected.online);
