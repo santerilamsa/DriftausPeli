@@ -9,24 +9,29 @@ import { createChaseCamera } from './chaseCamera.js';
 import { readCloudConfig } from './cloudConfig.js';
 import { createControls } from './controls.js';
 import { createDaylight } from './daylight.js';
+import { setDetail } from './detail.js';
 import { atTime, createTimeChoice } from './daytime.js';
 import { createDrivetrain, updateDrivetrain } from './drivetrain.js';
 import { engineOf } from './engines.js';
+import { guardFrames } from './frameGuard.js';
 import { ON, createGhost, createGhostChoice } from './ghost.js';
 import { createGhostStore, trackId } from './ghostStore.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
+import { createLoader } from './loader.js';
 import { createMenu } from './menu.js';
 import { createMultiplayer } from './multiplayer.js';
 import { createOpponents } from './opponents.js';
 import { createPebbles } from './pebbles.js';
 import { createProgress } from './progress.js';
+import { QUALITY } from './quality.js';
 import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
 import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
+import { createSettings } from './settings.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
 import { createSound } from './sound.js';
@@ -41,7 +46,16 @@ import { MAX_REFLECTIONS, createWetSurfaces } from './wetSurface.js';
 import { createWorld } from './world.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const adjustResolution = createResolutionControl(window.devicePixelRatio, (scale) => renderer.setPixelRatio(scale));
+const settings = createSettings();
+const quality = () => QUALITY[settings.get().graphics];
+let adjustResolution;
+/** Pelaajan valitsema tarkkuus ja yksityiskohtien piirtoetäisyys. */
+function applyQuality() {
+  const display = window.devicePixelRatio;
+  adjustResolution = createResolutionControl(display, (scale) => renderer.setPixelRatio(scale), quality().limits(display));
+  setDetail(quality().detail);
+}
+applyQuality();
 renderer.shadowMap.enabled = true;
 renderer.debug.checkShaderErrors = import.meta.env.DEV; // tarkistus pysäyttäisi pelin jokaisen varjostimen kohdalla
 installToneMapping(renderer);
@@ -70,6 +84,7 @@ surfaces.setMirror(surroundings.uniforms);
 const carModels = createCarModels(renderer, noise, surroundings, lampLighting.apply);
 const car = createCar(carModels);
 await car.show(carId);
+let shownCar = carId; // viimeisin auto, jonka malli on ladattu
 const ghost = createGhost(carModels, createGhostStore());
 const ghostChoice = createGhostChoice();
 await ghost.prepare(carId);
@@ -80,7 +95,7 @@ const MOON = { from: [12, 22, 8], color: 0x9db8e8, softness: 1 };
 const moon = new THREE.DirectionalLight();
 const moonOffset = new THREE.Vector3();
 moon.target = car.object;
-moon.castShadow = true;
+moon.castShadow = quality().shadow;
 moon.shadow.mapSize.set(1024, 1024);
 Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 50 });
 moon.shadow.normalBias = 0.03;
@@ -138,6 +153,7 @@ applyTheme(atTime(level, currentTime()).theme);
 const speedBlur = createSpeedBlur(renderer);
 
 const sound = createSound();
+sound.setVolumes(settings.get());
 sound.setTrack(world.track, level);
 let engine = createDrivetrain(engineOf(carId));
 
@@ -165,9 +181,12 @@ let previous = performance.now(); // edellisen kuvan hetki
 /** Tila on 'menu', 'driving', 'paused', 'finished' tai 'replay'. */
 let mode;
 
+const LONGEST_COMPILE = 30000; // ms; sen jälkeen varjostimia odotetaan ensimmäisessä kuvassa
 const SETTLE = 120; // ms; valinta ehtii näkyä, ja listaa selatessa rakennetaan vain viimeisin kenttä
-let building = 0; // uusimman rakennettavan kentän numero
-let ready = false; // onko kenttä valmis piirrettäväksi
+let lost = false; // onko yhteys näytönohjaimeen poikki
+let restored = false; // palautuiko yhteys juuri: heijastukset kuvataan ennen ensimmäistä kuvaa
+let screen = null; // lataus- ja virhenäkymä (startScreen.js)
+let hasPicture = false; // onko ensimmäinen kuva piirretty
 let startWhenReady = false; // painettiinko Aja ennen kuin kenttä oli valmis
 const retired = []; // puretaan vasta uuden valmistuttua, jotta kenttien yhteiset varjostimet säilyvät
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -177,22 +196,56 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * Ympäristökuvat tarvitsevat omat versionsa.
  */
 async function compileShaders() {
-  renderer.compile(scene, camera);
-  surroundings.compile(world.object);
-  while (!renderer.info.programs.every((program) => program.isReady())) await wait(16);
+  startCompile();
+  await shadersReady();
 }
 
-/** Tuo rakennetun kentän näkyviin, ellei pelaaja ehtinyt valita toista. */
-async function reveal(turn) {
-  await compileShaders();
-  if (turn !== building) return;
+function startCompile() {
+  renderer.compile(scene, camera);
+  surroundings.compile(world.object);
+}
+
+async function shadersReady() {
+  const start = performance.now();
+  while (!lost && performance.now() - start < LONGEST_COMPILE && !renderer.info.programs.every((program) => program.isReady())) await wait(16);
+}
+
+const loader = createLoader({ settle: () => wait(SETTLE), build: buildLevel, compile: compileShaders, onReady: reveal, onFail: levelFailed });
+
+/** Tuo valmiin kentän näkyviin. */
+function reveal() {
   for (const old of retired.splice(0)) old.dispose();
-  ready = true;
   previous = performance.now();
+  if (restored) captureSurroundings(mode === 'menu' ? 1 : Infinity);
+  restored = false;
+  if (!lost) screen?.hide('lost');
   renderer.domElement.classList.remove('loading');
   menu.setLoading(false);
   online.setLoaded(level.id, currentTime());
+  applyShadow(); // taso on voinut vaihtua latauksen aikana
   if (startWhenReady) play();
+}
+
+/** Kenttää ei saatu valmiiksi. Edellinen kuva jää taustalle, ja pelaaja valitsee, mitä tehdään. */
+function levelFailed(error) {
+  console.error(error);
+  if (!hasPicture) return screen?.show('crash');
+  screen?.hide('lost');
+  renderer.domElement.classList.remove('loading');
+  menu.setLoading(false);
+  const wanted = startWhenReady;
+  startWhenReady = false;
+  const together = online.isOpen();
+  menu.showProblem({
+    title: 'Kenttä ei latautunut',
+    text: together ? `${level.name} ei auennut. Yritä uudelleen, tai huoneen luoja voi valita toisen kentän.` : `${level.name} ei auennut. Yritä uudelleen tai valitse toinen kenttä.`,
+    back: together ? 'Takaisin huoneeseen' : 'Valitse toinen kenttä',
+    retry() {
+      loadLevel();
+      if (wanted) play();
+    },
+    leave: () => setMode(mode),
+  });
 }
 
 function restart(place = world.start) {
@@ -232,7 +285,10 @@ const isMoving = () => isRacing() || mode === 'finished' || mode === 'replay';
 
 function setMode(next) {
   mode = next;
-  if (mode === 'menu') loadGhost();
+  if (mode === 'menu') {
+    loadGhost();
+    if (shownCar !== carId) showCar();
+  }
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
@@ -250,13 +306,13 @@ function loadGhost() {
 function selectLevel(id) {
   if (id === level.id) return;
   level = LEVELS.find((candidate) => candidate.id === id);
-  buildLevel();
+  loadLevel();
 }
 
 function selectTime(time) {
   if (time === timeChoice.get()) return;
   timeChoice.set(time);
-  if (level.day) buildLevel();
+  if (level.day) loadLevel();
 }
 
 /** Huoneen luojan valitsema kenttä. */
@@ -264,27 +320,78 @@ function showTrack(id, time) {
   const [oldLevel, oldTime] = [level, currentTime()];
   level = LEVELS.find((candidate) => candidate.id === id);
   roomTime = time;
-  if (level !== oldLevel || time !== oldTime) buildLevel();
-  else if (ready) online.setLoaded(id, time);
+  if (level !== oldLevel || time !== oldTime) loadLevel();
+  else if (loader.ready) online.setLoaded(id, time);
 }
 
-async function buildLevel() {
-  const turn = ++building;
-  ready = startWhenReady = false;
+function loadLevel() {
+  startWhenReady = false;
   renderer.domElement.classList.add('loading');
   menu.setLoading(false);
-  await wait(SETTLE);
-  if (turn !== building) return;
+  if (menu.hasProblem()) setMode(mode);
+  loader.load();
+}
+
+function buildLevel() {
   const timed = atTime(level, currentTime());
+  const next = createWorld(timed, surfaces); // jos tämä kaatuu, vanha kenttä jää paikalleen
   scene.remove(world.object);
   retired.push(world);
-  world = createWorld(timed, surfaces);
+  world = next;
+  moon.castShadow = quality().shadow;
   scene.add(world.object);
   applyTheme(timed.theme);
   sound.setTrack(world.track, level);
   restart();
   loadGhost();
-  await reveal(turn);
+}
+
+/** Näyttää valitun auton. Vanha auto näkyy, kunnes uusi on ladattu tai jos lataus ei onnistu. */
+async function showCar() {
+  const id = carId;
+  try {
+    await car.show(id);
+    if (id === carId) shownCar = id;
+  } catch (error) {
+    console.error(error);
+    if (id !== carId || mode !== 'menu') return; // valikkoon palatessa yritetään uudelleen
+    menu.showProblem({
+      title: 'Auto ei latautunut',
+      text: `${carOf(id).name} ei auennut. Tarkista verkkoyhteys ja yritä uudelleen tai valitse toinen auto.`,
+      back: 'Valitse toinen auto',
+      retry: () => setMode(mode),
+      leave() {
+        selectCar(shownCar);
+        setMode(mode);
+      },
+    });
+  }
+}
+
+function selectCar(id) {
+  carId = carOf(id).id;
+  showCar();
+  online.setCar(carId);
+}
+
+/** Varjon vaihto tarvitsee uudet varjostimet. Peli jatkuu vanhoilla, kunnes ne ovat valmiit. */
+async function applyShadow() {
+  const { shadow } = quality();
+  if (moon.castShadow === shadow || !loader.ready || lost) return; // kesken latauksen varjo vaihtuu, kun kenttä on valmis
+  moon.castShadow = shadow;
+  startCompile();
+  moon.castShadow = !shadow;
+  await shadersReady();
+  if (quality().shadow === shadow) moon.castShadow = shadow;
+}
+
+function applySettings({ graphics, volume, engine: motor, effects, keys, rumble, deadZone }) {
+  if (graphics) {
+    applyQuality();
+    applyShadow();
+  }
+  if ([volume, motor, effects].some((value) => value !== undefined)) sound.setVolumes(settings.get());
+  if (keys || rumble !== undefined || deadZone !== undefined) controls.configure(settings.get());
 }
 
 function finish() {
@@ -327,7 +434,8 @@ function endReplay() {
 }
 
 function play() {
-  if (!ready) {
+  if (!loader.ready) {
+    if (loader.failed) loadLevel();
     startWhenReady = true;
     menu.setLoading(true);
     return;
@@ -364,7 +472,7 @@ function leaveRace() {
 function leaveRoom() {
   const time = currentTime();
   roomTime = null;
-  if (level.day && currentTime() !== time) buildLevel();
+  if (level.day && currentTime() !== time) loadLevel();
 }
 
 const controls = createControls({
@@ -373,11 +481,16 @@ const controls = createControls({
   },
   onMute: sound.toggleMute,
   onPause() {
+    if (screen?.fault || menu.closeSettings()) return;
     if (mode === 'driving') setMode('paused');
     else if (mode === 'paused') setMode('driving');
     else if (mode === 'replay') endReplay();
   },
   onMenu(action) {
+    if (screen?.fault) {
+      if (action === 'accept') screen.press();
+      return;
+    }
     if (mode === 'replay') {
       if (action === 'back') endReplay();
       return;
@@ -389,6 +502,7 @@ const controls = createControls({
     if (mode === 'driving') setMode('paused');
   },
 });
+controls.configure(settings.get());
 const progress = createProgress();
 // Muuttujat luetellaan yksitellen: koko import.meta.env veisi pelin koodiin myös Vercelin omat julkaisutiedot.
 const config = readCloudConfig({
@@ -450,6 +564,7 @@ const menu = createMenu({
   cars: CARS,
   account,
   online,
+  settings,
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectTime: selectTime,
@@ -457,11 +572,8 @@ const menu = createMenu({
     ghostChoice.set(choice);
     loadGhost();
   },
-  onSelectCar(id) {
-    carId = carOf(id).id;
-    car.show(carId);
-    online.setCar(carId);
-  },
+  onSelectCar: selectCar,
+  onSettings: applySettings,
   onRoom: () => online.open(carId),
   onPlay: play,
   onResume: () => setMode('driving'),
@@ -482,6 +594,24 @@ window.addEventListener('online', account.sync);
 window.addEventListener('blur', () => {
   if (mode === 'driving') setMode('paused');
 });
+// Esc sulkee koko näytön, eikä selain kerro painalluksesta pelille.
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && mode === 'driving') setMode('paused');
+});
+
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  lost = true;
+  if (mode === 'driving') setMode('paused');
+  screen?.show('lost');
+});
+// Three.js lähettää mallit ja tekstuurit uudelleen itse. Näytönohjaimella piirretyt kuvat pitää tehdä uudelleen.
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  lost = false;
+  restored = true;
+  carModels.restore();
+  surroundings.begin(world.track);
+  loader.refresh();
+});
 
 function resize() {
   const { clientWidth: width, clientHeight: height } = document.documentElement;
@@ -496,10 +626,8 @@ resize();
 const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
 
 let braking = false;
-reveal(building);
-renderer.setAnimationLoop((now) => {
-  controls.poll();
-  if (!ready) return; // edellinen kuva jää näkyviin
+function drawFrame(now) {
+  if (!loader.ready || lost) return; // edellinen kuva jää näkyviin
   // Pitkä tauko (esim. toinen välilehti) ei saa heittää autoa eteenpäin.
   const elapsed = Math.max(now - previous, 0) / 1000;
   const dt = isMoving() ? Math.min(elapsed, 0.1) : 0;
@@ -562,5 +690,29 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
   // Valikossa on aikaa kuvata ympäristö valmiiksi, yksi paikka kuvaa kohti.
   if (mode === 'menu') captureSurroundings(1);
-  else speedBlur.render(vehicle, camera);
+  else if (quality().blur) speedBlur.render(vehicle, camera);
+  if (!hasPicture) {
+    hasPicture = true;
+    screen?.hide();
+  }
+}
+
+function crash() {
+  controls.setEnabled(false);
+  sound.setPlaying(false);
+  screen?.show('crash');
+}
+const poll = guardFrames(controls.poll, crash);
+const draw = guardFrames(drawFrame, crash);
+loader.refresh();
+renderer.setAnimationLoop((now) => {
+  poll();
+  draw(now);
 });
+
+/** Peli saa latausnäkymän, joka poistuu ensimmäisen kuvan jälkeen (start.js). */
+export function start(startScreen) {
+  screen = startScreen;
+  if (lost) screen.show('lost');
+  else if (hasPicture) screen.hide();
+}

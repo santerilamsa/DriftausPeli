@@ -442,6 +442,118 @@
   opacity: 0.45;
   cursor: default;
 }
+.start-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: inherit;
+}
+/* Asetukset */
+.settings {
+  width: min(33rem, 100%);
+}
+.settings section {
+  display: grid;
+  gap: 0.35rem;
+}
+.settings h3 {
+  margin: 0.25rem 0 0;
+  color: var(--quiet);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.settings p {
+  margin: 0;
+}
+.settings p:empty {
+  display: none;
+}
+.settings .quiet {
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+.setting-row,
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+.setting-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 1fr minmax(6rem, 12rem) 3.2rem;
+  border-radius: 6px;
+}
+.slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.slider input {
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(rgb(150 180 215 / 0.35) 0 0) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.slider input::-webkit-slider-thumb {
+  width: 0.7rem;
+  height: 1.3rem;
+  appearance: none;
+  border-radius: 3px;
+  background: var(--line);
+}
+.slider input::-moz-range-thumb {
+  width: 0.7rem;
+  height: 1.3rem;
+  border: 0;
+  border-radius: 3px;
+  background: var(--line);
+}
+.slider input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.menu.gamepad .slider:has(.cursor) {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+.menu.gamepad .slider input {
+  outline: none;
+}
+.key-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem 1.25rem;
+}
+.key-row span {
+  flex: 1;
+}
+.menu .key-list button {
+  min-width: 2.9rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 1rem;
+  text-align: center;
+}
+.menu .key-list button.waiting {
+  background: var(--line);
+  color: #14171b;
+}
+@media (max-width: 34rem) {
+  .key-list {
+    grid-template-columns: 1fr;
+  }
+  .slider {
+    grid-template-columns: 1.4fr 1fr 3.2rem;
+  }
+}
 /* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
 @media (max-height: 1340px) {
   .menu-panel {

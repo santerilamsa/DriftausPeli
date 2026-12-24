@@ -255,3 +255,23 @@ test('valikon valinta siirtyy lähimpään kohteeseen', () => {
     [3, 'down', 6], [6, 'left', 5], [5, 'down', 7], [6, 'down', 7], [7, 'down', 7], [7, 'up', 5], [2, 'up', 1], [0, 'up', 0], [0, 'left', 0]];
   for (const [from, direction, to] of steps) assert.equal(nextIndex(boxes, from, direction), to, `${from} ${direction}`);
 });
+
+test('tärinän voi ottaa pois ja kuollutta aluetta säätää', () => {
+  const played = [];
+  const pad = fakePad(0, { vibrationActuator: { playEffect: (...args) => played.push(args), reset() {} } });
+  const gamepad = createGamepad(() => [pad]);
+  const sliding = { speed: 20, sideSpeed: 8, rearSlide: 1, impact: 0 };
+  pad.axes[0] = -0.2;
+  gamepad.poll();
+  assert.ok(gamepad.read().steer > 0);
+  gamepad.configure({ rumble: false, dead: 0.25 });
+  gamepad.poll();
+  assert.equal(gamepad.read().steer, 0);
+  gamepad.rumble(sliding, DT);
+  assert.equal(played.length, 0);
+  gamepad.configure({ rumble: true, dead: 0 });
+  gamepad.rumble(sliding, DT);
+  assert.equal(played.length, 1);
+  gamepad.poll();
+  assert.ok(gamepad.read().steer > 0);
+});

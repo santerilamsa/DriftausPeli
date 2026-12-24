@@ -65,6 +65,7 @@ export function createGamepad(getPads = browserPads) {
   let rumbling = false;
   let sinceRumble = 0;
   let lastStrong = 0;
+  let options = { rumble: true, dead: STICK.dead };
 
   function vibrate(play) {
     const actuator = active?.vibrationActuator;
@@ -107,7 +108,7 @@ export function createGamepad(getPads = browserPads) {
       input = {
         throttle: trigger('r2'),
         brake: trigger('l2'),
-        steer: shapeInput(-(active.axes[0] ?? 0), STICK), // akseli kasvaa oikealle, fysiikka vasemmalle
+        steer: shapeInput(-(active.axes[0] ?? 0), { ...STICK, dead: options.dead }), // akseli kasvaa oikealle, fysiikka vasemmalle
         handbrake: cross && !handbrakeBlocked ? 1 : 0,
       };
       return { lost, pressed };
@@ -122,7 +123,14 @@ export function createGamepad(getPads = browserPads) {
       input = { ...input, handbrake: 0 };
     },
 
+    /** Pelaajan asetukset: tärinä ja tatin kuollut alue ohjauksessa. */
+    configure(next) {
+      options = next;
+      if (!options.rumble) this.stopRumble();
+    },
+
     rumble(vehicle, dt) {
+      if (!options.rumble) return;
       const { weak, strong } = rumbleOf(vehicle);
       sinceRumble += dt;
       if (weak < 0.02) return;

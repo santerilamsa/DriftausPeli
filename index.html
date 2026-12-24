@@ -16,9 +16,116 @@
       canvas {
         display: block;
       }
+      /* Latausnäkymä ja virheet, jotka estävät pelaamisen (src/startScreen.js). Tyylit ovat tässä, jotta ne näkyvät ennen pelin koodia. */
+      .start {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        align-content: center;
+        justify-items: start;
+        box-sizing: border-box;
+        padding: 1.5rem clamp(1.5rem, 5vw, 4.5rem);
+        overflow-y: auto;
+        color: #eef2f6;
+        background: #05080d;
+        font: 16px/1.4 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+        transition: opacity 0.35s, visibility 0.35s;
+      }
+      .start.done {
+        opacity: 0;
+        visibility: hidden;
+      }
+      .start.fault {
+        transition: none;
+      }
+      .start h1 {
+        margin: 0;
+        font-size: clamp(2.2rem, 7vw, 3.1rem);
+        font-stretch: condensed;
+        font-weight: 700;
+        line-height: 1;
+      }
+      .start h1 span {
+        color: #e8e5dc;
+      }
+      .start p {
+        max-width: 30rem;
+        margin: 0.75rem 0 0;
+        color: #a9b6c4;
+      }
+      .start button {
+        margin-top: 1.5rem;
+        padding: 0.75rem 1.25rem;
+        border: 0;
+        border-radius: 6px;
+        background: #e8e5dc;
+        color: #14171b;
+        font: inherit;
+        font-size: 1.1rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .start button:focus-visible {
+        outline: 2px solid #eef2f6;
+        outline-offset: 3px;
+      }
+      /* Renkaanjäljet piirtyvät väistyvän peitteen alta. Pelkkä siirto liikkuu, vaikka peli rakentaisi samalla kenttää. */
+      .start-marks {
+        position: relative;
+        width: min(26rem, 100%);
+        margin-top: 1.5rem;
+        overflow: hidden;
+      }
+      .start-marks svg {
+        display: block;
+        width: 100%;
+      }
+      .start-marks path {
+        fill: none;
+        stroke: #6f7b87;
+        stroke-width: 7;
+      }
+      .start-marks::after {
+        content: '';
+        position: absolute;
+        inset: 0 -30% 0 0;
+        background: linear-gradient(90deg, transparent, #05080d 23%);
+        animation: start-marks 2.4s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+      }
+      @keyframes start-marks {
+        0% { transform: translateX(-25%); }
+        75%, 100% { transform: translateX(100%); }
+      }
+      .start.fault .start-marks,
+      .start:not(.fault) button {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .start-marks::after {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
-    <script type="module" src="/src/main.js"></script>
+    <div class="start" id="start">
+      <h1>Driftaus<span>Peli</span></h1>
+      <p role="status">Ladataan peliä…</p>
+      <div class="start-marks" aria-hidden="true">
+        <svg viewBox="0 0 416 74"><path d="M0 58C90 58 120 14 206 14S330 44 416 40"/><path d="M0 72C100 72 134 32 210 31S330 62 416 56"/></svg>
+      </div>
+      <button type="button" onclick="location.reload()">Lataa uudelleen</button>
+    </div>
+    <script>
+      // Jos pelin koodi ei lataudu lainkaan, viesti näytetään täältä.
+      addEventListener('error', () => {
+        const start = document.getElementById('start');
+        if (start.dataset.running) return;
+        start.classList.add('fault');
+        start.querySelector('p').textContent = 'Peli ei latautunut. Tarkista verkkoyhteys ja yritä uudelleen.';
+      }, true);
+    </script>
+    <script type="module" src="/src/start.js"></script>
   </body>
 </html>

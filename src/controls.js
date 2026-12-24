@@ -1,16 +1,10 @@
 import { createGamepad } from './gamepad.js';
+import { DEFAULT_KEYS } from './keyBindings.js';
 import { isTyping } from './typing.js';
 
-const KEYS = {
-  throttle: ['KeyW', 'ArrowUp'],
-  brake: ['KeyS', 'ArrowDown'],
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  handbrake: ['Space'],
-};
 const STEER_RATE = [14, 9]; // ohjausliikkeen nopeus hiljaa ja kovaa ajettaessa (1/s)
 const STEER_RETURN = 1.5; // palautus ja puolenvaihto ovat nopeampia kuin kääntäminen
-const USED = new Set(Object.values(KEYS).flat());
+const HELD = ['throttle', 'brake', 'left', 'right', 'handbrake']; // muut näppäimet toimivat painalluksesta
 
 /** Näppäin on joko ylhäällä tai pohjassa, joten ohjaus liukuu kohti sitä. Fysiikka saa valmiin arvon -1…1. */
 export function smoothSteering(current, key, { speed, handling }, dt) {
@@ -25,12 +19,13 @@ const DRIVING_ACTIONS = ['pause', 'reset'];
 const MENU_ACTIONS = ['accept', 'back', 'pause', 'up', 'down', 'left', 'right'];
 
 /**
- * Näppäimistö ja peliohjain rinnakkain. onReset kutsutaan R:stä ja kolmiosta, onMute M:stä,
+ * Näppäimistö ja peliohjain rinnakkain. onReset kutsutaan alkuun-näppäimestä ja kolmiosta, onMute äänet pois -näppäimestä,
  * onPause Escistä ja Optionsista, onMenu ohjaimen valikkotoiminnoista ja onPadLost ohjaimen irrotessa.
  */
 export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, pad = createGamepad()) {
   const pressed = new Set();
   let enabled = false;
+  let keys = DEFAULT_KEYS;
   let steer = 0;
   let usingPad = false; // viimeksi käytetty ohjain eikä näppäimistö
   window.addEventListener('keydown', (event) => {
@@ -39,12 +34,12 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
     if (isTyping(event)) return;
     if (!event.repeat) {
       if (event.code === 'Escape') onPause();
-      if (event.code === 'KeyM') onMute();
-      if (event.code === 'KeyR' && enabled) onReset();
+      if (keys.mute.includes(event.code)) onMute();
+      if (keys.reset.includes(event.code) && enabled) onReset();
     }
     // Valikossa näppäimet kuuluvat valikolle.
     if (!enabled) return;
-    if (!USED.has(event.code)) return;
+    if (!HELD.some((action) => keys[action].includes(event.code))) return;
     event.preventDefault();
     pressed.add(event.code);
   });
@@ -52,7 +47,7 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
   // Näppäin ei saa jäädä pohjaan, kun ikkuna vaihtuu.
   window.addEventListener('blur', () => pressed.clear());
 
-  const isDown = (action) => (KEYS[action].some((code) => pressed.has(code)) ? 1 : 0);
+  const isDown = (action) => (keys[action].some((code) => pressed.has(code)) ? 1 : 0);
   return {
     setEnabled(value) {
       enabled = value;
@@ -62,6 +57,12 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
       if (!enabled) pad.stopRumble();
     },
     usingPad: () => usingPad,
+    /** Pelaajan näppäimet (keyBindings.js) ja ohjaimen asetukset. */
+    configure({ keys: chosen, rumble, deadZone }) {
+      keys = chosen;
+      pressed.clear();
+      pad.configure({ rumble, dead: deadZone });
+    },
     /** Lukee peliohjaimen. Kutsutaan kerran kuvassa myös valikoissa. */
     poll() {
       const { lost, pressed: actions } = pad.poll();
