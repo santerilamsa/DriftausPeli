@@ -174,9 +174,9 @@ export function planMoto({ samples, length }, surfaceAt, random) {
     }
   }
   for (let n = 0; n < 15000 && tufts.length < 5200; n++) {
-    const spot = put(random() * length, random() < 0.5 ? -1 : 1, 9.2 + random() ** 1.5 * 24);
+    const spot = put(random() * length, random() < 0.5 ? -1 : 1, LANE.hard + 0.5 + random() ** 1.5 * 24);
     const distance = away(spot.x, spot.z, 40);
-    if (distance < 9.1 || random() > 0.25 + 0.75 * smooth(distance, 9.5, 13) || !free(spot.x, spot.z) && distance > 13) continue;
+    if (distance < LANE.hard + 0.4 || random() > 0.25 + 0.75 * smooth(distance, 10.3, 13.8) || !free(spot.x, spot.z) && distance > 13.8) continue;
     tufts.push({ ...spot, y: spot.y - 0.05, height: 0.22 + random() ** 2 * 0.62, turn: random() * 6.28, shade: random() });
   }
   for (let n = 0; n < 1600 && bushes.length < 330; n++) {

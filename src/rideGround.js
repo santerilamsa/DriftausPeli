@@ -2,7 +2,7 @@ import { nearestSample } from './barriers.js';
 import { stationAt } from './elevation.js';
 import { velocityOf } from './vehicle.js';
 
-const LOST = 40; // m; näin kaukana viime kohdasta paikka haetaan koko radalta
+const LOST = 9; // m; näin kaukana viime kohdasta paikka haetaan koko radalta: lähihaku ei yllä pidemmälle
 const PUSH = 5.5; // irtolumen työntö takaisin uralle syvyyden metriä kohti (1/s²)
 const SINK = 0.75; // sen jarrutus ulospäin (1/s metriä kohti)
 

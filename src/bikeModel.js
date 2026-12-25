@@ -21,6 +21,7 @@ const smooth = (value, low, high) => {
 export const createBike = (place, spec) => Object.assign(createRide(place, spec), {
   wheelie: 0, // keulan nousu takapyörän varassa (rad)
   wheelieRate: 0,
+  wheelieWait: 0, // kuinka kauan nostoa on pyydetty (s)
   fork: 0, // etu- ja takajousituksen painuma (m), plus on kasassa
   forkRate: 0,
   shock: 0,
@@ -31,8 +32,8 @@ export const createBike = (place, spec) => Object.assign(createRide(place, spec)
 });
 
 /** Kaasu ja käsijarru yhdessä suoralla nostavat keulan. Ohjaus, jarru tai kaasun irrotus laskee sen. */
-const isLifting = ({ speed, air, handling: { wheelie } }, { throttle, brake, steer, handbrake }) => (
-  air === 0 && throttle > 0.4 && handbrake > 0 && brake === 0 && Math.abs(steer) < 0.35 && speed > wheelie.from && speed < wheelie.to
+const isLifting = ({ speed, air, driftAngle, handling: { wheelie } }, { throttle, brake, steer, handbrake }) => (
+  air === 0 && throttle > 0.4 && handbrake > 0 && brake === 0 && Math.abs(steer) < 0.12 && Math.abs(driftAngle) < 0.15 && speed > wheelie.from && speed < wheelie.to
 );
 
 function stepWheelie(bike, controls, lifting, dt) {
@@ -77,10 +78,12 @@ function stepSprings(bike, ground, hit, dt) {
 
 /** Edistää ajomallia. ground on rideGround.js:n maa. */
 export function updateBike(bike, controls, dt, ground) {
-  const lifting = isLifting(bike, controls);
+  // Lyhyt käsijarrun painallus on luisun alku: keula nousee vasta, kun jarrua pidetään suoralla.
+  bike.wheelieWait = isLifting(bike, controls) ? bike.wheelieWait + dt : 0;
+  const lifting = bike.wheelieWait > bike.handling.wheelie.wait;
   const { air, tilt, flights } = bike;
   // Takarenkaalla ohjaus on kevyttä, eikä käsijarru silloin heilauta perää.
-  const steer = controls.steer * (1 - 0.55 * smooth(bike.wheelie, 0.1, 0.5));
+  const steer = controls.steer * (1 - 0.35 * smooth(bike.wheelie, 0.2, 0.55));
   updateRide(bike, { ...controls, steer, handbrake: lifting ? 0 : controls.handbrake }, dt, ground);
 
   let hit = 0;

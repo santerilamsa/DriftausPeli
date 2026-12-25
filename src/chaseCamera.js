@@ -30,16 +30,32 @@ export function createChaseCamera() {
   let room = 0;
   let roll = 0;
   let time = 0;
+  let level = null; // tasattu korkeus ja maan kaltevuus, kun näkymä on vakaa (view.steady)
+  let slope = 0;
   let view = { distance: 0, height: 0, lift: 0 }; // ajoneuvon poikkeamat (rides.js)
 
-  function place({ x, y, z, climb, air = 0 }, barriers) {
+  function place({ x, y, z, climb, air = 0 }, barriers, dt = 0) {
     const distance = lerp(...DISTANCE, rush) + acceleration * PULL + room - view.distance;
     camera.position.set(x + Math.sin(heading) * distance, lerp(...HEIGHT, rush) + view.height, z + Math.cos(heading) * distance);
+    let aim = y;
     barriers?.keepInside(camera.position);
     // Hypyssä kamera nousee osan matkasta mukana, joten lento näkyy.
-    camera.position.y += (barriers?.levelAt(camera.position) ?? y) + view.lift * air;
+    const below = barriers?.levelAt(camera.position) ?? y;
+    if (view.steady) {
+      // Hyppyrillä ja aallokossa kamera ei seuraa jokaista kumpua, vaan liukuu niiden yli maan pinnan yläpuolella.
+      const ease = level === null ? 1 : 1 - Math.exp(-view.steady * dt);
+      const wanted = (y + below) / 2;
+      level = (level ?? wanted) + (wanted - (level ?? wanted)) * ease;
+      slope += (climb - slope) * ease;
+      const over = camera.position.y;
+      camera.position.y = Math.max(level + over, below + 0.9);
+      aim = (y + level) / 2 + slope * 4;
+    } else {
+      camera.position.y += below + view.lift * air;
+      aim = y + climb * 4;
+    }
     barriers?.film?.(camera.position); // aallon alla kamera pysyy putken sisällä (surfGround.js)
-    camera.lookAt(x - Math.sin(heading) * 4, y + climb * 4 + 0.95, z - Math.cos(heading) * 4);
+    camera.lookAt(x - Math.sin(heading) * 4, aim + 0.95, z - Math.cos(heading) * 4);
     camera.fov = lerp(...FOV, rush);
     camera.updateProjectionMatrix();
   }
@@ -58,6 +74,7 @@ export function createChaseCamera() {
     snap(vehicle) {
       heading = vehicle.heading;
       rush = acceleration = previousSpeed = room = roll = 0;
+      level = null;
       place(vehicle);
     },
     /** Valikon taustakuva: auto etuviistosta, hitaasti keinuva kamera. */
@@ -88,7 +105,7 @@ export function createChaseCamera() {
       const velocity = velocityOf(vehicle);
       const slide = velocity.x * Math.cos(heading) - velocity.z * Math.sin(heading);
       roll += (clamp(slide * ROLL, -MAX_ROLL, MAX_ROLL) - roll) * ease(5);
-      place(vehicle, barriers);
+      place(vehicle, barriers, dt);
 
       // Tien tärinä kasvaa vauhdin mukana ja on pientareella kovempaa. Törmäys tärähtää erikseen.
       time += dt;
