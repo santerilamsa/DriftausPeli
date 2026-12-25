@@ -378,13 +378,13 @@ export function createMenu({
       if (view === 'account' && hadFocus && !isShown(document.activeElement)) moveCursor(initial());
     },
 
-    /** hasReplay: ajosta on tallenne. */
-    setResult(level, race, isRecord, hasReplay) {
+    /** hasReplay: ajosta on tallenne. standing: { place, of } on sija vastustajien joukossa. */
+    setResult(level, race, isRecord, hasReplay, standing = null) {
       root.querySelector('[data-action="replay"]').hidden = !hasReplay;
       if (race.timed) {
         const record = readRecord(level);
         root.querySelector('.result-score').textContent = lapText(race.time);
-        root.querySelector('.result-details').textContent = isRecord ? 'Uusi ennätys!' : record ? `Ennätyksesi on ${resultPhrase(level, record)}.` : '';
+        root.querySelector('.result-details').textContent = `${standing ? `Sija ${standing.place}/${standing.of}. ` : ''}${isRecord ? 'Uusi ennätys!' : record ? `Ennätyksesi on ${resultPhrase(level, record)}.` : ''}`;
         root.querySelector('.result-bonuses').textContent = '';
         return;
       }

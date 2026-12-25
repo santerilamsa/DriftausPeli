@@ -27,6 +27,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
  *   camera  poikkeamat ajokamerasta (chaseCamera.js); steady tasaa kumpujen nyökkimisen (1/s), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
+ *   rivals  kentällä on tietokoneen ohjaamia vastustajia (rivals.js), ja malli <id>-kevyt.glb on niitä varten
  *   timed   ajetaan aikaa vastaan ilman driftipisteitä (race.js, results.js)
  *   slip    pienin luisukulma (rad), josta saa pisteitä (race.js)
  *   scoring oma laskutavan versio, jos pisteitä saa eri tavalla kuin muilla (records.js)
@@ -52,7 +53,7 @@ export const RIDES = [
     name: 'Motocrosspyörä',
     category: 'Cross',
     description: '450-kuutioinen nelitahtinen',
-    hint: 'Nopein kierros ratkaisee.',
+    hint: 'Nopein kierros ratkaisee. Mutkan ulkoreunan vallista pääsee läpi kovempaa kuin tasaiselta. Vastustajat saa pois asetuksista.',
     color: '#c8201c',
     spec: BIKE,
     sound: 'motocross',
@@ -61,6 +62,7 @@ export const RIDES = [
     drive: { create: createDrivetrain, update: updateBikeDrive },
     camera: { distance: 0.9, height: 0.55, lift: 0.35, steady: 3.2 },
     timed: true,
+    rivals: true,
     extras: 'bike',
   },
   {

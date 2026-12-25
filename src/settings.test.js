@@ -7,7 +7,7 @@ import { cleanSettings, createSettings } from './settings.js';
 import { fakeStorage } from './testStorage.js';
 
 const KEY = 'driftauspeli.asetukset';
-const DEFAULTS = { graphics: AUTO, volume: 1, engine: 1, effects: 1, rumble: true, deadZone: 0.1, keys: DEFAULT_KEYS };
+const DEFAULTS = { graphics: AUTO, volume: 1, engine: 1, effects: 1, rivals: true, rumble: true, deadZone: 0.1, keys: DEFAULT_KEYS };
 
 test('ilman tallennusta käytetään oletuksia, ja muutokset muistetaan', () => {
   const storage = fakeStorage();
