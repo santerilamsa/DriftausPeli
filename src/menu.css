@@ -1,186 +1,79 @@
+/* Aula pelin päällä. Valittu kohta ja pääpainike ovat luonnonvalkoisia, kaikki muu on hiljaista. */
 .menu {
   --line: #e8e5dc;
-  --text: #eef2f6;
-  --quiet: #a9b6c4;
+  --ink: #15181b;
+  --text: #f1f2f1;
+  --quiet: #b4bbbf;
+  --pad: rgb(33 39 43 / 0.76); /* painikkeen pohja 3D-näkymän päällä */
+  --pad-over: rgb(70 79 85 / 0.86);
+  --round: 4px;
+  --edge: clamp(1rem, 4vw, 4rem);
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
   overflow-y: auto;
   color: var(--text);
   font: 16px/1.4 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
-  background: linear-gradient(90deg, rgb(4 8 14 / 0.88) 0, rgb(4 8 14 / 0.7) 28rem, transparent 50rem);
+}
+.menu[data-show='main'] {
+  background:
+    linear-gradient(rgb(6 9 11 / 0.72), transparent 9rem),
+    linear-gradient(0deg, rgb(6 9 11 / 0.88) 4rem, transparent 24rem),
+    linear-gradient(90deg, rgb(6 9 11 / 0.74), transparent 46rem);
 }
 .menu[hidden],
 .menu [hidden] {
   display: none;
 }
-.menu-panel {
-  box-sizing: border-box;
-  width: min(27rem, 100%);
-  margin: auto 0;
-  padding: 2rem 1.5rem 2rem clamp(1.5rem, 5vw, 4.5rem);
-  display: grid;
-  gap: 0.75rem;
-}
-.menu form {
-  width: min(31rem, 100%);
-}
-/* Kategorioissa on eri määrä kenttiä: ylälaidassa valikko ei hyppää, kun kategoria vaihtuu. */
-.menu > :is(form, .board) {
-  margin: 0 0 auto;
-}
-.menu h1,
-.menu h2 {
-  margin: 0 0 0.75rem;
-  font-size: 3.1rem;
+.menu :is(h1, h2) {
+  margin: 0;
   font-stretch: condensed;
   font-weight: 700;
   line-height: 1;
 }
-.menu h1 span {
-  color: var(--line);
-}
 .menu fieldset {
-  display: grid;
-  gap: 0.5rem;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.menu legend {
-  padding: 0 0 0.5rem;
-  color: var(--quiet);
-}
-/* Kun kaikki kentät eivät mahdu, lista vierii ja Aja-painike pysyy näkyvissä. --rest on muun valikon korkeus. */
-.level-list {
-  --rest: 29.25rem;
-  display: grid;
-  gap: 0.5rem;
-  min-height: 5rem;
-  max-height: calc(100dvh - var(--rest));
-  margin: -5px;
-  padding: 5px; /* tilaa valinnan kehykselle */
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(150 180 215 / 0.4) transparent;
-}
-/* Kategoriat ovat otsikon paikalla vasemmalla, yö ja päivä samalla rivillä oikealla, joten muu valikko pysyy samassa kohdassa. */
-.menu .levels {
-  position: relative;
-}
-.levels legend {
-  visibility: hidden;
-}
-.levels :is(.categories, .times) {
+.unseen {
   position: absolute;
-  bottom: calc(100% + 0.25rem);
-  display: flex;
-  gap: 0.35rem;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.categories {
-  left: 0;
-}
-.levels .times {
-  right: 0;
-}
-.time {
-  position: relative;
-  padding: 0.1rem 0.8rem;
-  border-radius: 6px;
-  background: rgb(150 180 215 / 0.09);
-  cursor: pointer;
-}
-.level,
-.car {
-  position: relative;
-  border-radius: 6px;
-  background: rgb(150 180 215 / 0.09);
-  cursor: pointer;
-}
-.level {
+
+/* Muut näkymät ovat levy ruudun vasemmassa reunassa, ja peli näkyy vieressä. */
+.menu-panel {
+  box-sizing: border-box;
+  width: min(30rem, 100%);
+  min-height: 100%;
+  height: max-content;
+  padding: clamp(1.25rem, 5vh, 3.5rem) 2rem 2rem var(--edge);
   display: grid;
-  grid-template-columns: 4rem 1fr;
-  gap: 0.9rem;
-  align-items: center;
-  padding: 0.5rem 0.9rem;
-}
-.menu .cars {
-  grid-template-columns: repeat(2, 1fr);
-}
-.car {
-  display: grid;
-  grid-template-columns: 0.4rem 1fr;
+  align-content: start;
   gap: 0.6rem;
-  padding: 0.6rem;
+  background: rgb(13 16 19 / 0.9);
 }
-.car.ride {
-  grid-column: 1 / -1;
-  cursor: default;
+.menu-panel h2 {
+  margin-bottom: 0.75rem;
+  font-size: 3.2rem;
 }
-.car i {
-  border-radius: 2px;
+.menu-panel:is([data-view='pause'], [data-view='result'], [data-view='problem']) {
+  align-content: center;
 }
-:is(.level, .car, .time):hover {
-  background: rgb(150 180 215 / 0.16);
+.menu-panel p {
+  text-wrap: pretty;
 }
-:is(.level, .car, .time):has(:checked) {
-  background: rgb(150 180 215 / 0.2);
-  box-shadow: inset 0 0 0 2px var(--line);
-}
-:is(.level, .car, .time):has(:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-.menu.gamepad :is(.level, .car, .time):has(.cursor),
-.menu.gamepad button.cursor {
-  outline: 3px solid var(--text);
-  outline-offset: 3px;
-}
-:is(.level, .car, .time) input {
-  position: absolute;
-  opacity: 0;
-}
-.level svg {
-  width: 4rem;
-  height: 3rem;
-}
-.level polygon {
-  fill: none;
-  stroke: var(--quiet);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.level :checked + svg polygon {
-  stroke: var(--line);
-}
-.level strong,
-.car strong {
-  display: block;
-  font-size: 1.15rem;
-}
-.car strong {
-  font-size: 1.02rem; /* pisinkin nimi mahtuu yhdelle riville */
-}
-.level small,
-.car small {
-  display: block;
-  color: var(--quiet);
-  font-size: 0.86rem;
-}
-.ride-hint {
-  grid-column: 1 / -1;
-  margin: 0.2rem 0 0;
-  color: var(--quiet);
-  font-size: 0.92rem;
-  line-height: 1.4;
-}
+
+/* Painikkeet */
 .menu button {
-  padding: 0.75rem 1rem;
+  padding: 0.7rem 1.1rem;
   border: 0;
-  border-radius: 6px;
-  background: rgb(150 180 215 / 0.14);
+  border-radius: var(--round);
+  background: rgb(214 218 220 / 0.12);
   color: var(--text);
   font: inherit;
   font-size: 1.1rem;
@@ -188,11 +81,14 @@
   cursor: pointer;
 }
 .menu button:hover {
-  background: rgb(150 180 215 / 0.26);
+  background: rgb(214 218 220 / 0.24);
+}
+.menu button:active {
+  transform: translateY(1px);
 }
 .menu button.primary {
   background: var(--line);
-  color: #14171b;
+  color: var(--ink);
   font-weight: 700;
 }
 .menu button.primary:hover {
@@ -200,13 +96,213 @@
 }
 .menu button:focus-visible {
   outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* Päävalikko: yläpalkki, kentän nimi ja alhaalla kaikki valinnat. Keskelle jää tilaa ajoneuvolle. */
+.lobby {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  height: max-content;
+  padding: 1.25rem var(--edge) 1rem;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 1.25rem;
+}
+.lobby-top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem 2.5rem;
+}
+.lobby-top h1 {
+  font-size: 1.9rem;
+}
+.categories {
+  display: flex;
+  gap: 1.6rem;
+}
+.tab {
+  position: relative;
+  padding: 0.35rem 0;
+  color: var(--quiet);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab:has(:checked) {
+  color: var(--text);
+  box-shadow: inset 0 -3px var(--line);
+}
+.header-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.menu .header-buttons button {
+  padding: 0.45rem 0.9rem;
+  background: var(--pad);
+  font-size: 1rem;
+}
+.menu .header-buttons button:hover {
+  background: var(--pad-over);
+}
+.lobby-level {
+  align-self: start;
+  max-width: 25rem;
+  padding-top: clamp(0rem, 5vh, 3.5rem);
+}
+.lobby .level-name {
+  font-size: clamp(3rem, 6.2vw, 6.2rem);
+  line-height: 0.92;
+  letter-spacing: -0.015em;
+}
+.lobby-level p {
+  margin: 0.9rem 0 0;
+  text-wrap: pretty;
+}
+.lobby-level .level-record {
+  margin-top: 0.4rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.times {
+  width: max-content;
+  margin-top: 1.1rem;
+  display: flex;
+  gap: 2px;
+}
+:is(.level, .car, .time, .tab) input {
+  position: absolute;
+  opacity: 0;
+}
+.time {
+  position: relative;
+  padding: 0.35rem 1.1rem;
+  border-radius: var(--round);
+  background: var(--pad);
+  cursor: pointer;
+}
+.settings .time {
+  padding: 0.2rem 0.8rem;
+  background: rgb(214 218 220 / 0.12);
+}
+.lobby-bottom {
+  display: grid;
+  gap: 0.75rem;
+}
+/* Kentät ratakuvina: kaikki näkyvät kerralla. */
+.level-list {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.level {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 0.35rem;
+  padding: 0.6rem 0.3rem 0.45rem;
+  border-radius: var(--round);
+  background: var(--pad);
+  font-size: 0.95rem;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+.level svg {
+  width: 74%;
+  height: 3.2rem;
+}
+.level polygon {
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.lobby-start {
+  display: grid;
+  grid-template-columns: 1fr minmax(13rem, 19%);
+  gap: 0.75rem;
+}
+.cars {
+  display: flex;
+  gap: 0.35rem;
+}
+.car {
+  position: relative;
+  flex: 0 1 15rem;
+  display: grid;
+  grid-template-columns: 0.35rem 1fr;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--round);
+  background: var(--pad);
+  line-height: 1.25;
+  cursor: pointer;
+}
+.car i {
+  border-radius: 1px;
+}
+.car strong {
+  display: block;
+}
+:is(.car, .ride) small {
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+.ride {
+  align-self: center;
+}
+.ride strong {
+  margin-right: 0.5rem;
+  font-size: 1.15rem;
+}
+.ride-hint {
+  max-width: 52rem;
+  margin: 0.15rem 0 0;
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+:is(.level, .car, .time):hover {
+  background: var(--pad-over);
+}
+:is(.level, .car, .time):has(:checked) {
+  background: var(--line);
+  color: var(--ink);
+}
+.level :checked + svg polygon {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+}
+.car:has(:checked) small {
+  color: #4b5156;
+}
+:is(.level, .car, .time, .tab):has(:focus-visible) {
+  outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+.menu.gamepad :is(.level, .car, .time, .tab):has(.cursor),
+.menu.gamepad button.cursor {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+.menu .lobby-start .primary {
+  min-height: 3.5rem;
+  padding: 0 1.4rem;
+  font-size: 1.9rem;
+  font-stretch: condensed;
 }
 .keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  margin: 0.5rem 0 0;
+  gap: 0.25rem 1.1rem;
+  margin: 0;
   color: var(--quiet);
   font-size: 0.88rem;
 }
@@ -225,15 +321,19 @@
 .keys dd {
   margin: 0;
 }
+
+/* Tulos, tulostaulu, tili, huone ja asetukset */
 .result-score,
 .result-details,
 .result-bonuses {
   margin: 0;
 }
 .result-score {
-  color: var(--line);
-  font-size: 2rem;
+  font-size: 3.4rem;
+  font-stretch: condensed;
   font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
 }
 .result-bonuses {
   margin-bottom: 0.75rem;
@@ -255,14 +355,15 @@
   font-size: 1rem;
 }
 .menu .board-levels [aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px var(--line);
+  background: var(--line);
+  color: var(--ink);
 }
 .board-list {
   min-height: 18.5rem; /* kymmenen riviä: painikkeet pysyvät paikallaan haun ajan */
 }
 .board table {
   width: 100%;
-  background: rgb(4 8 14 / 0.6);
+  background: rgb(0 0 0 / 0.3);
   border-collapse: collapse;
 }
 .board :is(th, td) {
@@ -288,11 +389,11 @@
   display: none;
 }
 .board tr + tr td {
-  border-top: 1px solid rgb(150 180 215 / 0.14);
+  border-top: 1px solid rgb(214 218 220 / 0.14);
 }
 .board .mine td {
   background: var(--line);
-  color: #14171b;
+  color: var(--ink);
   font-weight: 700;
 }
 .board p {
@@ -300,22 +401,6 @@
 }
 .board .board-status:not(:empty) {
   padding: 0.75rem 0;
-}
-.menu header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.header-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.4rem;
-}
-.menu .header-buttons button {
-  padding: 0.35rem 0.8rem;
-  font-size: 1rem;
 }
 .account :is(section, form) {
   display: grid;
@@ -332,9 +417,9 @@
   width: 100%;
   margin-top: 0.2rem;
   padding: 0.6rem 0.9rem;
-  border: 1px solid rgb(150 180 215 / 0.35);
-  border-radius: 6px;
-  background: rgb(4 8 14 / 0.6);
+  border: 1px solid rgb(214 218 220 / 0.35);
+  border-radius: var(--round);
+  background: rgb(0 0 0 / 0.3);
   color: var(--text);
   color-scheme: dark;
   font: inherit;
@@ -381,7 +466,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.15rem 0;
-  border-top: 1px solid rgb(150 180 215 / 0.14);
+  border-top: 1px solid rgb(214 218 220 / 0.14);
 }
 .profile-records dd {
   margin: 0;
@@ -429,7 +514,7 @@
 }
 .room-list {
   padding: 0;
-  background: rgb(4 8 14 / 0.6);
+  background: rgb(0 0 0 / 0.3);
   list-style: none;
 }
 .room-list li {
@@ -439,7 +524,7 @@
   padding: 0.3rem 0.6rem;
 }
 .room-list li + li {
-  border-top: 1px solid rgb(150 180 215 / 0.14);
+  border-top: 1px solid rgb(214 218 220 / 0.14);
 }
 .room-list span:nth-child(2) {
   color: var(--quiet);
@@ -449,11 +534,11 @@
   font-variant-numeric: tabular-nums;
 }
 .room-list .me {
-  background: rgb(150 180 215 / 0.2);
+  background: rgb(214 218 220 / 0.2);
 }
 .room-list .winner {
   background: var(--line);
-  color: #14171b;
+  color: var(--ink);
   font-weight: 700;
 }
 .room-list .winner span:nth-child(2) {
@@ -462,11 +547,6 @@
 .menu button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.start-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: inherit;
 }
 /* Asetukset */
 .settings {
@@ -510,7 +590,7 @@
 .slider {
   display: grid;
   grid-template-columns: 1fr minmax(6rem, 12rem) 3.2rem;
-  border-radius: 6px;
+  border-radius: var(--round);
 }
 .slider output {
   text-align: right;
@@ -521,7 +601,7 @@
   height: 1.5rem;
   margin: 0;
   appearance: none;
-  background: linear-gradient(rgb(150 180 215 / 0.35) 0 0) center / 100% 4px no-repeat;
+  background: linear-gradient(rgb(214 218 220 / 0.35) 0 0) center / 100% 4px no-repeat;
   cursor: pointer;
 }
 .slider input::-webkit-slider-thumb {
@@ -565,97 +645,102 @@
 }
 .menu .key-list button.waiting {
   background: var(--line);
-  color: #14171b;
+  color: var(--ink);
 }
-@media (max-width: 34rem) {
-  /* Kolme kategoriaa sekä yö ja päivä mahtuvat puhelimen leveydelle. */
-  .levels :is(.categories, .times) {
-    gap: 0.2rem;
+/* Kapeammalla ruudulla kentät ovat kahdessa rivissä. */
+@media (max-width: 88rem) {
+  .level-list {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
-  .levels .time {
-    padding-inline: 0.45rem;
+  .level {
+    grid-template-columns: 2.6rem 1fr;
+    align-items: center;
+    align-content: center;
+    justify-items: start;
+    gap: 0.6rem;
+    padding: 0.35rem 0.6rem;
+    text-align: left;
+  }
+  .level svg {
+    width: 100%;
+    height: 2.1rem;
+  }
+}
+@media (max-width: 68rem) {
+  .lobby-top {
+    grid-template-columns: 1fr auto;
+  }
+  .categories {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .level-list {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  }
+  .car small {
+    display: none;
+  }
+}
+/* Matala ikkuna: nimi pienenee, jotta ajoneuvo ja Aja-painike näkyvät. */
+@media (max-height: 46rem) {
+  .lobby {
+    gap: 0.75rem;
+    padding-block: 0.75rem;
+  }
+  .lobby .level-name {
+    font-size: clamp(2.6rem, 5vw, 4rem);
+  }
+  .lobby-level p {
+    margin-top: 0.5rem;
+  }
+  .lobby-bottom {
+    gap: 0.5rem;
+  }
+  .menu-panel {
+    gap: 0.45rem;
+    padding-block: 1rem;
+  }
+  .menu-panel h2 {
+    margin-bottom: 0.25rem;
+    font-size: 2.3rem;
+  }
+  .menu-panel button {
+    padding-block: 0.5rem;
+  }
+}
+/* Puhelin pystyssä */
+@media (max-width: 44rem) {
+  .lobby-top {
+    grid-template-columns: 1fr;
+  }
+  .categories {
+    grid-row: auto;
+    gap: 1.25rem;
+  }
+  .level-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lobby-start {
+    display: contents;
+  }
+  .menu .lobby-start .primary {
+    position: sticky;
+    bottom: 0.5rem;
+  }
+  .cars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ride {
+    grid-column: 1 / -1;
+  }
+  .menu-panel {
+    padding-right: var(--edge);
   }
   .key-list {
     grid-template-columns: 1fr;
   }
   .slider {
     grid-template-columns: 1.4fr 1fr 3.2rem;
-  }
-}
-/* Matalassa ikkunassa Aja-painikkeen pitää näkyä ilman vieritystä. */
-@media (max-height: 1340px) {
-  .menu-panel {
-    gap: 0.5rem;
-    padding-block: 1rem;
-  }
-  .menu h1,
-  .menu h2 {
-    margin-bottom: 0.25rem;
-    font-size: 2.2rem;
-  }
-  .level-list {
-    --rest: 22.25rem;
-  }
-  .level {
-    padding-block: 0.35rem;
-  }
-  .level svg {
-    height: 2.4rem;
-  }
-  .car small,
-  .level small:not([data-record]) {
-    display: none;
-  }
-}
-@media (max-height: 880px) {
-  .menu-panel {
-    gap: 0.35rem;
-    padding-block: 0.5rem;
-  }
-  .menu fieldset,
-  .level-list {
-    gap: 0.35rem;
-  }
-  .level-list {
-    --rest: 18.25rem;
-  }
-  /* Ennätys on nimen vieressä, jotta rivit pysyvät matalina. */
-  .level span {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-  .menu legend {
-    padding-bottom: 0.2rem;
-  }
-  .level {
-    padding-block: 0.1rem;
-  }
-  .level svg {
-    height: 2.1rem;
-  }
-  .car {
-    padding-block: 0.35rem;
-  }
-  .menu button {
-    padding-block: 0.5rem;
-  }
-}
-/* Kymmenen kenttää mahtuu myös mataliin ikkunoihin. */
-@media (max-height: 680px) {
-  .menu-panel {
-    gap: 0.25rem;
-    padding-block: 0.25rem;
-  }
-  .level-list {
-    --rest: 17rem;
-  }
-  .menu h1 {
-    margin-bottom: 0;
-    font-size: 1.7rem;
-  }
-  .level svg {
-    height: 1.62rem;
   }
 }
