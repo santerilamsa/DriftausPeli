@@ -76,6 +76,7 @@ export function shapeQuarry({ samples, room }) {
   const locate = createFinder(samples);
   const key = (column, row) => column * 65536 + row;
   const roadsNear = new Map();
+  const road = Float64Array.from(samples.flatMap(({ position: { x, y, z } }) => [x, y, z]));
   for (let i = 0; i < count; i += STRIDE) {
     const { position: { x, z } } = samples[i];
     const [column, row] = [Math.floor(x / INFLUENCE), Math.floor(z / INFLUENCE)];
@@ -89,13 +90,13 @@ export function shapeQuarry({ samples, room }) {
   }
   /** Tien korkeus pisteen ympärillä: teiden välissä se liukuu tieltä toiselle. */
   function levelNear(x, z, fallback) {
-    let [sum, weights] = [0, 0];
+    let sum = 0;
+    let weights = 0;
     for (const i of roadsNear.get(key(Math.floor(x / INFLUENCE), Math.floor(z / INFLUENCE))) ?? []) {
-      const { position } = samples[i];
-      const d2 = (x - position.x) ** 2 + (z - position.z) ** 2;
+      const d2 = (x - road[i * 3]) ** 2 + (z - road[i * 3 + 2]) ** 2;
       if (d2 >= INFLUENCE ** 2) continue;
       const weight = (1 / (d2 + 1) - 1 / (INFLUENCE ** 2 + 1)) ** 2;
-      sum += position.y * weight;
+      sum += road[i * 3 + 1] * weight;
       weights += weight;
     }
     return weights > 0 ? sum / weights : fallback;

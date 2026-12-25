@@ -197,10 +197,11 @@ export function shapeCoast({ samples }) {
     const s = inland(x, z);
     let height = s < 0 ? Math.max(s * 0.3, -9) : 3.4 * smooth(s, 0, 15) + 1.6 * smooth(s, 10, 60);
     for (const [px, pz, radius, tall] of SKERRIES) {
+      if (Math.abs(x - px) > 2.01 * radius || Math.abs(z - pz) > 2.01 * radius) continue; // kohina ei voi tuoda karia tänne asti
       const away = Math.hypot(x - px, z - pz) * (0.8 + 0.4 * noise(x * 0.16, z * 0.16, 8)) / radius;
       if (away < 1.6) height = Math.max(height, tall * (1 - away * away) - 0.2);
     }
-    for (const [px, pz, radius, tall] of KNOLLS) height += tall * smooth(1 - Math.hypot(x - px, z - pz) / radius, 0, 0.75);
+    for (const [px, pz, radius, tall] of KNOLLS) if (Math.abs(x - px) < radius && Math.abs(z - pz) < radius) height += tall * smooth(1 - Math.hypot(x - px, z - pz) / radius, 0, 0.75);
     const back = smooth(behind(x, z), 2, 64);
     if (s > 0) {
       let hills = 0;

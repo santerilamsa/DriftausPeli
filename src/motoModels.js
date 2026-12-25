@@ -185,7 +185,10 @@ export function gather(items) {
     else for (let i = 0; i < count; i++) index[corner++] = first + i;
     glow.set(figure.glow, at);
     for (let i = 0; i < count; i++, at += 3) {
-      const [px, pz, nx, nz] = [figure.position[i * 3] * scale, figure.position[i * 3 + 2] * scale, figure.normal[i * 3], figure.normal[i * 3 + 2]];
+      const px = figure.position[i * 3] * scale;
+      const pz = figure.position[i * 3 + 2] * scale;
+      const nx = figure.normal[i * 3];
+      const nz = figure.normal[i * 3 + 2];
       position[at] = px * cos + pz * sin + x;
       position[at + 1] = figure.position[i * 3 + 1] * scale + y;
       position[at + 2] = pz * cos - px * sin + z;
