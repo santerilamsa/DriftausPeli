@@ -4,6 +4,7 @@ import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
 import { categoriesOf, categoryOf } from './categories.js';
 import { DAY, NIGHT } from './daytime.js';
+import { DIRECTIONS, hasDirections, inDirection } from './direction.js';
 import { keyName } from './keyBindings.js';
 import { goalText, medalCount, medalOf, medalText } from './medals.js';
 import { nextIndex } from './menuCursor.js';
@@ -44,7 +45,7 @@ const points = (value) => `${value.toLocaleString('fi-FI')} pistettä`;
 
 /** Aloitus- ja taukovalikko pelin päällä. */
 export function createMenu({
-  levels, cars, account, online, settings, readRecord, onSelectLevel, onSelectTime, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
+  levels, cars, account, online, settings, readRecord, onSelectLevel, onSelectTime, onSelectDirection, onSelectCar, onSettings, onRoom, onPlay, onResume, onRestart, onReplay, onQuit,
 }) {
   const categories = categoriesOf(levels);
   const root = document.createElement('div');
@@ -71,6 +72,9 @@ export function createMenu({
         <p class="level-goal"><i class="medal" aria-hidden="true"></i><span></span></p>
         <div class="times" role="radiogroup" aria-label="Vuorokaudenaika">
           ${[[NIGHT, 'Yö'], [DAY, 'Päivä']].map(([time, name]) => `<label class="time"><input type="radio" name="time" value="${time}">${name}</label>`).join('')}
+        </div>
+        <div class="times directions" role="radiogroup" aria-label="Ajosuunta">
+          ${DIRECTIONS.map(([direction, name]) => `<label class="time"><input type="radio" name="direction" value="${direction}">${name}</label>`).join('')}
         </div>
       </section>
       <div class="lobby-bottom">
@@ -145,6 +149,10 @@ export function createMenu({
   form.addEventListener('change', ({ target }) => {
     if (target.name === 'car') onSelectCar(target.value);
     else if (target.name === 'time') onSelectTime(target.value);
+    else if (target.name === 'direction') {
+      showLevel();
+      onSelectDirection(target.value);
+    }
     else {
       if (target.name === 'category') form.level.value = lastLevel.get(target.value);
       showCategory();
@@ -162,15 +170,18 @@ export function createMenu({
     for (const level of levels) boxOf(root.querySelector(`[name="level"][value="${level.id}"]`)).hidden = categoryOf(level) !== chosen;
     boxOf(root.querySelector('[name="level"]:checked')).scrollIntoView({ block: 'nearest' });
   }
-  /** Valitun kentän nimi, kuvaus ja ennätys. Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
+  const driven = (level) => inDirection(level, form.direction.value);
+  /** Valitun kentän nimi, kuvaus ja ennätys valittuun ajosuuntaan. Yön ja päivän ja ajosuunnan valinta näkyy vain kentällä, jolla on molemmat. */
   function showLevel() {
-    const level = levels.find(({ id }) => id === form.level.value);
-    if (!level) return;
+    const chosen = levels.find(({ id }) => id === form.level.value);
+    if (!chosen) return;
+    const level = driven(chosen);
     const record = readRecord(level);
     root.querySelector('.level-name').textContent = level.name;
     root.querySelector('.level-text').textContent = level.description;
     root.querySelector('.level-record').textContent = record ? `Ennätyksesi ${resultPhrase(level, record)}` : 'Ei vielä ennätystä';
     root.querySelector('.times').hidden = !level.day;
+    root.querySelector('.directions').hidden = !hasDirections(level);
     showMedals(level, record);
   }
   /** Mitali piirretään värillisenä kiekkona. Ruudunlukija saa sen nimen tekstinä. */
@@ -184,7 +195,7 @@ export function createMenu({
     root.querySelector('.level-goal span').textContent = goalText(level, record);
     for (const each of levels) {
       const mark = boxOf(root.querySelector(`[name="level"][value="${each.id}"]`)).querySelector('.medal');
-      const medal = medalOf(each, readRecord(each));
+      const medal = medalOf(each, readRecord(driven(each)));
       paintMedal(mark, medal);
       mark.innerHTML = medal ? `<span class="unseen">${medal.name}</span>` : '';
     }
@@ -252,7 +263,7 @@ export function createMenu({
   function accept(element) {
     element.click();
     if (element.name === 'category') moveCursor(find('[name="level"]:checked'));
-    if (['level', 'time'].includes(element.name)) moveCursor(chosenCar() ?? find('[type="submit"]'));
+    if (['level', 'time', 'direction'].includes(element.name)) moveCursor(chosenCar() ?? find('[type="submit"]'));
     if (element.name === 'car') moveCursor(find('[type="submit"]'));
   }
   function back(element) {
@@ -263,7 +274,7 @@ export function createMenu({
     else if (view === 'board') closeBoard();
     else if (view === 'result') onQuit();
     else if (view === 'room') leaveRoomView();
-    else if (['car', 'time', 'category'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
+    else if (['car', 'time', 'direction', 'category'].includes(element.name)) moveCursor(find('[name="level"]:checked'));
     else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(chosenCar() ?? find('[name="level"]:checked'));
   }
 
@@ -307,7 +318,7 @@ export function createMenu({
   }
   function openBoard() {
     beforeBoard = view;
-    boardView.open(form.level.value);
+    boardView.open(form.level.value, form.direction.value);
     display('board');
     moveCursor(find('[aria-pressed="true"]'));
   }
@@ -460,6 +471,7 @@ export function createMenu({
       form.level.value = selected.level;
       form.car.value = selected.car;
       form.time.value = selected.time;
+      form.direction.value = selected.direction;
       showCategory();
       showLevel();
       showRide();

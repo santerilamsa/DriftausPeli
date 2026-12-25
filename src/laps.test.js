@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBarriers, nearestSample } from './barriers.js';
 import { CARS, handlingOf } from './cars.js';
+import { drivenTrack, everyWay } from './direction.js';
 import { LEVELS } from './levels.js';
 import { createRace } from './race.js';
 import { trackOf } from './track.js';
@@ -57,9 +58,9 @@ function driveLap(track, limits, handling) {
   return { finished: race.finished, time: race.time, tilt, jolt };
 }
 
-for (const level of LEVELS.filter(({ ride }) => !ride)) { // muut ajoneuvot: ride.test.js
-  const { name } = level;
-  const track = trackOf(level);
+for (const level of everyWay(LEVELS.filter(({ ride }) => !ride))) { // muut ajoneuvot: ride.test.js
+  const name = level.reverse ? `${level.name} vastasuuntaan` : level.name;
+  const track = drivenTrack(level, trackOf(level));
   const limits = speedLimits(track.samples, track.length / track.samples.length);
   test(`${name}: kierros kestää noin 1–2 minuuttia kaikilla autoilla`, (context) => {
     for (const { id, name: car } of CARS) {

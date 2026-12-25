@@ -1,5 +1,6 @@
 import { CARS } from './cars.js';
 import { categoriesOf, categoryOf } from './categories.js';
+import { DIRECTIONS, FORWARD, hasDirections, inDirection } from './direction.js';
 import { RANK_LIMIT } from './leaderboard.js';
 import { isTimed, resultText } from './results.js';
 
@@ -29,6 +30,9 @@ export function createBoardView(account, levels, readRecord) {
     <div class="board-levels" role="group" aria-label="Kenttä">
       ${levels.map(({ id, name }) => `<button type="button" data-board-level="${id}">${name}</button>`).join('')}
     </div>
+    <div class="board-levels" role="group" aria-label="Ajosuunta" data-part="directions">
+      ${DIRECTIONS.map(([id, name]) => `<button type="button" data-board-direction="${id}">${name}</button>`).join('')}
+    </div>
     <div class="board-list">
       <table>
         <thead><tr><th>Sija</th><th>Nimimerkki</th><th>Auto</th><th>Pisteet</th></tr></thead>
@@ -44,7 +48,11 @@ export function createBoardView(account, levels, readRecord) {
     </div>`;
   const find = (selector) => element.querySelector(selector);
 
-  let level = levels[0];
+  let direction = FORWARD;
+  let level = levels[0]; // valittuun ajosuuntaan
+  const choose = (next) => {
+    level = inDirection(next, direction);
+  };
   let state = account.state();
   let result = null;
   let status = '';
@@ -80,6 +88,8 @@ export function createBoardView(account, levels, readRecord) {
       button.setAttribute('aria-pressed', button.dataset.boardLevel === level.id);
       button.hidden = !categories.find(({ id }) => id === category).levels.some(({ id }) => id === button.dataset.boardLevel);
     }
+    find('[data-part="directions"]').hidden = !hasDirections(level);
+    for (const button of element.querySelectorAll('[data-board-direction]')) button.setAttribute('aria-pressed', button.dataset.boardDirection === direction);
     const title = isTimed(level) ? 'Parhaat ajat' : 'Parhaat pisteet';
     find('h2').textContent = title;
     element.setAttribute('aria-label', title);
@@ -122,10 +132,14 @@ export function createBoardView(account, levels, readRecord) {
 
   element.addEventListener('click', ({ target }) => {
     if (target.dataset.boardLevel) {
-      level = levels.find(({ id }) => id === target.dataset.boardLevel);
+      choose(levels.find(({ id }) => id === target.dataset.boardLevel));
       load();
     } else if (target.dataset.boardCategory) {
-      level = categories.find(({ id }) => id === target.dataset.boardCategory).levels[0];
+      choose(categories.find(({ id }) => id === target.dataset.boardCategory).levels[0]);
+      load();
+    } else if (target.dataset.boardDirection) {
+      direction = target.dataset.boardDirection;
+      choose(levels.find(({ id }) => id === level.id));
       load();
     } else if (target.dataset.do === 'retry') {
       find('.primary').focus(); // painettu painike katoaa
@@ -135,8 +149,9 @@ export function createBoardView(account, levels, readRecord) {
 
   return {
     element,
-    open(id = level.id) {
-      level = levels.find((candidate) => candidate.id === id);
+    open(id = level.id, way = direction) {
+      direction = way;
+      choose(levels.find((candidate) => candidate.id === id));
       load();
     },
     update(next) {
