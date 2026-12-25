@@ -52,7 +52,7 @@ export function createChaseCamera() {
       aim = (y + level) / 2 + slope * 4;
     } else {
       camera.position.y += below + view.lift * air;
-      aim = y + climb * 4;
+      aim = y + climb * 4 * (view.climb ?? 1);
     }
     barriers?.film?.(camera.position); // aallon alla kamera pysyy putken sisällä (surfGround.js)
     camera.lookAt(x - Math.sin(heading) * 4, aim + 0.95, z - Math.cos(heading) * 4);
@@ -62,7 +62,7 @@ export function createChaseCamera() {
 
   return {
     camera,
-    /** Ajoneuvon oma näkymä: { distance, height, lift }. Autoilla sitä ei ole. */
+    /** Ajoneuvon oma näkymä: { distance, height, lift, climb }, joista climb on osuus, jolla katse seuraa ylämäkeä. Autoilla sitä ei ole. */
     setView(next) {
       view = next ?? { distance: 0, height: 0, lift: 0 };
     },

@@ -21,12 +21,15 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  * tiedostonimi (public/models/<id>.glb), asentojen tekijä (rigs.js) ja jälkien ja hiukkasten tekijä (wakes.js).
  *
  *   category  kategorian nimi valikossa ja tulostaululla (categories.js)
+ *   hint    ajo-ohje valikkoon
  *   spec    ajettavuus (rideModel.js), sound  moottorin tai muun äänen id (engines.js)
  *   model   { create(place, spec), update(ride, controls, dt, ground) }: oma ajomalli, jos yhteinen (rideModel.js) ei riitä
  *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
  *   camera  poikkeamat ajokamerasta (chaseCamera.js); steady tasaa kumpujen nyökkimisen (1/s), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
  *   timed   ajetaan aikaa vastaan ilman driftipisteitä (race.js, results.js)
+ *   slip    pienin luisukulma (rad), josta saa pisteitä (race.js)
+ *   scoring oma laskutavan versio, jos pisteitä saa eri tavalla kuin muilla (records.js)
  *   rolling ajoneuvo ei pysähdy maalin jälkeen vaan liukuu eteenpäin
  *   extras  ajomallin omat kentät, jotka tallennetaan uusintaan (recording.js)
  */
@@ -49,6 +52,7 @@ export const RIDES = [
     name: 'Motocrosspyörä',
     category: 'Cross',
     description: '450-kuutioinen nelitahtinen',
+    hint: 'Nopein kierros ratkaisee.',
     color: '#c8201c',
     spec: BIKE,
     sound: 'motocross',
@@ -64,14 +68,17 @@ export const RIDES = [
     name: 'Surffilauta',
     category: 'Surffi',
     description: 'Kolmen evän shortboard',
+    hint: 'Ohjaa vauhdilla aallon harjalle, niin ponnistat ilmaan. Ilmassa ohjaus pyörittää lautaa, ja käsijarrulla tai jarrulla tartut lautaan. Vaihtelevat temput tuovat eniten pisteitä.',
     color: '#1f9fa6',
     spec: SURFBOARD,
     model: { create: createSurf, update: updateSurf },
     ground: { create: createSurfGround },
     drive: { create: () => ({ spec: { idle: 0 }, rpm: 0, load: 0, cut: 0 }), update() {} }, // ei moottoria
-    camera: { distance: 0.9, height: 0.25, lift: 0.3 },
+    camera: { distance: 0.9, height: 0.25, lift: 0.3, climb: 0.3 },
     jumps: true,
     tubes: true,
+    slip: 0.5, // tavallinen kaarre ei ole luisu
+    scoring: 2001,
     rolling: true,
     extras: 'surf',
   },

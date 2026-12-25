@@ -8,19 +8,19 @@
  */
 export const SURFBOARD = {
   lean: 1, // auton kentät, joita yhteinen koodi lukee
-  steering: 1.1,
-  engine: 6.4,
+  steering: 1.6, // näppäinohjaus kääntyy viiveettä
+  engine: 7.6,
   topSpeed: 21,
   response: 5,
   brake: 6.5,
   reverse: 0,
   lock: 0.5,
-  turn: 2.5,
+  turn: 3.1,
   airYaw: 1.1,
   surfaces: {
-    base: { drive: 14, bite: 12.5, drag: 0.9, speedDrag: 0.29, stop: 1, nimble: 8, loose: 1, settle: 1 },
+    base: { drive: 14, bite: 18, drag: 0.8, speedDrag: 0.27, stop: 1, nimble: 13, loose: 1, settle: 1 },
     soft: { drive: 9, bite: 9, drag: 1.6, speedDrag: 0.42, stop: 0.9, nimble: 5, loose: 0.8, settle: 0.7 },
-    slick: { drive: 14, bite: 12.5, drag: 0.9, speedDrag: 0.29, stop: 1, nimble: 8, loose: 1, settle: 1 },
+    slick: { drive: 14, bite: 18, drag: 0.8, speedDrag: 0.27, stop: 1, nimble: 13, loose: 1, settle: 1 },
   },
   slide: {
     angle: 1.0, // suurin luisukulma (rad)
@@ -30,7 +30,7 @@ export const SURFBOARD = {
     pull: 0.25,
     from: [3.5, 8], // m/s
   },
-  flight: { front: 0.7, rear: 0.7, side: 0.26, follow: 1.1, airControl: 0.35, airThrottle: 0.3, whip: 0.35, clean: 9.5, level: 0.75, rough: 14, spring: 2.2, damping: 0.5 },
-  wave: { push: 6.4, glide: 1.7, trim: 0.72, carve: 3.4, far: [9, 24] },
+  flight: { front: 0.7, rear: 0.7, side: 0.26, follow: 1.1, airControl: 0.35, airThrottle: 0.3, whip: 0.35, clean: 12, level: 0.95, rough: 17, spring: 2.2, damping: 0.5 },
+  wave: { push: 7.6, glide: 2.1, trim: 0.72, carve: 5, far: [9, 24] },
   lead: { wall: 8, tube: -5.5 },
 };

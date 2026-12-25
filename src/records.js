@@ -1,5 +1,6 @@
 import { SCORING, TIMING } from './race.js';
 import { isTimed } from './results.js';
+import { rideOf } from './rides.js';
 
 /** Radan muodon tunniste (FNV-1a): eri muotoisella radalla on oma ennätyksensä. */
 function shapeId(points) {
@@ -9,4 +10,4 @@ function shapeId(points) {
 }
 
 /** Ennätyksen tunniste. Kun laskutapa tai rata muuttuu, tunniste vaihtuu ja vanha ennätys jää lukematta. */
-export const recordKey = (level) => `${level.id}.p${isTimed(level) ? TIMING : SCORING}.${shapeId(level.points)}`;
+export const recordKey = (level) => `${level.id}.p${isTimed(level) ? TIMING : rideOf(level.ride)?.scoring ?? SCORING}.${shapeId(level.points)}`;

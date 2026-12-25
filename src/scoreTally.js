@@ -71,7 +71,7 @@ export function createScoreTally({ calm = () => false } = {}) {
           if (tally.phase !== 'drift') show('drift', '', 0, 0);
           amount = calm() ? race.drift : approach(amount, race.drift, 14, dt);
           tally.multiplier = race.multiplier;
-          const labels = jumped > 0 ? [race.jump.clean ? 'Puhdas hyppy' : 'Hyppy'] : activeLabels(race);
+          const labels = jumped > 0 ? [race.jump.name ?? (race.jump.clean ? 'Puhdas hyppy' : 'Hyppy')] : activeLabels(race);
           // Päättyneen bonuksen teksti ei jää näkyviin.
           const [next = ''] = labels;
           if (next !== tally.label && (hold <= 0 || !labels.includes(tally.label))) {
