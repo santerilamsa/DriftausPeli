@@ -1,3 +1,4 @@
+import { resultText } from './results.js';
 import { MIN_PASSWORD } from './emailSignIn.js';
 import { MAX_NICKNAME, MIN_NICKNAME } from './nickname.js';
 
@@ -68,7 +69,7 @@ export function createAccountView(account, levels, readRecord, onPartChange, onD
     <section data-part="in">
       <p class="profile-name" data-text="nickname"></p>
       <p data-text="total"></p>
-      <h3>Parhaat driftipisteet</h3>
+      <h3>Omat ennätykset</h3>
       <dl class="profile-records">
         ${levels.map(({ id, name }) => `<div><dt>${name}</dt><dd data-best="${id}"></dd></div>`).join('')}
       </dl>
@@ -94,13 +95,13 @@ export function createAccountView(account, levels, readRecord, onPartChange, onD
       <button type="button" data-part-button="in">Takaisin</button>
     </form>
     <form data-part="nickname">
-      <p>Parhaat pisteesi näkyvät tulostaululla kaikille tällä nimimerkillä. Mukana näkyy vain auto.</p>
+      <p>Ennätyksesi näkyvät tulostaululla kaikille tällä nimimerkillä. Mukana näkyy vain auto.</p>
       <label class="field">Nimimerkki
         <input type="text" name="nickname" autocomplete="off" spellcheck="false" maxlength="${MAX_NICKNAME}" required aria-describedby="nickname-hint">
       </label>
       <p class="quiet" id="nickname-hint">${MIN_NICKNAME}–${MAX_NICKNAME} merkkiä. Älä käytä oikeaa nimeäsi.</p>
       <button class="primary" type="submit">Tallenna</button>
-      <button type="button" data-do="leaveBoard">Poista pisteeni listalta</button>
+      <button type="button" data-do="leaveBoard">Poista tulokseni listalta</button>
       <button type="button" data-action="leaveAccount">Takaisin</button>
     </form>
     <form data-part="confirm" method="post">
@@ -141,7 +142,7 @@ export function createAccountView(account, levels, readRecord, onPartChange, onD
     find('[data-part-button="nickname"]').textContent = state.nickname ? 'Vaihda nimimerkki' : 'Valitse nimimerkki';
     for (const level of levels) {
       const best = readRecord(level);
-      find(`[data-best="${level.id}"]`).textContent = best ? best.toLocaleString('fi-FI') : '–';
+      find(`[data-best="${level.id}"]`).textContent = best ? resultText(level, best) : '–';
     }
     text('total', `Pisteitä yhteensä ${state.total.toLocaleString('fi-FI')}`);
     text('nickname', state.nickname || 'Ei nimimerkkiä');

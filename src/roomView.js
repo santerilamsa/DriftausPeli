@@ -1,3 +1,4 @@
+import { resultText } from './results.js';
 import { carName } from './boardView.js';
 import { DAY, NIGHT } from './daytime.js';
 import { MAX_NICKNAME, MIN_NICKNAME } from './nickname.js';
@@ -32,7 +33,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
   element.setAttribute('role', 'dialog');
   element.innerHTML = `
     <h2></h2>
-    <p data-text="intro">Aja kavereiden kanssa samaa kenttää yhtä aikaa. Eniten driftipisteitä kerännyt voittaa.</p>
+    <p data-text="intro">Aja kavereiden kanssa samaa kenttää yhtä aikaa. Eniten driftipisteitä kerännyt voittaa, crossissa nopein.</p>
     <section data-step="signin">
       <p data-text="invite"></p>
       <form data-guest>
@@ -150,7 +151,7 @@ export function createRoomView(online, levels, cars, linkOf, onSelectCar) {
     text('verdict', verdict(room));
     find('[data-list="results"]').replaceChildren(...race.standings.map((driver) => row(
       race.done && race.winners.includes(driver.seat) ? 'winner' : driver.seat === seat ? 'me' : '',
-      shownName(driver), carName(driver.car), driver.score === null ? UNFINISHED[driver.state] : driver.score.toLocaleString('fi-FI'),
+      shownName(driver), carName(driver.car), driver.score === null ? UNFINISHED[driver.state] : resultText(levels.find(({ id }) => id === room.level), driver.score),
     )));
     const own = race.standings.find((driver) => driver.seat === seat);
     text('record', !connected ? 'Yhteys katkesi. Tulos lähetetään, kun yhteys palaa.'

@@ -1,5 +1,6 @@
 import { cleanProgress, isScore, mergeProgress, totalPoints } from './progressData.js';
 import { recordKey } from './records.js';
+import { isTimed } from './results.js';
 
 const GUEST = 'driftauspeli.edistyminen';
 const ACTIVE = 'driftauspeli.tili';
@@ -93,7 +94,7 @@ export function createProgress(getStorage = () => localStorage) {
       write(uid, { ...saved, nick: { name, changed: Math.max(Date.now(), saved.nick.changed + 1) } });
     },
 
-    /** Tallentaa maaliin ajetun kierroksen pisteet ja kertoo, onko se uusi ennätys. */
+    /** Tallentaa maaliin ajetun kierroksen tuloksen (results.js) ja kertoo, onko se uusi ennätys. */
     finishLap(level, score, car) {
       if (!isScore(score)) return false;
       const uid = activeUid();
@@ -104,7 +105,8 @@ export function createProgress(getStorage = () => localStorage) {
         saved.records[key] = score;
         saved.cars[key] = car;
       }
-      saved.counters[saved.counter] = (saved.counters[saved.counter] ?? 0) + score;
+      // Aika ei kerrytä yhteispisteitä.
+      if (!isTimed(level)) saved.counters[saved.counter] = (saved.counters[saved.counter] ?? 0) + score;
       write(uid, saved);
       return isRecord;
     },

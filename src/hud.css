@@ -72,6 +72,14 @@
   justify-content: space-between;
   align-items: baseline;
 }
+/* Aika-ajossa näkyy vain kierrosaika, palkin paikalla. */
+.hud.timed .hud-bar,
+.hud.timed .hud-drift {
+  display: none;
+}
+.hud.timed .hud-total {
+  margin: 0.9em 2em 0;
+}
 .hud-drift {
   height: 1.45em;
   margin-top: 0.5em;
