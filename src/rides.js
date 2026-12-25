@@ -29,6 +29,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
  *   camera  poikkeamat ajokamerasta (chaseCamera.js); steady tasaa kumpujen nyökkimisen (1/s), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
  *   rivals  kentällä on tietokoneen ohjaamia vastustajia (rivals.js), ja malli <id>-kevyt.glb on niitä varten
+ *   tricks  ajon aikana ruudulla näkyvät temppunapit (trickButtons.js)
  *   timed   ajetaan aikaa vastaan ilman driftipisteitä (race.js, results.js)
  *   slip    pienin luisukulma (rad), josta saa pisteitä (race.js)
  *   scoring oma laskutavan versio, jos pisteitä saa eri tavalla kuin muilla (records.js)
@@ -83,6 +84,7 @@ export const RIDES = [
     camera: { distance: 0.9, height: 0.25, lift: 0.3, climb: 0.3, soar: 7 },
     jumps: true,
     tubes: true,
+    tricks: [['rise', 'Harjalle ja ilmaan'], ['flip', 'Takavoltti'], ['spin', 'Pyörähdys'], ['toe', 'Indy-ote'], ['heel', 'Method-ote']],
     slip: 0.5, // tavallinen kaarre ei ole luisu
     scoring: 2001,
     rolling: true,

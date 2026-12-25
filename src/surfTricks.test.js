@@ -69,6 +69,40 @@ test('käännökset ylös ja alas tuovat pisteitä, suoraan laskettelu ja ohjauk
   assert.ok(mixed.race.score < 200000);
 });
 
+test('hyppy harjalta päättyy aina aallon seinämälle eikä mereen, ja vauhti säilyy', () => {
+  for (const air of [() => ({}), (n) => STYLES[n % STYLES.length], () => ({ flip: 1 })]) {
+    const ground = createSurfGround(track);
+    let [flights, highest, before, long] = [0, 0, 0, 0];
+    surf(air, { each: ({ board }) => {
+      const speed = Math.hypot(board.speed, board.sideSpeed);
+      highest = Math.max(highest, board.air);
+      if (board.flights > flights && board.flight.time > 0.5) {
+        long++;
+        ground.follow(board);
+        const { column, w } = ground.columnOf(board);
+        assert.ok(w > 0 && w < column.wide, `alastulo ${w.toFixed(1)} m, harja ${column.wide.toFixed(1)} m`);
+        assert.ok(speed > before * 0.7, `vauhti ${before.toFixed(1)} → ${speed.toFixed(1)}`);
+      }
+      flights = board.flights;
+      if (board.air === 0) before = speed;
+    } });
+    assert.ok(long > 15 && highest < 9, `${long} lentoa, korkein ${highest.toFixed(1)} m`);
+  }
+});
+
+test('vasemmalle ohjaaminenkaan ei jätä lautaa tyynelle vedelle', () => {
+  const ground = createSurfGround(track);
+  const { position, right, tangent } = track.samples[0];
+  const driver = driverOf(level);
+  const board = driver.create({ x: position.x + right.x * 1.4, y: 0, z: position.z + right.z * 1.4, heading: Math.atan2(-tangent.x, -tangent.z) });
+  let calm = 0;
+  for (let i = 0; i < 2400; i++) {
+    driver.update(board, { throttle: 1, brake: 0, steer: 1, handbrake: 0 }, DT, ground);
+    if (ground.columnOf(board).w < -1) calm++;
+  }
+  assert.ok(calm / 2400 < 0.15, `tyynellä ${calm / 24} %`);
+});
+
 test('peräkkäiset lennot eivät kiihdytä lautaa yli kentän vauhdin', () => {
   let fastest = 0;
   const { race } = surf(() => ({ steer: -1, handbrake: 1 }), { each: ({ board }) => { fastest = Math.max(fastest, Math.hypot(board.speed, board.sideSpeed)); } });

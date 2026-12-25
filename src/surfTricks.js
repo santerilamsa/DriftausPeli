@@ -68,8 +68,8 @@ export function flipInAir(surf, wanted, left, dt, FLIP = BOARD_FLIP) {
 export const missedFlip = (surf) => surf.flipLeft > BOARD_FLIP.miss;
 
 function spinInAir(surf, { steer, handbrake, brake, flip = 0 }, height, dt) {
-  // Aika veteen, kun vesi on suunnilleen paikallaan.
-  const left = (surf.rise + Math.sqrt(surf.rise ** 2 + 19.6 * Math.max(height, 0))) / 9.81;
+  // Aika veteen: surffin ohjattu lento tietää alastulokohtansa (surfModel.js), muuten vesi on suunnilleen paikallaan.
+  const left = surf.left || (surf.rise + Math.sqrt(surf.rise ** 2 + 19.6 * Math.max(height, 0))) / 9.81;
   flipInAir(surf, flip > 0.5, left, dt);
   const free = surf.airTime > HOLD && left > HELP;
   const nearest = Math.round(surf.spin / Math.PI) * Math.PI;
