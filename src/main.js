@@ -15,6 +15,7 @@ import { guardFrames } from './frameGuard.js';
 import { createGuest } from './guest.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
+import { createTrickKeys } from './trickKeys.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createLoader } from './loader.js';
@@ -302,6 +303,7 @@ const vignette = document.createElement('div');
 vignette.className = 'vignette';
 document.body.append(vignette);
 const hud = createHud();
+const trickKeys = createTrickKeys();
 // Maalin jälkeen auto jarruttaa vielä pysähdyksiin tulosten takana.
 // Moninpelissä tauko ei pysäytä muita, joten oma auto jarruttaa tauonkin ajan.
 const isRacing = () => mode === 'driving' || (mode === 'paused' && online.racing());
@@ -313,6 +315,7 @@ function setMode(next) {
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
+  trickKeys.setVisible(mode === 'driving', driver.ride, world.day);
   const together = online.isOpen();
   menu.show({ menu: together ? 'room' : 'main', paused: 'pause', finished: together ? 'room' : 'result', driving: null, replay: null }[mode], {
     level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
@@ -697,7 +700,10 @@ function drawFrame(now) {
     if (mode === 'driving') controls.rumble(vehicle, dt);
     if (!waiting) race.update(vehicle, dt);
     online.send(vehicle, braking, dt);
-    if (mode === 'driving') hud.update(race, dt);
+    if (mode === 'driving') {
+      hud.update(race, dt);
+      trickKeys.update(driver.ride, settings.get().keys, controls.usingPad(), input, vehicle.air > 0);
+    }
     if (race.finished && isRacing()) finish();
   }
   const shown = replay?.vehicle ?? vehicle;

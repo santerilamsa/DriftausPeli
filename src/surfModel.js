@@ -15,7 +15,9 @@ const SLOWEST = 5.5; // m/s; jarru ei pysäytä lautaa, koska aalto kuljettaa si
 const HIGHEST = 8.6; // m/s
 const POP = [3.4, 0.38, 3.5]; // harjan ponnistus: pohja (m/s), lisä harjan yli vievästä vauhdista ja pienin sellainen vauhti (m/s)
 const FASTEST = 17.5; // m/s; tätä kovempi vauhti hiipuu, joten peräkkäiset lennot eivät kiihdytä lautaa loputtomiin
-const LAND = 1.6; // m; ilmasta tullaan näin paljon lähtökohtaa alemmas seinämälle
+// Alastulo: kohta seinämällä (0 juuri, 1 harja), vauhti rantaan päin (m/s), suurin ohjaus (m/s²) ja lyhin aika, jolle ohjaus lasketaan (s)
+const OUT = 6.5; // m/s; harjalta merelle päin vievä vauhti: loput kääntyy aallon suuntaan, joten lauta ei osu uudestaan harjaan
+const LAND = { at: 0.62, speed: 1.6, most: 26, least: 0.12 };
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const smooth = (value, low, high) => {
@@ -33,7 +35,9 @@ export const createSurf = (place, spec) => Object.assign(createRide(place, spec)
   fall: 0, // s; kaatumisesta jäljellä
   afloat: false,
   soak: 0, // s; aika kuohun keskellä
-  pull: 0, // ilmalennon kiihtyvyys merelle päin (m/s²)
+  left: 0, // s; arvio jäljellä olevasta lennosta
+  carried: 0, // m/s; vauhti, jonka lento säilyttää
+  goal: 0, // alastulon kohta seinämällä (0 juuri, 1 harja)
   ...createTricks(),
 });
 
@@ -71,7 +75,7 @@ export function updateSurf(surf, controls, dt, ground) {
   const outward = going.x * right.x + going.z * right.z; // vauhti merelle päin (m/s)
   const climbing = smooth(-controls.steer, 0.3, 0.8) * smooth(outward, 2, 4);
   const behind = smooth(w, column.wide + 0.6, column.wide + 1.8); // harjan takana lauta hakeutuu aina takaisin seinämälle
-  const over = flying ? 0 : smooth(w, column.wide - 0.5 + 0.9 * climbing, column.wide + 1 + 0.9 * climbing) + smooth(-w, 0.2, 2.2) + smooth(Math.abs(turnTo(along - surf.heading - surf.driftAngle)), 1.05, 1.55);
+  const over = flying ? 0 : smooth(w, column.wide - 0.5 + 0.9 * climbing, column.wide + 1 + 0.9 * climbing) + smooth(-w, -1.2, 0.4) + smooth(Math.abs(turnTo(along - surf.heading - surf.driftAngle)), 1.05, 1.55);
   const steer = clamp(controls.steer * (1 - Math.min(over, 1)) * (fallen ? 0 : 1) + clamp(error * 2.4, -0.8, 0.8) * Math.min(free + over, 1), -1, 1);
 
   // Harja on pyöreä, joten lauta ei irtoa siitä itsestään: ylös ohjaava surffaaja ponnistaa huulelta ilmaan.
@@ -89,7 +93,7 @@ export function updateSurf(surf, controls, dt, ground) {
   }, dt, ground);
 
   surf.rise = Math.min(surf.rise, HIGHEST); // jyrkkä harja ei saa heittää lautaa taivaalle
-  if (surf.air > 0) fly(surf, right, flying, dt);
+  if (surf.air > 0) fly(surf, right, flying, dt, ground);
   else if (surf.speed < SLOWEST) surf.speed += 5 * dt; // vesi vie aina mukanaan
 
   const fast = Math.hypot(surf.speed, surf.sideSpeed);
@@ -116,15 +120,33 @@ export function updateSurf(surf, controls, dt, ground) {
   });
 }
 
-/** Ilmassa: lentorata kaartuu takaisin seinämälle, ja keula seuraa lentosuuntaa, joten alastulo on alamäkeen. */
-function fly(surf, right, already, dt) {
+/**
+ * Ilmassa: lentorata kaartuu takaisin seinämälle, ja keula seuraa lentosuuntaa, joten alastulo on alamäkeen. Vesi
+ * laskee harjalta alas, joten aika veteen ja tarvittava ohjaus lasketaan joka hetki uudelleen alastulokohdan mukaan.
+ */
+function fly(surf, right, already, dt, ground) {
   const { x, z } = velocityOf(surf);
+  const { column, w } = ground.columnOf(surf);
+  const { tangent } = ground.wayAt(surf);
+  let outward = x * right.x + z * right.z;
+  let along = x * tangent.x + z * tangent.z;
   if (!already) {
-    const outward = x * right.x + z * right.z;
-    const time = Math.max((2 * surf.rise) / GRAVITY, 0) + 0.3;
-    surf.pull = outward > 0.8 ? clamp((2 * (-LAND - outward * time)) / time ** 2, -26, 0) : 0;
+    surf.goal = clamp(w / column.wide, 0.2, LAND.at); // matala pomppu jää lähelle lähtökohtaansa
+    surf.carried = Math.min(Math.hypot(x, z), FASTEST);
+    outward = Math.min(outward, OUT);
   }
-  const [vx, vz] = [x + right.x * surf.pull * dt, z + right.z * surf.pull * dt];
+  const target = surf.goal * column.wide;
+  const drop = Math.max(surf.y - ground.wave.surface(column, target), 0);
+  const time = Math.max((surf.rise + Math.sqrt(surf.rise ** 2 + 2 * GRAVITY * drop)) / GRAVITY, LAND.least);
+  surf.left = time;
+  const pull = clamp((6 * (target - w)) / time ** 2 - (4 * outward - 2 * LAND.speed) / time, -LAND.most, LAND.most);
+  outward += pull * dt;
+  if (time < 0.5) { // surffaaja kääntää laudan veden pinnan suuntaiseksi ennen alastuloa
+    const face = (ground.wave.surface(column, target + 0.4) - ground.wave.surface(column, target - 0.4)) / 0.8;
+    surf.tilt += (Math.atan((face * outward) / Math.max(Math.hypot(along, outward), 3)) - surf.tilt) * (1 - Math.exp(-9 * dt));
+  }
+  along = Math.max(along, Math.sqrt(Math.max(surf.carried ** 2 - outward ** 2, 0))); // kaarre ei syö vauhtia
+  const [vx, vz] = [tangent.x * along + right.x * outward, tangent.z * along + right.z * outward];
   surf.heading += surf.driftAngle * (1 - Math.exp(-6 * dt));
   const [sin, cos] = [Math.sin(surf.heading), Math.cos(surf.heading)];
   surf.speed = -sin * vx - cos * vz;
