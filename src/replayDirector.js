@@ -52,6 +52,8 @@ function readPath(recording, samples) {
     [gap[i], tube[i]] = [vehicle.gap ?? 0, vehicle.tube ?? 0];
     speed[i] = Math.hypot(vehicle.speed, vehicle.sideSpeed);
     drift[i] = smoothstep(Math.abs(vehicle.driftAngle), 0.15, 0.4) * smoothstep(speed[i], 4, 8);
+    // Surffin ilmatemput näkyvät parhaiten sivusta, samoin kuin auton drifti.
+    if (vehicle.spinX !== undefined) drift[i] = Math.max(drift[i], smoothstep(vehicle.air, 0.2, 1));
     // Paikallaan ja peruuttaessa suunta tulee keulasta.
     const [sin, cos] = [Math.sin(vehicle.heading), Math.cos(vehicle.heading)];
     const ahead = Math.max(vehicle.speed, 0) + 2;

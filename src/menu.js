@@ -76,6 +76,7 @@ export function createMenu({
       <fieldset class="cars">
         <legend>Auto</legend>
         <div class="car ride" hidden><i></i><span><strong></strong><small></small></span></div>
+        <p class="ride-hint" hidden></p>
         ${cars.map(({ id, name, description, color }) => `
           <label class="car choice">
             <input type="radio" name="car" value="${id}">
@@ -161,6 +162,9 @@ export function createMenu({
     const ride = rideOf(levels.find(({ id }) => id === form.level.value)?.ride);
     root.querySelector('.cars legend').textContent = ride ? 'Ajoneuvo' : 'Auto';
     for (const choice of root.querySelectorAll('.cars .choice')) choice.hidden = Boolean(ride);
+    const hint = root.querySelector('.ride-hint');
+    hint.hidden = !ride?.hint;
+    hint.textContent = ride?.hint ?? '';
     const card = root.querySelector('.cars .ride');
     card.hidden = !ride;
     if (!ride) return;

@@ -48,8 +48,14 @@ export const JUMP = {
 /** Putken pisteet surffilaudalle: matkasta, ei ajasta, joten putkessa jarruttaminen ei kerrytä niitä. */
 export const TUBE = { least: 0.5, metre: 16 };
 
-/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. timed: vain aika ratkaisee, eikä pisteitä lasketa. */
-export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false, timed = false } = {}) {
+/**
+ * Surffin temput (surfTricks.js): pyörähdys puolikkaita kierroksia kohti, ote sekunnilta ja käännös koon mukaan. Uusi
+ * temppu kasvattaa ketjun kerrointa, ja saman toisto samassa ketjussa on joka kerta vähemmän arvoinen.
+ */
+export const TRICK = { half: 160, more: 60, grab: 260, longest: 1.2, cut: 70, again: 0.6, least: 0.2, fresh: 1 };
+
+/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. slip: pienin luisukulma, josta saa pisteitä. timed: vain aika ratkaisee, eikä pisteitä lasketa. */
+export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false, timed = false, slip = MIN_ANGLE } = {}) {
   const count = samples.length;
   const spacing = length / count;
   let index = 0;
@@ -65,6 +71,8 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
   let way; // luisun suunta, -1 tai 1
   let leg; // samaan suuntaan driftattu matka
   let settled; // viimeisin suunta, johon on driftattu riittävän pitkään
+  let cuts = 0; // valmiit käännökset edellisessä kuvassa
+  let shown; // tämän ketjun temput
   let flights = 0; // ajoneuvon lentojen määrä edellisessä kuvassa
 
   const race = {
@@ -78,7 +86,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
     earned: noPoints(), // varmistetut pisteet, jotka kerroin ja kukin bonus toivat
     lost: 0, // törmäyksissä menetetyt pisteet yhteensä
     covered: false, // aallon putkessa
-    jump: null, // viimeisin pisteitä antanut hyppy: { points, clean, count }
+    jump: null, // viimeisin pisteitä antanut hyppy: { points, clean, count, name }
     time: 0,
     remaining: count * spacing,
     finished: false,
@@ -102,7 +110,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
       const angle = Math.min(Math.abs(vehicle.driftAngle), MAX_ANGLE);
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
       const flying = jumps && vehicle.air > 0;
-      const drifting = !flying && angle > MIN_ANGLE && speed > MIN_SPEED && travelled >= furthest - BEHIND;
+      const drifting = !flying && angle > slip && speed > MIN_SPEED && travelled >= furthest - BEHIND;
       race.rate = drifting ? angle / MAX_ANGLE : 0;
       if (!flying) pause = drifting && advance > 0 ? 0 : pause + dt; // ketju odottaa ilmalennon ajan
       updateBonus(vehicle, speed, drifting, dt);
@@ -123,6 +131,11 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
       if (jumps && vehicle.flights > flights) {
         flights = vehicle.flights;
         if (travelled >= furthest - BEHIND) land(vehicle.flight);
+      }
+
+      if (vehicle.cuts > cuts) {
+        cuts = vehicle.cuts;
+        if (travelled >= furthest - BEHIND) trick(vehicle.cut.name, vehicle.cut.size * TRICK.cut, true);
       }
 
       // Sama osuma näkyy monessa kuvassa, mutta se lasketaan vain kerran.
@@ -155,15 +168,34 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
   }
 
   /** Hyppy kuuluu samaan ketjuun luisujen kanssa. Huonosta alastulosta ei saa pisteitä, ja sen osuma katkaisee ketjun. */
-  function land({ time, length: reach, clean, rough }) {
+  function land({ time, length: reach, clean, rough, name, half = 0, grab = 0 }) {
     if (time < JUMP.shortest || rough) return;
     const base = (reach * JUMP.metre + time * JUMP.second) * (clean ? JUMP.clean : 1);
+    if (name) {
+      const extra = (half * TRICK.half + Math.max(half - 1, 0) * half * TRICK.more + Math.min(grab, TRICK.longest) * TRICK.grab) * (clean ? JUMP.clean : 1);
+      trick(name, base * 0.5 + extra, clean);
+      return;
+    }
     race.drift += base * race.multiplier;
     pending.chain += base * (race.multiplier - 1);
     race.jump = { points: Math.round(base * race.multiplier), clean, count: (race.jump?.count ?? 0) + 1 };
     pause = 0;
     if (!clean) return;
     turns += JUMP.turn / CHAIN.turn;
+    updateMultiplier();
+  }
+
+  /** Nimetty temppu: näkyy pistelaskurissa ja jatkaa ketjua. */
+  function trick(name, worth, clean) {
+    const times = shown.get(name) ?? 0;
+    shown.set(name, times + 1);
+    const points = worth * Math.max(TRICK.again ** times, TRICK.least) * race.multiplier;
+    race.drift += points;
+    pending.chain += points * (1 - 1 / race.multiplier);
+    race.jump = { points: Math.round(points), clean, count: (race.jump?.count ?? 0) + 1, name };
+    pause = 0;
+    if (times) return;
+    turns += TRICK.fresh * JUMP.turn / CHAIN.turn;
     updateMultiplier();
   }
 
@@ -204,6 +236,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
 
   function startChain() {
     pending = noPoints();
+    shown = new Map();
     metres = turns = way = leg = settled = 0;
     race.drift = 0;
     race.multiplier = 1;

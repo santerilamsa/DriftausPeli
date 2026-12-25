@@ -1,5 +1,6 @@
 import { GRAVITY } from './flight.js';
 import { createRide, updateRide } from './rideModel.js';
+import { createTricks, updateTricks } from './surfTricks.js';
 import { velocityOf } from './vehicle.js';
 
 /**
@@ -11,7 +12,9 @@ const FALL = 1.5; // s; kaatuminen kestää näin kauan, ja viimeinen osa siitä
 const DROWN = 1.1; // s; näin kauan kuohun keskellä pysyy pystyssä
 const HIT = 7; // m/s; kaatumisen osuma, joka katkaisee pisteketjun (CRASH tiedostossa race.js)
 const SLOWEST = 5.5; // m/s; jarru ei pysäytä lautaa, koska aalto kuljettaa sitä
-const HIGHEST = 7.5; // m/s
+const HIGHEST = 5.4; // m/s
+const POP = [1.5, 0.27, 3.5]; // harjan ponnistus: pohja (m/s), lisä harjan yli vievästä vauhdista ja pienin sellainen vauhti (m/s)
+const FASTEST = 17.5; // m/s; tätä kovempi vauhti hiipuu, joten peräkkäiset lennot eivät kiihdytä lautaa loputtomiin
 const LAND = 1.6; // m; ilmasta tullaan näin paljon lähtökohtaa alemmas seinämälle
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -31,6 +34,7 @@ export const createSurf = (place, spec) => Object.assign(createRide(place, spec)
   afloat: false,
   soak: 0, // s; aika kuohun keskellä
   pull: 0, // ilmalennon kiihtyvyys merelle päin (m/s²)
+  ...createTricks(),
 });
 
 /** Edistää ajomallia. ground on surfGround.js:n vesi. */
@@ -52,7 +56,7 @@ export function updateSurf(surf, controls, dt, ground) {
   // Aallon työntö
   const pocket = 1 - 0.8 * smooth(surf.gap, ...water.far);
   own.engine = water.glide + (water.push - water.glide) * clamp(steep / 1.1, 0, 1.15) * pocket
-    + water.carve * Math.abs(controls.steer) * smooth(w, -3, 1) * (1 - smooth(speed, 9, 15));
+    + water.carve * Math.abs(controls.steer) * smooth(w, -3, 1) * (1 - smooth(speed, 11, 17));
   const throttle = fallen ? 0.35 : water.trim + (1 - water.trim) * controls.throttle * (1 - controls.brake);
 
   // Suunta seinämää pitkin, kun ohjaus on vapaa
@@ -62,20 +66,38 @@ export function updateSurf(surf, controls, dt, ground) {
   const hold = 0.42 * smooth(low - w, 0, 2.5) - 0.42 * smooth(w - high, 0, 1.6) - 0.5 * smooth(w - column.wide, -0.4, 1.2);
   const error = turnTo(along - hold - surf.heading - surf.driftAngle);
   // Seinämän yläreunassa lauta kääntyy alas, ja selin rantaan ei voi jäädä: aalto kääntää keulan.
-  const over = flying ? 0 : smooth(w, column.wide - 0.5, column.wide + 1) + smooth(-w, 0.2, 2.2) + smooth(Math.abs(turnTo(along - surf.heading - surf.driftAngle)), 0.75, 1.3);
+  // Vauhdilla suoraan harjalle ohjaava pelaaja pääsee sen yli ilmaan.
+  const going = velocityOf(surf);
+  const outward = going.x * right.x + going.z * right.z; // vauhti merelle päin (m/s)
+  const climbing = smooth(-controls.steer, 0.3, 0.8) * smooth(outward, 2, 4);
+  const behind = smooth(w, column.wide + 0.6, column.wide + 1.8); // harjan takana lauta hakeutuu aina takaisin seinämälle
+  const over = flying ? 0 : smooth(w, column.wide - 0.5 + 0.9 * climbing, column.wide + 1 + 0.9 * climbing) + smooth(-w, 0.2, 2.2) + smooth(Math.abs(turnTo(along - surf.heading - surf.driftAngle)), 1.05, 1.55);
   const steer = clamp(controls.steer * (1 - Math.min(over, 1)) * (fallen ? 0 : 1) + clamp(error * 2.4, -0.8, 0.8) * Math.min(free + over, 1), -1, 1);
 
+  // Harja on pyöreä, joten lauta ei irtoa siitä itsestään: ylös ohjaava surffaaja ponnistaa huulelta ilmaan.
+  if (!flying && !fallen && climbing > 0.5 && w > 0.86 * column.wide && surf.tube < 0.3) {
+    if (outward > POP[2]) surf.rise = Math.max(surf.rise, POP[0] + POP[1] * outward);
+  }
+
+  if (!flying) surf.heading += 2.6 * behind * dt; // reunan ohjaus (rideGround.js) kääntäisi vain aallon suuntaiseksi
   const { flights } = surf;
   updateRide(surf, {
     throttle,
-    brake: (fallen ? 0 : controls.brake) * smooth(speed, SLOWEST, SLOWEST + 2.5),
-    steer: flying ? controls.steer : steer,
-    handbrake: fallen ? 0 : controls.handbrake * smooth(speed, 4, 7),
+    brake: (fallen || flying ? 0 : controls.brake) * smooth(speed, SLOWEST, SLOWEST + 2.5),
+    steer: flying ? 0 : steer, // ilmassa ohjaus pyörittää lautaa (surfTricks.js)
+    handbrake: fallen || flying ? 0 : controls.handbrake * (1 - behind) * smooth(speed, 4, 7),
   }, dt, ground);
 
   surf.rise = Math.min(surf.rise, HIGHEST); // jyrkkä harja ei saa heittää lautaa taivaalle
-  if (surf.air > 0) fly(surf, controls, right, flying, dt);
+  if (surf.air > 0) fly(surf, right, flying, dt);
   else if (surf.speed < SLOWEST) surf.speed += 5 * dt; // vesi vie aina mukanaan
+
+  const fast = Math.hypot(surf.speed, surf.sideSpeed);
+  if (fast > FASTEST) {
+    const kept = (FASTEST + (fast - FASTEST) * Math.exp(-2.2 * dt)) / fast;
+    surf.speed *= kept;
+    surf.sideSpeed *= kept;
+  }
 
   const rough = surf.flights > flights && surf.flight.rough;
   surf.soak = surf.powder > 0.6 && surf.gap < -2 && !flying ? surf.soak + dt : Math.max(surf.soak - 2 * dt, 0);
@@ -87,10 +109,13 @@ export function updateSurf(surf, controls, dt, ground) {
     surf.sideSpeed *= 0.3;
   }
   surf.fall = Math.max(surf.fall - dt, 0);
+  updateTricks(surf, controls, dt, {
+    flights, course: turnTo(surf.heading + surf.driftAngle - along), high: w / column.wide, speed: Math.hypot(surf.speed, surf.sideSpeed),
+  });
 }
 
 /** Ilmassa: lentorata kaartuu takaisin seinämälle, ja keula seuraa lentosuuntaa, joten alastulo on alamäkeen. */
-function fly(surf, { steer }, right, already, dt) {
+function fly(surf, right, already, dt) {
   const { x, z } = velocityOf(surf);
   if (!already) {
     const outward = x * right.x + z * right.z;
@@ -98,7 +123,7 @@ function fly(surf, { steer }, right, already, dt) {
     surf.pull = outward > 0.8 ? clamp((2 * (-LAND - outward * time)) / time ** 2, -26, 0) : 0;
   }
   const [vx, vz] = [x + right.x * surf.pull * dt, z + right.z * surf.pull * dt];
-  surf.heading += surf.driftAngle * (1 - Math.exp(-6 * dt)) * (1 - 0.4 * Math.abs(steer));
+  surf.heading += surf.driftAngle * (1 - Math.exp(-6 * dt));
   const [sin, cos] = [Math.sin(surf.heading), Math.cos(surf.heading)];
   surf.speed = -sin * vx - cos * vz;
   surf.sideSpeed = -cos * vx + sin * vz;

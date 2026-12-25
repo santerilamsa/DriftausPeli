@@ -242,7 +242,7 @@ function findSurf(model) {
   model.add(chassis);
   return {
     body: chassis, board, figure, rider: findRider(model),
-    pose: { rail: 0, lean: 0, crouch: 0.5, twist: 0.5, spread: 0.6, tube: 0, grab: 0, shift: 0, arms: 0, pump: 0, x: null, z: null },
+    pose: { rail: 0, lean: 0, crouch: 0.5, twist: 0.5, spread: 0.6, tube: 0, shift: 0, arms: 0, pump: 0, x: null, z: null },
   };
 }
 
@@ -259,6 +259,8 @@ function poseSurf(parts, surf) {
   const follow = (name, wanted, rate) => { pose[name] += (wanted - pose[name]) * ease(rate); };
 
   const flying = smoothstep(surf.air ?? 0, 0.02, 0.25);
+  const [indy, method] = [Math.max(surf.grab ?? 0, 0), Math.max(-(surf.grab ?? 0), 0)];
+  const tucked = Math.max(indy, method);
   const wall = -Math.atan(surf.bank); // seinämän kaltevuus laudan alla, plus nousee oikealle
   const force = clamp(Math.atan(surf.roll / 9.8), -0.85, 0.85) * (1 - flying); // plus on kaarre vasemmalle
   const carve = clamp(Math.abs(surf.roll) / 11 + Math.abs(surf.driftAngle) * 0.7, 0, 1) * (1 - flying);
@@ -271,7 +273,7 @@ function poseSurf(parts, surf) {
   pose.pump = (pose.pump + (speed * dt) / 7.5) % 1;
   const pump = 0.13 * Math.sin(pose.pump * Math.PI * 2) * (surf.throttle ?? 0) * (1 - carve) * (1 - tube) * (1 - flying);
   follow('tube', tube, 5);
-  follow('crouch', clamp(0.30 + 0.34 * smoothstep(speed, 8, 17) + 0.28 * carve + 0.5 * hit + 0.42 * pose.tube + 0.25 * flying + pump, 0, 1.05), hit > 0.3 ? 16 : 8);
+  follow('crouch', clamp(0.30 + 0.34 * smoothstep(speed, 8, 17) + 0.28 * carve + 0.5 * hit + 0.42 * pose.tube + 0.2 * flying + 0.4 * tucked + pump, 0, 1.05), hit > 0.3 ? 16 : 8);
   // Maailmassa pystysuora vartalo on laudan päällä sitä vinommassa, mitä jyrkempi seinämä on.
   follow('lean', clamp((wall + pose.rail) * 0.72 - force * 0.85, -0.6, 0.72), 9);
   // Keula ylös: rinta avautuu ylös harjaa kohti. Alas: hartiat kiertyvät rantaan.
@@ -279,7 +281,6 @@ function poseSurf(parts, surf) {
   follow('spread', clamp(0.35 + 0.65 * carve + 0.5 * flying - 0.3 * pose.tube, 0, 1), 6);
   follow('arms', clamp(force * 0.5 + surf.driftAngle * 0.2, -0.4, 0.4), 6);
   follow('shift', 0.07 * carve + 0.05 * pose.tube - 0.05 * smoothstep(speed, 10, 17) * (1 - carve), 6);
-  follow('grab', smoothstep(surf.air ?? 0, 0.22, 0.5), 12);
 
   // Kaatuminen: lauta pyörähtää ja surffaaja katoaa hetkeksi kuohuun, sitten hän on taas kyykyssä kannella.
   const under = smoothstep(fall, 0.15, 0.45);
@@ -294,15 +295,15 @@ function poseSurf(parts, surf) {
     crouch: lerp(pose.crouch, 1.05, rise),
     lean: pose.lean,
     shift: pose.shift,
-    bow: 0.18 + 0.38 * pose.crouch + 0.25 * pose.tube + 0.15 * hit,
+    bow: 0.18 + 0.38 * pose.crouch + 0.25 * pose.tube + 0.15 * hit + 0.3 * indy - 0.35 * method,
     twist: pose.twist,
     look: clamp(1.25 + 0.5 * force + 0.25 * surf.driftAngle, 0.5, 1.7),
     level: (wall + pose.rail) * 0.8, // pää pysyy pystyssä maailmaan nähden
     spread: pose.spread,
     lift: { L: 0.02 + pose.arms * 0.5 + 0.12 * pose.tube, R: 0.06 - pose.arms * 0.5 },
     hands: {
-      R: pose.grab > 0.02 ? [0.255, 0.10, 0.02, pose.grab] : [0.66, 0.42 + 0.05 * Math.sin(pose.pump * 12.6), 0.42, pose.tube], // ilmassa ote reunasta, putkessa käsi seinämässä
-      L: [0.30, 0.86, -0.86, 0.7 * pose.tube],
+      R: indy > 0.02 ? [0.255, 0.10, 0.02, indy] : [0.66, 0.42 + 0.05 * Math.sin(pose.pump * 12.6), 0.42, pose.tube], // käsi varvasreunassa (Indy), putkessa seinämässä
+      L: method > 0.02 ? [-0.255, 0.10, -0.22, method] : [0.30, 0.86, -0.86, 0.7 * pose.tube],
     },
   });
 }
@@ -311,7 +312,10 @@ const SURF = {
   find: findSurf,
   place(object, surf) {
     object.position.set(surf.x, surf.y, surf.z);
-    object.rotation.set(Math.atan(surf.climb), surf.heading, -Math.atan(surf.bank));
+    // Pyörähdys ilmassa: lauta kiertyy, mutta sen kaltevuus pysyy lentoradan suuntaisena.
+    const { spinX = 0, spinY = 1 } = surf;
+    const [climb, bank] = [Math.atan(surf.climb), Math.atan(surf.bank)];
+    object.rotation.set(climb * spinY + bank * spinX, surf.heading + Math.atan2(spinX, spinY), climb * spinX - bank * spinY);
   },
   pose: poseSurf,
   tailLights: [],
