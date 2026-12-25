@@ -49,47 +49,49 @@ export function createMenu({
   const root = document.createElement('div');
   root.className = 'menu';
   root.innerHTML = `
-    <form class="menu-panel" data-view="main">
-      <header>
-        <h1>Driftaus<span>Peli</span></h1>
+    <form class="lobby" data-view="main">
+      <header class="lobby-top">
+        <h1>DriftausPeli</h1>
+        <div class="categories" role="radiogroup" aria-label="Kategoria">
+          ${categories.map(({ id, name }) => `<label class="tab"><input type="radio" name="category" value="${id}">${name}</label>`).join('')}
+        </div>
         <div class="header-buttons">
           <button type="button" data-action="room" hidden>Moninpeli</button>
           <button type="button" data-action="board">Parhaat pisteet</button>
+          <button type="button" data-action="settings">Asetukset</button>
           <button class="account-button" type="button" data-action="account" hidden></button>
         </div>
       </header>
-      <fieldset class="levels">
-        <legend>Kenttä</legend>
-        <div class="level-list">${levels.map(({ id, name, description, points: line }) => `
-          <label class="level">
-            <input type="radio" name="level" value="${id}">
-            ${trackOutline(line)}
-            <span><strong>${name}</strong><small>${description}</small><small data-record="${id}"></small></span>
-          </label>`).join('')}</div>
-        <div class="categories" role="radiogroup" aria-label="Kategoria">
-          ${categories.map(({ id, name }) => `<label class="time"><input type="radio" name="category" value="${id}">${name}</label>`).join('')}
-        </div>
+      <section class="lobby-level">
+        <h2 class="level-name" aria-live="polite"></h2>
+        <p class="level-text"></p>
+        <p class="level-record"></p>
         <div class="times" role="radiogroup" aria-label="Vuorokaudenaika">
           ${[[NIGHT, 'Yö'], [DAY, 'Päivä']].map(([time, name]) => `<label class="time"><input type="radio" name="time" value="${time}">${name}</label>`).join('')}
         </div>
-      </fieldset>
-      <fieldset class="cars">
-        <legend>Auto</legend>
-        <div class="car ride" hidden><i></i><span><strong></strong><small></small></span></div>
-        <p class="ride-hint" hidden></p>
-        ${cars.map(({ id, name, description, color }) => `
-          <label class="car choice">
-            <input type="radio" name="car" value="${id}">
-            <i style="background: ${color}"></i>
-            <span><strong>${name}</strong><small>${description}</small></span>
-          </label>`).join('')}
-      </fieldset>
-      <div class="start-row">
-        <button class="primary" type="submit">Aja</button>
-        <button type="button" data-action="settings">Asetukset</button>
+      </section>
+      <div class="lobby-bottom">
+        <fieldset class="levels">
+          <legend class="unseen">Kenttä</legend>
+          <div class="level-list">${levels.map(({ id, name, points: line }) => `
+            <label class="level"><input type="radio" name="level" value="${id}">${trackOutline(line)}<span>${name}</span></label>`).join('')}</div>
+        </fieldset>
+        <div class="lobby-start">
+          <fieldset class="cars">
+            <legend class="unseen">Auto</legend>
+            <div class="ride" hidden><strong></strong> <small></small><p class="ride-hint" hidden></p></div>
+            ${cars.map(({ id, name, description, color }) => `
+              <label class="car choice">
+                <input type="radio" name="car" value="${id}">
+                <i style="background: ${color}"></i>
+                <span><strong>${name}</strong><small>${description}</small></span>
+              </label>`).join('')}
+          </fieldset>
+          <button class="primary" type="submit">Aja</button>
+        </div>
+        ${keyList(keyboardKeys(settings.get().keys), 'keyboard-keys')}
+        ${keyList(PAD_KEYS, 'pad-keys')}
       </div>
-      ${keyList(keyboardKeys(settings.get().keys), 'keyboard-keys')}
-      ${keyList(PAD_KEYS, 'pad-keys')}
     </form>
     <div class="menu-panel" data-view="pause" role="dialog" aria-label="Tauko">
       <h2>Tauko</h2>
@@ -121,7 +123,7 @@ export function createMenu({
   document.body.append(root);
   const accountView = createAccountView(account, levels, readRecord, (element) => moveCursor(element ?? initial()), closeAccount);
   const boardView = createBoardView(account, levels, readRecord);
-  const roomView = createRoomView(online, levels, cars, () => online.link(), (id) => {
+  const roomView = createRoomView(online, levels.filter(({ ride }) => !ride), cars, () => online.link(), (id) => {
     form.car.value = id;
     onSelectCar(id);
   });
@@ -142,7 +144,7 @@ export function createMenu({
     else {
       if (target.name === 'category') form.level.value = lastLevel.get(target.value);
       showCategory();
-      showTimes();
+      showLevel();
       showRide();
       onSelectLevel(form.level.value);
     }
@@ -156,9 +158,15 @@ export function createMenu({
     for (const level of levels) boxOf(root.querySelector(`[name="level"][value="${level.id}"]`)).hidden = categoryOf(level) !== chosen;
     boxOf(root.querySelector('[name="level"]:checked')).scrollIntoView({ block: 'nearest' });
   }
-  /** Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
-  function showTimes() {
-    root.querySelector('.levels .times').hidden = !levels.find(({ id }) => id === form.level.value)?.day;
+  /** Valitun kentän nimi, kuvaus ja ennätys. Yön ja päivän valinta näkyy vain kentällä, jolla on molemmat. */
+  function showLevel() {
+    const level = levels.find(({ id }) => id === form.level.value);
+    if (!level) return;
+    const record = readRecord(level);
+    root.querySelector('.level-name').textContent = level.name;
+    root.querySelector('.level-text').textContent = level.description;
+    root.querySelector('.level-record').textContent = record ? `Ennätyksesi ${resultPhrase(level, record)}` : 'Ei vielä ennätystä';
+    root.querySelector('.times').hidden = !level.day;
   }
   /** Kentällä, jolla on oma ajoneuvo, näkyy se autojen tilalla. */
   function showRide() {
@@ -171,9 +179,8 @@ export function createMenu({
     const card = root.querySelector('.cars .ride');
     card.hidden = !ride;
     if (!ride) return;
-    card.querySelector('i').style.background = ride.color;
     card.querySelector('strong').textContent = ride.name;
-    card.querySelector('small').textContent = `${ride.description}. Tällä kentällä ajetaan aina sillä.`;
+    card.querySelector('small').textContent = ride.description;
   }
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -205,7 +212,7 @@ export function createMenu({
   const list = root.querySelector('.level-list');
   const isInList = (item) => {
     const [box, frame] = [boxOf(item), list].map((element) => element.getBoundingClientRect());
-    return box.top > frame.top - box.height / 2 && box.bottom < frame.bottom + box.height / 2;
+    return box.left > frame.left - box.width / 2 && box.right < frame.right + box.width / 2;
   };
   const isShown = (element) => element.getClientRects().length > 0;
   const initial = () => {
@@ -237,19 +244,13 @@ export function createMenu({
     else if (element.type === 'submit' || element.dataset.action === 'settings') moveCursor(chosenCar() ?? find('[name="level"]:checked'));
   }
 
-  function showRecords() {
-    for (const level of levels) {
-      const record = readRecord(level);
-      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${resultPhrase(level, record)}` : '';
-    }
-  }
-
   function display(nextView) {
     if (view === 'settings') settingsView.close();
     view = nextView;
+    root.dataset.show = view ?? '';
     root.hidden = !view;
     for (const panel of root.children) panel.hidden = panel.dataset.view !== view;
-    if (view === 'main') showRecords();
+    if (view === 'main') showLevel();
   }
 
   // Näkymät palaavat sinne, mistä ne avattiin: tulostaululle pääsee valikosta ja maalista, tilille myös tulostaululta.
@@ -367,7 +368,7 @@ export function createMenu({
       accountView.update(state);
       const justSignedIn = state.signedIn && !signedIn;
       signedIn = state.signedIn;
-      if (view === 'main') showRecords();
+      if (view === 'main') showLevel();
       if (view === 'account' && justSignedIn) {
         // Kirjautumisen jälkeen pääsee suoraan valitsemaan kentän, tai tulostaululta tulleena takaisin sinne.
         closeAccount();
@@ -426,7 +427,7 @@ export function createMenu({
       form.car.value = selected.car;
       form.time.value = selected.time;
       showCategory();
-      showTimes();
+      showLevel();
       showRide();
       for (const part of root.querySelectorAll('[data-pause]')) part.hidden = (part.dataset.pause === 'room') !== Boolean(selected.online);
       display(nextView);
