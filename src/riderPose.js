@@ -41,6 +41,7 @@ export function findRider(model) {
 const [turn, twist, one, two] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
 const place = Object.fromEntries(['pelvis', 'waist', 'neck', ...SIDES.flatMap((s) => [`shoulder${s}`, `elbow${s}`, `wrist${s}`, `hip${s}`, `knee${s}`, `ankle${s}`])].map((name) => [name, new THREE.Vector3()]));
 const euler = new THREE.Euler();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Asettaa kuljettajan. Kaikki mitat ovat mallin omissa koordinaateissa (keula -z, metreinä):
@@ -50,9 +51,10 @@ const euler = new THREE.Euler();
  *   lean     ylävartalon kallistus sivulle (rad), plus on oikealle
  *   bow      ylävartalon kumarrus eteen (rad)
  *   look     pään kääntö vasemmalle (rad)
- *   grip     { pivot, turn }: tangon kiertopiste ja kulma
+ *   grip     { pivot, turn, axis }: tangon kiertopiste ja kulma. axis on ohjausakseli, oletuksena pystysuora
+ *   feet     { L, R }: jalan siirto lepopaikasta [oikealle, ylös, taakse], jos jalka irtoaa tapilta
  */
-export function poseRider({ bones, lengths, aim }, { rise = 0, shift = 0, ahead = 0, lean = 0, bow = 0, look = 0, level = 0, grip }) {
+export function poseRider({ bones, lengths, aim }, { rise = 0, shift = 0, ahead = 0, lean = 0, bow = 0, look = 0, level = 0, grip, feet = null }) {
   const at = (name) => bones[name].at;
   const move = one.set(shift, rise, -ahead);
   place.pelvis.copy(at('Pelvis')).add(move);
@@ -80,7 +82,7 @@ export function poseRider({ bones, lengths, aim }, { rise = 0, shift = 0, ahead 
   for (const side of SIDES) {
     const way = side === 'R' ? 1 : -1;
     const [shoulder, elbow, wrist] = [swing(`Arm${side}`, place[`shoulder${side}`]), place[`elbow${side}`], place[`wrist${side}`]];
-    twist.setFromEuler(euler.set(0, grip.turn, 0));
+    twist.setFromAxisAngle(grip.axis ?? UP, grip.turn);
     wrist.copy(at(`Hand${side}`)).sub(grip.pivot).applyQuaternion(twist).add(grip.pivot);
     rigid(`Hand${side}`, wrist, twist);
     bendJoint(shoulder, wrist, ...lengths[`arm${side}`], two.set(way * 1.0, -0.25 + 0.6 * rise, 0.35).clone(), elbow);
@@ -90,6 +92,8 @@ export function poseRider({ bones, lengths, aim }, { rise = 0, shift = 0, ahead 
     const [hip, knee, ankle] = [place[`hip${side}`], place[`knee${side}`], place[`ankle${side}`]];
     hip.copy(at(`Thigh${side}`)).sub(at('Pelvis')).applyQuaternion(bones.Pelvis.object.quaternion.clone().multiply(bones.Pelvis.rest.clone().invert())).add(place.pelvis);
     ankle.copy(at(`Foot${side}`));
+    const off = feet?.[side];
+    if (off) ankle.set(ankle.x + off[0], ankle.y + off[1], ankle.z + off[2]);
     bendJoint(hip, ankle, ...lengths[`leg${side}`], two.set(way * 0.42, 0.25, -1).clone(), knee);
     put(`Thigh${side}`, hip, knee);
     put(`Shin${side}`, knee, ankle);

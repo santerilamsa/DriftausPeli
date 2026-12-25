@@ -16,6 +16,7 @@ test('jokainen kenttä on täsmälleen yhdessä kategoriassa ja samassa järjest
 test('jokaisella ajoneuvolla on oma nimetty kategoriansa', () => {
   const categories = categoriesOf(LEVELS);
   assert.equal(categories.find(({ id }) => id === 'kelkka').name, 'Kelkka');
+  assert.equal(categories.find(({ id }) => id === 'motocross').name, 'Cross');
   assert.ok(RIDES.every(({ category }) => category));
   assert.equal(new Set(categories.map(({ name }) => name)).size, categories.length);
 });

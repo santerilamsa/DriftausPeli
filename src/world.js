@@ -15,6 +15,7 @@ import { createIce, pitLamps } from './ice.js';
 import { planIce } from './icePlan.js';
 import { createLake } from './lake.js';
 import { createLamps } from './lamps.js';
+import { createMoto } from './moto.js';
 import { createMountain } from './mountain.js';
 import { planMountain } from './mountainPlan.js';
 import { createParking } from './parking.js';
@@ -57,7 +58,8 @@ export function createWorld(level, surfaces) {
   const village = theme.scenery === 'village' ? createVillage(track, surfaces, theme) : null;
   const airport = theme.scenery === 'airport' ? createAirport(track, surfaces, theme) : null;
   const fell = theme.scenery === 'fell' ? createFell(track, surfaces, theme) : null;
-  const lamps = (parking ?? quarry ?? desert ?? village ?? airport ?? fell)?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain ?? coast)?.lamps, !day);
+  const moto = theme.scenery === 'moto' ? createMoto(track, surfaces, theme) : null;
+  const lamps = (parking ?? quarry ?? desert ?? village ?? airport ?? fell ?? moto)?.userData.lamps ?? createLamps(track, theme.lamps, theme.tunnel, theme.lampStyle, ice ? pitLamps(ice) : (plan ?? mountain ?? coast)?.lamps, !day);
   const snowy = theme.scenery === 'winter';
   const wooded = theme.scenery === 'forest' || snowy;
   const heightAt = wooded ? createHeightField(track.samples, theme.lakes) : null;
@@ -71,6 +73,7 @@ export function createWorld(level, surfaces) {
     ?? village
     ?? airport
     ?? fell
+    ?? moto
     ?? (racing ? createCircuit(track, plan, surfaces, racingLine, theme) : null)
     ?? (ice ? createIce(track, ice, surfaces, theme) : null)
     ?? (mountain ? createMountain(track, surfaces, theme, mountain) : null)
@@ -84,12 +87,12 @@ export function createWorld(level, surfaces) {
   const sky = createSky(theme, surfaces.noise);
   const lakes = (theme.lakes ?? []).map((lake) => createLake(lake, sky.material.uniforms, surfaces.noise, snowy ? 1 : 0, { day, haze: theme.haze, snow: day && snowy ? litSnow(theme) : null }));
   for (const lake of lakes) object.add(lake.object);
-  // Jääradalla, parkkitalossa, soramontussa, kylässä, lentokentällä ja tunturissa maisema tekee myös radan pinnan ja maan.
-  const road = ice || parking || quarry || village || airport || fell ? null : createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
+  // Jääradalla, parkkitalossa, soramontussa, kylässä, lentokentällä, tunturissa ja motocrossradalla maisema tekee myös radan pinnan ja maan.
+  const road = ice || parking || quarry || village || airport || fell || moto ? null : createRoad(track, surfaces, { ...theme.road, racingLine }, theme.ground);
   const finish = createFinishLine(track);
   parking?.userData.light.apply(finish);
   object.add(
-    sky, ...(mountain || ice || parking || coast || quarry || desert || village || airport || fell ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
+    sky, ...(mountain || ice || parking || coast || quarry || desert || village || airport || fell || moto ? [] : [createGround(surfaces, theme.ground, terrain)]), ...(road ? [road] : []), scenery, finish, lamps.object,
   );
   if (snowfall) object.add(snowfall.object);
   if (rainfall) object.add(rainfall.object);
@@ -123,6 +126,8 @@ export function createWorld(level, surfaces) {
     /** Lumen valo ja varjot jäljille (snowWake.js) ja kelkan paikka taipuville kepeille. */
     snow: fell?.userData.snow ?? null,
     rider: fell?.userData.rider ?? null,
+    /** Motocrossradan maa, jonka sävyisiä pyörän jäljet ovat (dirtWake.js). */
+    earth: moto?.userData.earth ?? null,
     // Auto lähtee oikealta kaistalta tien suuntaan
     start: {
       x: position.x + right.x * LANE,

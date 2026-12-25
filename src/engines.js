@@ -97,6 +97,24 @@ const ENGINES = {
       pops: { from: 5200, rate: 6, level: 0.5 },
     },
   },
+  // Motocrosspyörän 450-kuutioinen nelitahtinen yksisylinterinen: yksi raskas sytytys joka toisella kierroksella,
+  // lyhyt avoin pakoputki ja paljon imuääntä. Matalilla kierroksilla iskut erottuvat, ylhäällä se huutaa.
+  motocross: {
+    gears: [2.6, 1.95, 1.55, 1.26, 1.05], final: 6.4, idle: 1750, limit: 11200, upshift: 9900, response: 13,
+    voice: {
+      level: 1.1,
+      order: [1], revs: 2, banks: [0], bankDelay: 0, uneven: 0, jitter: 0.07, lump: 0.35,
+      attack: 0.00012, decay: 0.0031, grit: 0.42,
+      pipe: { delay: 0.0052, feedback: 0.5, damping: 2600 }, header: { delay: 0.0019, feedback: 0.42 },
+      tone: { closed: 1500, open: 6200, bass: 95, drive: 2.4 },
+      formants: [[165, 2, 7], [420, 2.4, 7], [980, 2.4, 6], [2300, 2.8, 4]],
+      intake: { frequency: 360, q: 1, level: 0.7 },
+      clatter: { frequency: 4200, level: 0.09 },
+      turbo: { from: 12000, full: 12500, up: 1, whistle: [3000, 6000], level: 0, hiss: 0 },
+      release: { level: 0, decay: 0.1, from: 2000, to: 1500, flutter: 0, depth: 0 },
+      pops: { from: 5600, rate: 9, level: 0.85 },
+    },
+  },
 };
 
 /** Auton moottori id:n mukaan. Tuntematon auto saa oletusmoottorin. */

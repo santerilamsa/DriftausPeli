@@ -20,9 +20,11 @@ export function onlyNear(meshes, reach, simple = null) {
   const lod = new THREE.LOD();
   const bounds = new THREE.Sphere();
   meshes.forEach((mesh, i) => {
-    mesh.computeBoundingSphere();
-    if (i === 0) bounds.copy(mesh.boundingSphere);
-    else bounds.union(sphere.copy(mesh.boundingSphere));
+    if (mesh.isInstancedMesh) mesh.computeBoundingSphere();
+    else if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const own = mesh.isInstancedMesh ? mesh.boundingSphere : mesh.geometry.boundingSphere;
+    if (i === 0) bounds.copy(own);
+    else bounds.union(sphere.copy(own));
   });
   const near = new THREE.Group();
   const far = new THREE.Group();
@@ -32,6 +34,13 @@ export function onlyNear(meshes, reach, simple = null) {
   for (const part of [near, far]) part.position.copy(bounds.center).negate();
   lod.position.copy(bounds.center);
   lod.addLevel(near, 0);
+  if (!simple) {
+    // Kaukana ei näy mitään, joten tyhjää ryhmää ei tarvita: suoritin käy jokaisen kappaleen läpi joka kuvassa.
+    lod.update = ({ matrixWorld: { elements }, zoom }) => {
+      near.visible = Math.hypot(elements[12] - bounds.center.x, elements[13] - bounds.center.y, elements[14] - bounds.center.z) / zoom < reach * share + bounds.radius;
+    };
+    return lod;
+  }
   lod.addLevel(far, reach + bounds.radius);
   lod.update = (camera) => {
     lod.levels[1].distance = reach * share + bounds.radius;

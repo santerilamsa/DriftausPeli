@@ -1,4 +1,5 @@
 import { roundCorners } from './corners.js';
+import { layTrack } from './jumps.js';
 
 /**
  * Tunturin muoto: korkeus joka kohdassa ja radan hyppyrit. Vain laskentaa, joten ajomalli, maisema ja testit
@@ -44,11 +45,7 @@ export function fellHeight(x, z) {
   return height;
 }
 
-/**
- * Hyppyrit ja kumpareet: kohta (m lähdöstä) ja muoto. up on nousun, flat pöydän ja down alastulon pituus. Nousu on
- * kovera, joten jyrkin kohta (lip) on huulella ja kelkka lähtee ilmaan. Alastulo on nousua loivempi, joten lyhyeksi
- * jäänytkin hyppy päätyy pöydälle ja pitkä hyppy tasaiselle.
- */
+/** Hyppyrit ja kumpareet (jumps.js). Alastulo on nousua loivempi, joten lyhyeksi jäänytkin hyppy päätyy pöydälle ja pitkä hyppy tasaiselle. */
 export const JUMPS = [
   { at: 58, kind: 'whoops', height: 0.5, up: 9, count: 5 },
   { at: 512, kind: 'table', height: 2.1, up: 15, flat: 14, down: 20 },
@@ -58,50 +55,8 @@ export const JUMPS = [
   { at: 1704, kind: 'table', height: 2.3, up: 12, flat: 9, down: 24 },
 ];
 
-/** Hyppyrin korkeus matkan d (m) kohdalla sen alusta. */
-export function jumpShape({ kind, height, up, flat = 0, down, count = 1 }, d) {
-  if (kind === 'whoops') {
-    const wave = up;
-    if (d <= 0 || d >= wave * count) return 0;
-    const ends = smooth(d, 0, wave * 0.8) * smooth(wave * count - d, 0, wave * 0.8);
-    return height * 0.5 * (1 - Math.cos((2 * Math.PI * d) / wave)) * ends;
-  }
-  if (d <= 0) return 0;
-  if (d < up) {
-    // Kovera kaari, jonka viimeinen kolmannes on suora ramppi
-    const t = d / up;
-    const bend = 0.6;
-    const full = 1 - bend / 2;
-    return (height * (t < bend ? (t * t) / (2 * bend) : t - bend / 2)) / full;
-  }
-  if (d < up + flat) return height;
-  return height * (1 - smooth(d - up - flat, 0, down));
-}
-export const jumpLength = ({ kind, up, flat = 0, down = 0, count = 1 }) => (kind === 'whoops' ? up * count : up + flat + down);
-
-/** Hyppyreiden korkeus matkan along kohdalla. */
-export const jumpHeight = (along) => JUMPS.reduce((sum, jump) => sum + (along > jump.at && along < jump.at + jumpLength(jump) ? jumpShape(jump, along - jump.at) : 0), 0);
-
-/** Asettaa radan näytepisteille korkeuden ja nousun: maasto tasoitettuna ja hyppyrit sen päällä. */
-export function layOnFell({ samples, length }) {
-  const count = samples.length;
-  const spacing = length / count;
-  const at = (list, i) => list[((i % count) + count) % count];
-  let base = samples.map(({ position }) => fellHeight(position.x, position.z));
-  for (let round = 0; round < 3; round++) {
-    base = base.map((_, i) => {
-      let sum = 0;
-      for (let j = -SMOOTHING; j <= SMOOTHING; j++) sum += at(base, i + j);
-      return sum / (2 * SMOOTHING + 1);
-    });
-  }
-  const heights = base.map((height, i) => height + jumpHeight(i * spacing));
-  samples.forEach((sample, i) => {
-    sample.base = base[i]; // korkeus ilman hyppyrejä: ympäröivä maa on tällä tasolla
-    sample.position.y = heights[i];
-    sample.grade = (at(heights, i + 1) - at(heights, i - 1)) / (2 * spacing);
-  });
-}
+/** Asettaa radan tunturiin: korkeudet tulevat maastosta ja hyppyreistä (jumps.js). */
+export const layOnFell = (track) => layTrack(track, fellHeight, JUMPS, SMOOTHING);
 
 /** Tampatun uran puolikas leveys, irtolumen reuna, josta lumi alkaa työntää takaisin, ja kohta, josta ei pääse läpi (m). */
 export const TRAIL = { half: 5.4, soft: 8.2, hard: 11.6, terrain: 17 };

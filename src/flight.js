@@ -42,7 +42,9 @@ function footing({ x, z, heading }, { front, rear, side }, heightAt) {
 
 /**
  * Yksi askel. spec: { front, rear, side, airControl, whip, clean, rough, spring, damping }. clean on kovin osuma (m/s),
- * joka on vielä puhdas alastulo, ja rough se, josta alkaen alastulo on huono. forward on nopeus keulan suuntaan.
+ * joka on vielä puhdas alastulo, ja rough se, josta alkaen alastulo on huono. level on keulan ja rinteen
+ * suurin ero puhtaassa alastulossa (rad, oletus 0,32) ja airThrottle kaasun osuus keulan
+ * nostosta jarruun verrattuna (oletus 0,25). forward on nopeus keulan suuntaan.
  */
 export function stepFlight(ride, { brake, throttle, steer }, forward, spec, heightAt, dt) {
   const { level, slope, bank } = footing(ride, spec, heightAt);
@@ -65,7 +67,7 @@ export function stepFlight(ride, { brake, throttle, steer }, forward, spec, heig
     ride.launch.top = Math.max(ride.launch.top, ride.air);
     // Jarru painaa keulaa ja kaasu nostaa sitä, kuten oikea telamatto ilmassa.
     const path = Math.atan2(ride.rise, Math.max(Math.abs(forward), 5));
-    const wanted = 0.8 * path + spec.airControl * (0.25 * throttle - brake);
+    const wanted = 0.8 * path + spec.airControl * ((spec.airThrottle ?? 0.25) * throttle - brake);
     ride.tiltRate += (ALIGN * (wanted - ride.tilt) - ride.tiltRate) * (1 - Math.exp(-6 * dt));
     ride.tilt += ride.tiltRate * dt;
     ride.lean += (steer * spec.whip - ride.lean) * (1 - Math.exp(-5 * dt));
@@ -77,7 +79,7 @@ export function stepFlight(ride, { brake, throttle, steer }, forward, spec, heig
       const hit = Math.max(climbing - free, 0) * Math.cos(ground);
       const miss = Math.abs(ride.tilt - ground);
       const slip = Math.abs(ride.driftAngle);
-      const clean = hit < spec.clean && miss < 0.32 && slip < 0.5;
+      const clean = hit < spec.clean && miss < (spec.level ?? 0.32) && slip < 0.5;
       const rough = hit > spec.rough || miss > 0.75;
       ride.flight = {
         time: ride.airTime, length: Math.hypot(ride.x - ride.launch.x, ride.z - ride.launch.z), height: ride.launch.top, clean, rough,

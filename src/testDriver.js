@@ -1,7 +1,7 @@
 import { nearestSample } from './barriers.js';
 import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
-import { driverOf, groundOf } from './rides.js';
+import { aboutRide, driverOf, groundOf } from './rides.js';
 import { trackOf } from './track.js';
 
 /** Testien apu: ajaa kentän ympäri driftaten sen omalla ajoneuvolla tai autolla. Palauttaa ajon tallenteen, radan ja pisteet. */
@@ -24,7 +24,7 @@ export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, ea
   const barriers = groundOf(track, level.ride);
   const race = createRace(track, driver.ride ?? undefined);
   const recorder = createRecorder();
-  recorder.begin({ level: level.id, car: driver.id, ...(driver.ride && { flies: true }) }, vehicle, engine);
+  recorder.begin({ level: level.id, car: driver.id, ...aboutRide(driver.ride) }, vehicle, engine);
   let index = 0;
   while (!race.finished && race.time < seconds) {
     index = nearestSample(samples, vehicle.x, vehicle.z, index, 10);

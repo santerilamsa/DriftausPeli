@@ -17,7 +17,7 @@ function layer(random, columns, rows) {
 }
 
 /** Korkeuskartta tekstuuriksi: RG = kaltevuus, B = korkeus ja A = toinen kartta. steep kertoo, mikä kaltevuus on täysi arvo. */
-function toRelief(height, extra, width, tall, steep) {
+export function toRelief(height, extra, width, tall, steep) {
   const data = new Uint8Array(width * tall * 4);
   const byte = (value) => Math.min(Math.max(value * 255, 0), 255);
   for (let y = 0; y < tall; y++) {

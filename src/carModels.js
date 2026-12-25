@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeFinishes, readFinish } from './finishMerge.js';
 import { rideOf } from './rides.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
@@ -21,7 +22,20 @@ const SNOWY_MIRRORS = {
 const SHADOW_MATERIALS = new Set(['paint', 'glass', 'rubber']);
 const RIDE_SHADOW_MATERIALS = new Set([...SHADOW_MATERIALS, 'jacket', 'pants', 'helmet', 'interior']);
 const SNOWY_MATERIALS = new Set(['paint', 'stripe', 'trim', 'plate', 'steel', 'interior', 'rubber', 'pants', 'boot', 'pack']);
+const CLEAN_MATERIALS = new Set(['helmet', 'stripe', 'goggle', 'trim.001']); // kypärä, lasit ja hihnat pysyvät puhtaina
 const HEAD_GLOW = 0.8;
+/** Muiden ajoneuvojen kuin autojen pinta: heijastukset, likaantuvat ja varjon heittävät materiaalit ja lika. */
+const RIDE_LOOKS = {
+  kelkka: { mirrors: SNOWY_MIRRORS, dirty: SNOWY_MATERIALS, shadow: RIDE_SHADOW_MATERIALS, addDirt: addSnowDust },
+  motocross: {
+    mirrors: { paint: { facing: 0.03, gloss: 0.42, tone: 1.1 }, plate: { facing: 0.03, gloss: 0.35 } },
+    dirty: new Set(['paint', 'plate', 'muddy']),
+    shadow: new Set(['paint', 'muddy', 'clean']),
+    // Pyörässä on paljon pieniä osia eri materiaaleista. Vain peilaavat muovit piirretään erikseen.
+    merge: (name) => (name === 'paint' || name === 'plate' ? null : CLEAN_MATERIALS.has(name) ? 'clean' : 'muddy'),
+    addDirt: addMud,
+  },
+};
 
 function toEnvironment(renderer, studio, blur) {
   const generator = new THREE.PMREMGenerator(renderer);
@@ -159,6 +173,35 @@ function addSnowDust(material, noise) {
   material.customProgramCacheKey = () => 'snow-dust';
 }
 
+/** Savinen roiske: paksu alhaalla ja takana, ohut pöly kaikkialla. Kuivunut reuna on vaaleampi kuin tuore muta. */
+function addMud(material, noise) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.dirtNoise = { value: noise };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying float vTop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;\nvTop = normal.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying float vTop;\nuniform sampler2D dirtNoise;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float clumps = texture2D(dirtNoise, vec2(vBody.z + vBody.x * 0.7, vBody.y) * 0.62).g;
+        float specks = texture2D(dirtNoise, vec2(vBody.z - vBody.x, vBody.y * 1.1) * 2.9).r;
+        float fine = texture2D(dirtNoise, vec2(vBody.z + vBody.x, vBody.y) * 7.3).r;
+        float low = smoothstep(1.0, 0.25, vBody.y);
+        float behind = smoothstep(0.1, 0.9, vBody.z) * smoothstep(1.35, 0.6, vBody.y);
+        float thick = 0.62 * low + 0.42 * behind + 0.12;
+        float splat = smoothstep(0.60, 0.74, thick * 0.62 + 0.52 * clumps + 0.34 * specks - 0.06);
+        float dots = smoothstep(0.70, 0.78, fine + 0.22 * thick) * 0.8;
+        float film = 0.10 + 0.22 * low + 0.10 * smoothstep(0.4, 1.0, vTop);
+        float dirt = clamp(max(max(splat * 0.92, dots * (0.25 + thick)), film), 0.0, 0.94);
+        vec3 mud = mix(vec3(0.115, 0.066, 0.036), vec3(0.27, 0.175, 0.105), smoothstep(0.35, 0.75, specks * 0.6 + fine * 0.5 - 0.25 * splat));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mud, dirt);
+      `)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, dirt);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - dirt;');
+  };
+  material.customProgramCacheKey = () => 'mud';
+}
+
 /** Mallin kopio. Kuljettajan iho tarvitsee omat luunsa. */
 const copy = (model) => (model.userData.skinned ? cloneSkinned(model) : model.clone());
 
@@ -191,6 +234,9 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
   async function load(id) {
     const { scene: model } = await loader.loadAsync(modelUrl(id));
     const riding = Boolean(rideOf(id));
+    const look = RIDE_LOOKS[id] ?? { mirrors: MIRRORS, dirty: DIRTY_MATERIALS, shadow: SHADOW_MATERIALS, addDirt };
+    const merged = look.merge ? mergeFinishes(model, look.merge) : null;
+    let lit = false; // onko mallissa ajovalot
     model.traverse((object) => {
       if (object.isSkinnedMesh) {
         model.userData.skinned = true;
@@ -198,6 +244,7 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
       }
       if (!object.isMesh) return;
       const { material } = object;
+      lit ||= material.name === 'head';
       material.envMap = envMap;
       mirrors.add(material);
       if (material.name === 'paint') {
@@ -206,24 +253,25 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
       material.userData.shine ??= material.name === 'paint' ? 1 : material.envMapIntensity;
       material.envMapIntensity = shineOf(material);
       if (material.name === 'tail') material.emissive.setRGB(1, 0, 0.004); // kirkas punainen haalistuisi sävytyksessä oranssiksi
-      const dirty = (riding ? SNOWY_MATERIALS : DIRTY_MATERIALS).has(material.name);
+      const dirty = look.dirty.has(material.name);
       if (dirty && !material.userData.dirty) {
         material.userData.dirty = true;
-        (riding ? addSnowDust : addDirt)(material, noise);
+        look.addDirt(material, noise);
       }
-      if (MIRRORS[material.name] && !material.userData.mirror) {
+      if (look.mirrors[material.name] && !material.userData.mirror) {
         material.userData.mirror = true;
-        surroundings.apply(material, { ...(riding ? SNOWY_MIRRORS : MIRRORS)[material.name], dirty });
+        surroundings.apply(material, { ...look.mirrors[material.name], dirty });
       }
       // Vain isot pinnat heittävät varjon: pikkuosat eivät näy varjossa mutta hidastaisivat piirtoa.
-      object.castShadow = (riding ? RIDE_SHADOW_MATERIALS : SHADOW_MATERIALS).has(material.name);
+      object.castShadow = look.shadow.has(material.name);
       if (material.transparent) {
         material.depthWrite = false;
         material.side = THREE.FrontSide; // taaempi lasi jää piirtämättä
       }
     });
+    merged?.forEach(readFinish);
     prepare(model);
-    model.getObjectByName('Body').add(...createHeadGlow(headGlow, model, riding));
+    if (lit) model.getObjectByName('Body').add(...createHeadGlow(headGlow, model, riding));
     return model;
   }
 
@@ -252,7 +300,7 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
     get,
     copy,
 
-    /** Uusi auto. Vain takavalojen materiaali on sen oma, koska jarruvalot syttyvät jokaisessa autossa erikseen. */
+    /** Uusi auto. Vain takavalojen materiaali on sen oma, koska jarruvalot syttyvät jokaisessa autossa erikseen. Pyörällä valoja ei ole, ja tail on null. */
     async create(id) {
       const model = copy(await get(id));
       let tail = null;
@@ -261,8 +309,10 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
         tail ??= copyMaterial(object.material);
         object.material = tail;
       });
-      mirrors.add(tail);
-      tail.envMap = envMap;
+      if (tail) {
+        mirrors.add(tail);
+        tail.envMap = envMap;
+      }
       return { model, tail };
     },
 

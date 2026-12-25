@@ -1,4 +1,4 @@
-"""Yhteiset muotoilun apufunktiot ajoneuvoille, joissa on kuljettaja (sled.py). Autoilla on omansa (car.py)."""
+"""Yhteiset muotoilun apufunktiot ajoneuvoille, joissa on kuljettaja (sled.py, bike.py). Autoilla on omansa (car.py)."""
 import math
 import os
 import sys
@@ -207,7 +207,7 @@ def export(path):
     )
 
 
-VIEWS = {'front': (-3.0, 3.9, 1.5), 'rear': (2.2, -4.0, 1.9), 'side': (5.4, 0.0, 1.1), 'top': (-2.0, 3.0, 3.6), 'back': (0.0, -4.6, 1.9), 'face': (-1.0, 1.9, 1.7)}
+VIEWS = {'front': (-3.0, 3.9, 1.5), 'rear': (2.2, -4.0, 1.9), 'side': (5.4, 0.0, 1.1), 'left': (-5.4, 0.0, 1.1), 'top': (-2.0, 3.0, 3.6), 'back': (0.0, -4.6, 1.9), 'face': (-1.0, 1.9, 1.7)}
 
 
 def preview(folder, target=(0, 0, 0.75)):

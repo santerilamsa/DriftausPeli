@@ -172,8 +172,8 @@ export const FELL_MODELS = {
     box([0.4, 0.26, 0.03], [0, 0.4, 1.46], 0x26282b, { rx: -0.2 }), box([0.24, 0.05, 0.03], [0, 0.72, 1.38], 0x6d0f0c), ...[-0.12, 0.12].map((x) => blob([0.09, 0.05, 0.05], [x, 0.66, -1.36], 0xb8c0c8)),
   ],
   /** Talvipukuinen ihminen katsoo suuntaan +z. color on takin väri. */
-  visitor: (color) => {
-    const [pants, boots, skin, hat] = [0x30353e, 0x24262a, 0xb98a70, 0x2b3038];
+  visitor: (color, { pants = 0x30353e, hat = 0x2b3038, pom = true } = {}) => {
+    const [boots, skin] = [0x24262a, 0xb98a70];
     return [
       ...[-0.11, 0.11].flatMap((x, i) => [
         tube([0.095, 0.075, 0.8], [x, 0.5, i ? 0.03 : -0.02], pants, { sides: 9 }), blob([0.07, 0.08, 0.14], [x, 0.06, 0.04], boots), tube([0.085, 0.085, 0.2], [x, 0.2, 0.01], boots, { sides: 9 }),
@@ -183,7 +183,7 @@ export const FELL_MODELS = {
         tube([0.072, 0.062, 0.34], [0, 0, 0], color, { sides: 8 }).rotateZ(side * 0.22).translate(side * 0.275, 1.24, 0),
         tube([0.06, 0.05, 0.3], [0, 0, 0], color, { sides: 8 }).rotateX(-0.75).translate(side * 0.295, 0.99, 0.09), blob([0.052, 0.062, 0.06], [side * 0.285, 0.87, 0.2], boots),
       ]),
-      tube([0.08, 0.1, 0.1], [0, 1.49, 0], hat, { sides: 9 }), blob([0.092, 0.115, 0.1], [0, 1.61, 0.012], skin), blob([0.112, 0.1, 0.115], [0, 1.675, -0.008], hat), blob([0.035, 0.035, 0.035], [0, 1.79, -0.01], 0xd8dce0),
+      tube([0.08, 0.1, 0.1], [0, 1.49, 0], hat, { sides: 9 }), blob([0.092, 0.115, 0.1], [0, 1.61, 0.012], skin), blob([0.112, 0.1, 0.115], [0, 1.675, -0.008], hat), ...(pom ? [blob([0.035, 0.035, 0.035], [0, 1.79, -0.01], 0xd8dce0)] : [blob([0.075, 0.016, 0.085], [0, 1.665, 0.12], hat)]),
     ];
   },
 };

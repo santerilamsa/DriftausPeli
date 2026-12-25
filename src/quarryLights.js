@@ -13,7 +13,7 @@ export const isWarm = (n) => n % 3 === 1;
  * Hehkut: valonheittimien ympärillä pölyinen kehä ja tähtimäiset säteet, kaukana kylän ikkunat. Kaikki ovat yksi piirtokutsu.
  * lights: { x, y, z, color, power, size, rays }. rays 0…1 on säteiden voimakkuus, ja kaukainen valo ei kutistu olemattomiin.
  */
-function createHalos(lights) {
+export function createHalos(lights) {
   const material = new THREE.ShaderMaterial({
     uniforms: { map: { value: createGlowTexture() } },
     vertexShader: /* glsl */ `

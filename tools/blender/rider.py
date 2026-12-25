@@ -1,4 +1,4 @@
-"""Kuljettaja ajopuvussa, kypärässä ja ajolaseissa. Sama kuljettaja käy kelkkaan ja muihin ajoneuvoihin.
+"""Kuljettaja ajopuvussa, kypärässä ja ajolaseissa. Sama kuljettaja käy kelkkaan ja muihin ajoneuvoihin: kit valitsee varusteet.
 
 build_rider saa nivelten paikat ajoasennossa (pose) ja palauttaa yhden kappaleen, joka on kiinni luissa. Luut eivät ole
 toistensa sisällä: peli laskee jokaisen paikan itse (src/riderPose.js), joten kädet pysyvät ohjaustangossa ja jalat
@@ -35,6 +35,19 @@ def materials(accent):
     }
 
 
+def moto_materials(accent):
+    """Crossivarusteet: vaalea ajopaita, tummat housut, rintapanssari ja vaaleat saappaat."""
+    m = materials(accent)
+    m.update({
+        'jacket': s.material('jersey', (0.50, 0.51, 0.52), 0.85),
+        'pale': s.material('sleeve', (0.020, 0.022, 0.026), 0.85),
+        'boot': s.material('mxboot', (0.52, 0.52, 0.51), 0.55),
+        'armour': s.material('armour', (0.030, 0.032, 0.036), 0.42),
+        'shield': s.material('shield', (0.66, 0.67, 0.68), 0.38),
+    })
+    return m
+
+
 def limb(points, radii, mat):
     path = s.bend(points, 7)
     count = len(path) - 1
@@ -63,7 +76,7 @@ def segment_distance(p, a, b):
     return (p - a - along * t).length, t
 
 
-def build_suit(j, m):
+def build_suit(j, m, shin=(0.083, 0.086, 0.080)):
     """Puku yhtenä pintana: kapselit sulautetaan yhteen, ja kankaaseen tulee poimuja nivelten kohdalle."""
     mat = m['jacket']
     back = math.atan2(j['neck'].y - j['waist'].y, j['neck'].z - j['waist'].z)
@@ -80,7 +93,7 @@ def build_suit(j, m):
         parts += limb([j['shoulder' + side], j['elbow' + side]], [0.083, 0.070, 0.063], mat)
         parts += limb([j['elbow' + side], j['wrist' + side]], [0.063, 0.058, 0.050], mat)
         parts += limb([j['hip' + side], j['knee' + side]], [0.118, 0.104, 0.083], mat)
-        parts += limb([j['knee' + side], j['ankle' + side]], [0.083, 0.086, 0.080], mat)
+        parts += limb([j['knee' + side], j['ankle' + side]], list(shin), mat)
     suit = s.join(parts, 'suit')
     s.modify(suit, 'REMESH', mode='VOXEL', voxel_size=0.0115, use_smooth_shade=True)
     s.modify(suit, 'SMOOTH', factor=0.5, iterations=5)
@@ -106,7 +119,7 @@ def build_suit(j, m):
     return suit
 
 
-def cut(suit, planes):
+def cut(suit, planes, snap=0.002):
     """Leikkaa puvun värien rajoihin suorat saumat. planes: [(piste, normaali, lähin nivelväli tai None)]."""
     bm = bmesh.new()
     bm.from_mesh(suit.data)
@@ -115,7 +128,7 @@ def cut(suit, planes):
         near = set(faces)
         edges = {e for f in near for e in f.edges}
         verts = {v for f in near for v in f.verts}
-        bmesh.ops.bisect_plane(bm, geom=[*verts, *edges, *faces], plane_co=point, plane_no=normal, dist=0.002)
+        bmesh.ops.bisect_plane(bm, geom=[*verts, *edges, *faces], plane_co=point, plane_no=normal, dist=snap)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     bm.to_mesh(suit.data)
     bm.free()
@@ -158,7 +171,44 @@ def dress(suit, j, m):
     return suit
 
 
-def build_helmet(j, m):
+def dress_moto(suit, j, m):
+    """Crossipuvun värit: värillinen hartiaosa ja hihansuu, vaalea paita ja tummat housut. Jokainen raja on leikattu sauma."""
+    suit.data.materials.clear()
+    order = ['jacket', 'accent', 'pale', 'pants']
+    for name in order:
+        suit.data.materials.append(m[name])
+    up = (j['neck'] - j['waist']).normalized()
+    belt = Vector((0, -0.42, 1)).normalized()  # vyötärö nousee edessä, jottei paita valu reisille
+    planes = [(j['waist'] + up * h, up, None) for h in (0.215, 0.195)] + [(j['waist'] - belt * 0.075, belt, None)]
+    bands = {}
+    for side in 'LR':
+        for a, b, places in (('shoulder', 'elbow', (0.52, 0.60)), ('elbow', 'wrist', (0.55, 0.62)), ('hip', 'knee', (0.55, 0.66))):
+            bands[a + side] = (j[a + side], j[b + side], places)
+            planes += [(j[a + side].lerp(j[b + side], t), (j[b + side] - j[a + side]).normalized(), (j[a + side], j[b + side])) for t in places]
+    cut(suit, planes, 1e-5)
+    for poly in suit.data.polygons:
+        p = poly.center
+        low_ = (p - j['waist']).dot(belt)
+        height = (p - j['waist']).dot(up)
+        near = {name: segment_distance(p, a, b) for name, (a, b, _) in bands.items()}
+        limb_ = min(near, key=lambda name: near[name][0])
+        distance, t = near[limb_]
+        shins = min(segment_distance(p, j['knee' + side], j['ankle' + side])[0] for side in 'LR')
+        body = segment_distance(p, j['pelvis'], j['neck'])[0]
+        low, high = bands[limb_][2]
+        if limb_[:-1] == 'shoulder' and distance < 0.11 and distance < body:
+            name = 'accent' if t < low else 'pale' if t < high else 'jacket'
+        elif limb_[:-1] == 'elbow' and distance < 0.10:
+            name = 'jacket' if t < low else 'accent' if t < high else 'pale'
+        elif low_ < -0.075 or shins < 0.1:
+            name = 'accent' if limb_[:-1] == 'hip' and distance < 0.14 and low < t < high else 'pants'
+        else:
+            name = 'accent' if height > 0.215 else 'pale' if height > 0.195 else 'jacket'
+        poly.material_index = order.index(name)
+    return suit
+
+
+def build_helmet(j, m, crisp=False):
     """Umpinainen kelkkakypärä: kuori, leukasuoja, lippa, ajolasit ja hihna."""
     c = j['neck'].lerp(j['crown'], 0.62)
     parts = []
@@ -172,6 +222,11 @@ def build_helmet(j, m):
         if z < -0.09:
             v.co.z = -0.09 + (z + 0.09) * 0.35
         v.co.y -= 0.014 * max(0, -y / 0.156) * max(0, 1 - abs(z) / 0.1)
+    if crisp:
+        slope = 0.035
+        cut(shell, [(Vector((way * edge, 0, 0)), Vector((way, 0, slope)), None) for way in (-1, 1) for edge in (0.0342, 0.0662)]
+            + [(Vector((x, 0, 0)), Vector((1, 0, 0)), None) for x in (-0.010, 0.010)]
+            + [(Vector((0, 0, z)), Vector((0, 0, 1)), None) for z in (-0.020, -0.035)] + [(Vector((0, 0.02, 0)), Vector((0, 1, 0)), None)])
     crest = [p for p in shell.data.polygons]
     shell.data.materials.append(m['shell'])
     shell.data.materials.append(m['dark'])
@@ -260,7 +315,105 @@ def build_pack(j, m, suit):
     return s.smooth(s.join([pack, *straps], 'pack'), 40)
 
 
-def build_boot(j, side, m):
+def build_armour(j, m, suit):
+    """Rintapanssari: kilvet rinnassa ja selässä sekä olkapääkupit puvun pinnan muodossa."""
+    up = (j['neck'] - j['waist']).normalized()
+    behind = Vector((0, -up.z, up.y)).normalized()
+    surface = BVHTree.FromObject(suit, bpy.context.evaluated_depsgraph_get())
+    height = (j['neck'] - j['waist']).length
+
+    def on_suit(x, t, way, lift):
+        """Piste puvun pinnalla: x sivulle, t vyötäröltä kaulaan 0…1 ja way selkä (1) tai rinta (-1)."""
+        start = j['waist'] + up * (height * t) + Vector((x, 0, 0)) + behind * way * 0.5
+        place, normal, _, _ = surface.ray_cast(start, -behind * way)
+        if place is None:
+            place, normal, _, _ = surface.find_nearest(start - behind * way * 0.4)
+        return place + (normal * 0.5 + behind * way * 0.5) * lift
+
+    def plate(outline, way, lift, mat, rings=(1, 0.9, 0.6, 0.3)):
+        edge = [(p.x, p.y) for p in s.bend([(a, b, 0) for a, b in [*outline, outline[0]]], 5)[:-1]]
+        cx, ct = sum(p[0] for p in edge) / len(edge), sum(p[1] for p in edge) / len(edge)
+        n = len(edge)
+        verts = []
+        for k, h in ((1, 0.001), *[(k, lift if k < 1 else lift * 0.75) for k in rings]):
+            verts += [on_suit(cx + (x - cx) * k, ct + (t - ct) * k, way, h) for x, t in edge]
+        faces = [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i) for r in range(len(rings)) for i in range(n)]
+        verts.append(on_suit(cx, ct, way, lift))
+        faces += [(len(rings) * n + i, len(rings) * n + (i + 1) % n, len(verts) - 1) for i in range(n)]
+        obj = s.outward(s.mesh_object('shield', verts, faces, mat))
+        if sum((p.normal.dot(behind) * way) for p in obj.data.polygons) < 0:
+            obj.data.flip_normals()
+        return obj
+    wide = [(-0.075, 0.92), (0.075, 0.92), (0.135, 0.74), (0.128, 0.42), (0.085, 0.24), (-0.085, 0.24), (-0.128, 0.42), (-0.135, 0.74)]
+    parts = [plate(wide, way, 0.022, m['armour']) for way in (-1, 1)]
+    parts.append(plate([(-0.052, 0.86), (0.052, 0.86), (0.100, 0.72), (0.092, 0.50), (-0.092, 0.50), (-0.100, 0.72)], 1, 0.031, m['shield']))
+    parts.append(plate([(-0.050, 0.42), (0.050, 0.42), (0.038, 0.28), (-0.038, 0.28)], 1, 0.030, m['accent']))
+    for way in (-1, 1):
+        parts.append(plate([(way * 0.022, 0.84), (way * 0.070, 0.82), (way * 0.108, 0.68), (way * 0.090, 0.46), (way * 0.022, 0.42)], -1, 0.030, m['shield']))
+    number = s.lettering('73', 0.115, (0, 0, 0), 1, 0.0, m['armour'])
+    for v in number.data.vertices:
+        v.co = on_suit(v.co.y, 0.60 + v.co.z / height, 1, 0.0325 + v.co.x)
+    parts.append(number)
+    for side in 'LR':
+        way = 1 if side == 'R' else -1
+        # Olkapääkuppi ja kilvet yhdistävät hihnat
+        shoulder = j['shoulder' + side]
+        cup = s.ball('cup', (0, 0, 0), (0.074, 0.094, 0.060), m['armour'], 20, 12)
+        for v in cup.data.vertices:
+            v.co.z = max(v.co.z, -0.018)
+        cup.data.transform(Matrix.Translation(shoulder + Vector((way * 0.020, 0, 0.036))) @ Matrix.Rotation(way * math.radians(24), 4, 'Y'))
+        parts.append(cup)
+        trim = s.ball('trim', (0, 0, 0), (0.052, 0.066, 0.012), m['shield'], 16, 8)
+        trim.data.transform(Matrix.Translation(shoulder + Vector((way * 0.038, 0, 0.090))) @ Matrix.Rotation(way * math.radians(24), 4, 'Y'))
+        parts.append(trim)
+        for t in (0.36, 0.52):
+            points = []
+            for k in range(9):
+                a = math.radians(-70 + 140 * k / 8)
+                # Säde lähtee vartalon sisältä, jottei se osu käsivarteen.
+                start = j['waist'] + up * (height * t)
+                place, normal, _, _ = surface.ray_cast(start, Vector((way * math.cos(a), 0, 0)) + behind * math.sin(a))
+                points.append((place, normal) if place else (points[-1] if points else (shoulder, Vector((way, 0, 0)))))
+            parts.append(s.loft('band', [[p - up * 0.012, p + n * 0.012 - up * 0.012, p + n * 0.012 + up * 0.012, p + up * 0.012] for p, n in points], m['dark']))
+    return s.smooth(s.join(parts, 'armour'), 38)
+
+
+def build_shaft(j, side, m):
+    """Crossisaappaan varsi polven alle asti: säärilevy, soljet ja pohkeen tuki. Liikkuu säären mukana."""
+    ankle, knee = j['ankle' + side], j['knee' + side]
+    way = 1 if side == 'R' else -1
+    up = (knee - ankle).normalized()
+    ahead = Vector((0, up.z, -up.y)).normalized()
+    out = up.cross(ahead).normalized()
+    if out.x * way < 0:
+        out = -out
+    length = (knee - ankle).length
+
+    def ring(t, wide, deep, shift=0.0, a0=0, a1=360, n=20, grow=0.0):
+        c = ankle + up * (length * t) + ahead * shift
+        return [c + out * ((wide + grow) * math.cos(math.radians(a0 + (a1 - a0) * k / n))) + ahead * ((deep + grow) * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n if a1 - a0 == 360 else n + 1)]
+    shape = ((-0.08, 0.054, 0.064, 0.004), (0.06, 0.058, 0.066, 0.0), (0.22, 0.066, 0.073, -0.004), (0.45, 0.076, 0.083, -0.008), (0.66, 0.083, 0.088, -0.006), (0.74, 0.086, 0.090, -0.004))
+    parts = [s.loft('shaft', [ring(t, w, d, h) for t, w, d, h in shape], m['boot'])]
+
+    def shell(from_, to, a0, a1, grow, mat):
+        rows = []
+        for t, w, d, h in shape:
+            if from_ <= t <= to:
+                front = ring(t, w, d, h, a0, a1, 12, grow)
+                rows.append(front + ring(t, w, d, h, a0, a1, 12, 0.001)[::-1])
+        return s.loft('shell', rows, mat)
+    parts.append(shell(0.06, 0.70, 38, 142, 0.010, m['shield']))
+    parts.append(shell(0.20, 0.50, 205, 335, 0.007, m['dark']))
+    for t in (0.12, 0.34, 0.56):
+        w, d = next((w, d) for tt, w, d, _ in shape if tt >= t)
+        rows = [ring(t + dt, w, d, -0.004, -75, 60, 10, 0.013) + ring(t + dt, w, d, -0.004, -75, 60, 10, 0.004)[::-1] for dt in (-0.022, 0.022)]
+        parts.append(s.loft('strap', rows, m['accent']))
+        place = ankle + up * (length * t) + out * (w + 0.013)
+        parts.append(s.box('buckle', place, (0.012, 0.034, 0.024), m['dark'], 0.003))
+    return s.smooth(s.join(parts, 'shaft'), 42)
+
+
+def build_boot(j, side, m, tall=False):
     ankle, toe = j['ankle' + side], j['toe' + side]
     ahead = Vector((toe.x - ankle.x, toe.y - ankle.y, 0)).normalized()
     out = Vector((ahead.y, -ahead.x, 0))
@@ -270,6 +423,17 @@ def build_boot(j, side, m):
         middle = Vector((ankle.x, ankle.y, sole)) + ahead * d
         rings.append([middle + out * (w * x) + Vector((0, 0, h)) for x, h in ((-1.05, 0), (1.05, 0), (1.10, 0.026), (0.98, 0.032), (0.92, top * 0.72), (0.5, top), (-0.5, top), (-0.92, top * 0.72), (-0.98, 0.032), (-1.10, 0.026))])
     boot = s.bevel(s.loft('boot', rings, m['boot']), 0.007, 2, 40)
+    if tall:
+        # Kova kärki, musta pohja ja soljen hihna jalkapöydällä: varsi on oma kappaleensa
+        middle = Vector((ankle.x, ankle.y, sole))
+        tread = s.loft('sole', [[middle + ahead * d + out * (w * x) + Vector((0, 0, h)) for x, h in ((-1, -0.006), (1, -0.006), (1.04, 0.022), (-1.04, 0.022))] for d, w in ((-0.118, 0.044), (-0.06, 0.056), (0.12, 0.062), (0.205, 0.054), (0.238, 0.030))], m['dark'])
+        toecap = s.ball('toecap', (0, 0, 0), (0.056, 0.074, 0.050), m['shield'], 18, 10)
+        for v in toecap.data.vertices:
+            v.co.z = max(v.co.z, -0.020)
+        toecap.data.transform(Matrix.Translation(middle + ahead * 0.170 + Vector((0, 0, 0.038))) @ Matrix.Rotation(-math.atan2(ahead.x, ahead.y), 4, 'Z'))
+        belt = s.loft('belt', [[middle + ahead * (0.052 + dd) + out * (0.060 * math.cos(a)) + Vector((0, 0, 0.040 + 0.108 * math.sin(a) * (1 - 1.6 * dd))) for a in [math.radians(180 * k / 12) for k in range(13)]] for dd in (-0.016, 0.016)], m['accent'], caps=False, closed=False)
+        s.modify(belt, 'SOLIDIFY', thickness=0.006, offset=1)
+        return s.smooth(s.join([boot, tread, toecap, belt], 'boot'), 45)
     cuff = s.tube('cuff', s.bend([j['ankle' + side] + Vector((0, 0, -0.02)), j['ankle' + side].lerp(j['knee' + side], 0.32)], 4), lambda t: 0.076 + 0.012 * t, m['boot'], 16)
     strap = s.tube('buckle', s.bend([j['ankle' + side].lerp(j['knee' + side], 0.10), j['ankle' + side].lerp(j['knee' + side], 0.17)], 3), 0.084, m['accent'], 16)
     return s.smooth(s.join([boot, cuff, strap], 'boot'), 45)
@@ -327,15 +491,19 @@ def bind(parts, j):
     return rig, rider
 
 
-def build_rider(pose, accent):
+def build_rider(pose, accent, kit='snow'):
+    """kit on varustus: 'snow' kelkkapuku ja lumivyöryreppu tai 'moto' ajopaita, rintapanssari ja crossisaappaat."""
     j = {name: Vector(place) for name, place in pose.items()}
-    m = materials(accent)
-    suit = build_suit(j, m)
+    moto = kit == 'moto'
+    m = moto_materials(accent) if moto else materials(accent)
+    suit = build_suit(j, m, (0.080, 0.062, 0.046)) if moto else build_suit(j, m)  # lahkeet ovat saappaiden sisällä
     s.modify(suit, 'DECIMATE', ratio=0.4)
-    dress(suit, j, m)
+    (dress_moto if moto else dress)(suit, j, m)
     for poly in suit.data.polygons:
         poly.use_smooth = True
-    parts = [(suit, None), (build_helmet(j, m), 'Head'), (build_pack(j, m, suit), 'Torso')]
+    parts = [(suit, None), (build_helmet(j, m, moto), 'Head'), (build_armour(j, m, suit) if moto else build_pack(j, m, suit), 'Torso')]
     for side in 'LR':
-        parts += [(build_boot(j, side, m), 'Foot' + side), (build_glove(j, side, m), 'Hand' + side)]
+        parts += [(build_boot(j, side, m, moto), 'Foot' + side), (build_glove(j, side, m), 'Hand' + side)]
+        if moto:
+            parts.append((build_shaft(j, side, m), 'Shin' + side))
     return bind(parts, j)

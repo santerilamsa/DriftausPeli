@@ -24,7 +24,7 @@ export function createCar(models) {
 
   async function load(id) {
     const { model, tail } = await models.create(id);
-    return { model, tail, tailIntensity: tail.emissiveIntensity * TAIL_POWER, rig: rigOf(id), ...rigOf(id).find(model) };
+    return { model, tail, tailIntensity: tail ? tail.emissiveIntensity * TAIL_POWER : 0, rig: rigOf(id), ...rigOf(id).find(model) };
   }
 
   /** Varjon ja valojen paikat vaihtuvat, kun ajoneuvolaji vaihtuu. */
@@ -63,7 +63,7 @@ export function createCar(models) {
     rig.place(car, vehicle);
     if (!parts) return;
     brakeLight += ((braking ? 1 : 0) - brakeLight) * 0.35;
-    parts.tail.emissiveIntensity = parts.tailIntensity * (1 + 1.6 * brakeLight);
+    if (parts.tail) parts.tail.emissiveIntensity = parts.tailIntensity * (1 + 1.6 * brakeLight);
     tailGlow.set(1 + 0.8 * brakeLight);
     rig.pose(parts, vehicle);
     if (rig.ground) shadow.material.opacity = rig.ground(vehicle);
