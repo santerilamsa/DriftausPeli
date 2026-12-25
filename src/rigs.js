@@ -38,6 +38,16 @@ function findSled(model) {
 }
 
 const spin = new THREE.Quaternion();
+const up = new THREE.Vector3();
+/** Takavoltti pyörii ajoneuvon ja kuljettajan yhteisen keskikohdan (middle, m) ympäri. */
+function flipOver(object, { flipX = 0, flipY = 1 }, middle) {
+  if (flipY > 0.9999) return;
+  up.set(0, middle, 0).applyQuaternion(object.quaternion);
+  object.position.add(up);
+  object.rotateX(Math.atan2(flipX, flipY));
+  up.set(0, middle, 0).applyQuaternion(object.quaternion);
+  object.position.sub(up);
+}
 const [AXIS_X, AXIS_Y, AXIS_Z] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 
 /** Kelkka: runko joustaa ja kallistuu, sukset seuraavat maata ja kuljettaja tekee työtä painollaan. */
@@ -80,7 +90,8 @@ function poseSled(parts, sled) {
   // Kuljettaja nousee seisomaan ilmassa ja kovassa menossa epätasaisella, ja jalat ottavat alastulon vastaan.
   const hit = clamp((sled.landing ?? 0) / 9, 0, 1);
   const stand = Math.max(flying, 0.45 * clamp(Math.abs(sled.driftAngle) * 1.6, 0, 1), 0.5 * clamp((sled.powder ?? 0) * speed / 14, 0, 1));
-  const crouch = Math.max(hit, clamp(-squat / 0.2, 0, 1) * 0.6);
+  const flipping = 1 - smoothstep(sled.flipY ?? 1, -0.2, 0.9); // voltissa kuljettaja painautuu kelkkaan
+  const crouch = Math.max(hit, clamp(-squat / 0.2, 0, 1) * 0.6, 0.8 * flipping);
   pose.rise += (lerp(stand * 0.27, 0.02, crouch) - pose.rise) * ease(crouch > 0.3 ? 16 : 7);
   const wanted = clamp(-roll * 0.021 + sled.driftAngle * 0.05, -0.27, 0.27); // paino mutkan sisäpuolelle
   pose.shift += (wanted - pose.shift) * ease(7);
@@ -103,7 +114,10 @@ const SLED = {
   place(object, sled) {
     // Irtolumessa kelkka uppoaa hieman.
     object.position.set(sled.x, sled.y - 0.09 * (sled.powder ?? 0) * (sled.air > 0 ? 0 : 1), sled.z);
-    object.rotation.set(Math.atan(sled.climb), sled.heading, -Math.atan(sled.bank));
+    const { whip = 0 } = sled;
+    // Whipissä perä heittää sivulle ja kelkka kallistuu samalla kyljelleen.
+    object.rotation.set(Math.atan(sled.climb), sled.heading + whip, -Math.atan(sled.bank) + whip * 0.55);
+    flipOver(object, sled, 0.8);
   },
   pose: poseSled,
   tailLights: [-0.05, 0.05].map((x) => new THREE.Vector3(x, 0.804, 1.09)),
@@ -310,7 +324,6 @@ function poseSurf(parts, surf) {
 }
 
 const MIDDLE = 0.75; // m; surffaajan keskikohta laudasta
-const up = new THREE.Vector3();
 const SURF = {
   find: findSurf,
   place(object, surf) {
@@ -320,13 +333,7 @@ const SURF = {
     const [climb, bank] = [Math.atan(surf.climb), Math.atan(surf.bank)];
     object.rotation.set(climb * spinY + bank * spinX, surf.heading + Math.atan2(spinX, spinY), climb * spinX - bank * spinY);
     // Voltti pyörii vartalon keskikohdan ympäri eikä laudan.
-    const { flipX = 0, flipY = 1 } = surf;
-    if (flipY > 0.9999) return;
-    up.set(0, MIDDLE, 0).applyQuaternion(object.quaternion);
-    object.position.add(up);
-    object.rotateX(Math.atan2(flipX, flipY));
-    up.set(0, MIDDLE, 0).applyQuaternion(object.quaternion);
-    object.position.sub(up);
+    flipOver(object, surf, MIDDLE);
   },
   pose: poseSurf,
   tailLights: [],

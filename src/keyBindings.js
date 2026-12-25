@@ -1,7 +1,7 @@
 /** Näppäimet, jotka pelaaja voi vaihtaa. Tauko on aina Esc. */
 export const KEY_ACTIONS = [
   ['throttle', 'Kaasu'], ['brake', 'Jarru'], ['left', 'Vasemmalle'], ['right', 'Oikealle'],
-  ['handbrake', 'Käsijarru'], ['flip', 'Voltti (surffi)'], ['reset', 'Alkuun'], ['mute', 'Äänet pois'],
+  ['handbrake', 'Käsijarru'], ['flip', 'Voltti'], ['reset', 'Alkuun'], ['mute', 'Äänet pois'],
 ];
 export const SLOTS = 2; // näppäimiä toimintoa kohti
 const ADDED = ['flip']; // tallennuksissa, jotka on tehty ennen näitä toimintoja, ei ole niille näppäintä
