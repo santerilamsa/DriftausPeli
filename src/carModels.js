@@ -5,6 +5,7 @@ import { mergeFinishes, readFinish } from './finishMerge.js';
 import { rideOf } from './rides.js';
 
 const modelUrl = (id) => `${import.meta.env.BASE_URL}models/${id}.glb`;
+const LIGHT = '-kevyt'; // vastustajien harvennettu malli
 const DIRTY_MATERIALS = new Set(['paint', 'stripe', 'trim', 'plate', 'steel']);
 // Ympäristön heijastus: suoraan edestä katsottuna ja kirkkaus
 const MIRRORS = {
@@ -220,6 +221,41 @@ function copyMaterial(material) {
   return copy;
 }
 
+/** Vaihtaa mallin punaiset pinnat väriin paint: maalin ja kärkien väreissä olevat varusteet. Muodot pysyvät yhteisinä. */
+function repaint(model, paint) {
+  const color = new THREE.Color(paint);
+  const own = new Map();
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    if (/^(paint|stripe)/.test(object.material.name)) {
+      if (!own.has(object.material)) {
+        const painted = copyMaterial(object.material);
+        painted.color.copy(color);
+        own.set(object.material, painted);
+      }
+      object.material = own.get(object.material);
+      return;
+    }
+    const colors = object.geometry.getAttribute('color');
+    if (!object.material.vertexColors || !colors) return;
+    const changed = colors.clone();
+    let found = false;
+    for (let i = 0; i < colors.count; i++) {
+      const [r, g, b] = [colors.getX(i), colors.getY(i), colors.getZ(i)];
+      if (r < 0.2 || g > r * 0.12 || b > r * 0.12) continue;
+      found = true;
+      changed.setXYZ(i, (color.r * r) / 0.6, (color.g * r) / 0.6, (color.b * r) / 0.6);
+    }
+    if (!found) return;
+    const geometry = new THREE.BufferGeometry().setIndex(object.geometry.index);
+    for (const [name, attribute] of Object.entries(object.geometry.attributes)) geometry.setAttribute(name, name === 'color' ? changed : attribute);
+    geometry.boundingBox = object.geometry.boundingBox;
+    geometry.boundingSphere = object.geometry.boundingSphere;
+    object.geometry = geometry;
+  });
+  return own.values();
+}
+
 /**
  * Automallit. Jokainen malli ladataan kerran, ja kaikki autot käyttävät samoja geometrioita ja materiaaleja.
  * prepare lisää materiaaleihin kentän valot.
@@ -238,8 +274,9 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
   });
   const loaded = new Map();
 
-  async function load(id) {
-    const { scene: model } = await loader.loadAsync(modelUrl(id));
+  async function load(file) {
+    const id = file.replace(LIGHT, '');
+    const { scene: model } = await loader.loadAsync(modelUrl(file));
     const riding = Boolean(rideOf(id));
     const look = RIDE_LOOKS[id] ?? { mirrors: MIRRORS, dirty: DIRTY_MATERIALS, shadow: SHADOW_MATERIALS, addDirt };
     const merged = look.merge ? mergeFinishes(model, look.merge) : null;
@@ -307,9 +344,10 @@ export function createCarModels(renderer, noise, surroundings, prepare) {
     get,
     copy,
 
-    /** Uusi auto. Vain takavalojen materiaali on sen oma, koska jarruvalot syttyvät jokaisessa autossa erikseen. Pyörällä valoja ei ole, ja tail on null. */
-    async create(id) {
-      const model = copy(await get(id));
+    /** Uusi auto. Vain takavalojen materiaali on sen oma, koska jarruvalot syttyvät jokaisessa autossa erikseen. Pyörällä valoja ei ole, ja tail on null. light on kevyt malli ja paint sen väri. */
+    async create(id, { light = false, paint = null } = {}) {
+      const model = copy(await get(light ? id + LIGHT : id));
+      if (paint !== null) for (const material of repaint(model, paint)) mirrors.add(material);
       let tail = null;
       model.traverse((object) => {
         if (object.material?.name !== 'tail') return;

@@ -16,6 +16,9 @@ export function createReplay(recording, { track, level, camera, handling, spec }
     get finished() {
       return playback.time >= playback.duration;
     },
+    get time() {
+      return playback.time;
+    },
     advance: (dt) => playback.seek(playback.time + dt),
     aim: () => view.update(playback.vehicle, playback.time),
   };

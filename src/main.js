@@ -26,10 +26,12 @@ import { createProgress } from './progress.js';
 import { QUALITY } from './quality.js';
 import { createRace } from './race.js';
 import { resultOf } from './results.js';
-import { createRecorder } from './recording.js';
+import { createPlayback, createRecorder } from './recording.js';
 import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
 import { aboutRide, driverOf, rideOf } from './rides.js';
+import { createRivalBikes } from './rivalBikes.js';
+import { RIVALS, createRivals } from './rivals.js';
 import { createSettings } from './settings.js';
 import { createSkidMarks } from './skidMarks.js';
 import { createSmoke } from './smoke.js';
@@ -104,6 +106,10 @@ const pebbles = createPebbles();
 const wakes = new Map(); // muiden ajoneuvojen kuin autojen jäljet, tehdään vasta niiden kentällä
 let wake = null; // nykyisen ajoneuvon jäljet, autolla null
 let opponents = null; // muiden pelaajien autot, tehdään vasta moninpelissä
+let rivals = null; // crossin vastustajat (rivals.js) tai null
+let rivalBikes = null; // niiden pyörät, tehdään vasta crossissa
+let rivalReplays = [];
+const rivalRecorders = [];
 let smokeTheme;
 scene.add(skidMarks.object, smoke.object, pebbles.object);
 
@@ -167,6 +173,7 @@ sound.setTrack(world.track, level);
 let engine = driver.createEngine();
 
 const REPLAY_TAIL = 3; // s; uusinta näyttää vielä jarrutuksen maalin jälkeen
+const RIVAL_MEMORY = 300; // s; tätä pidemmän ajon uusinnassa ei ole vastustajia
 const recorder = createRecorder();
 const replayHint = createReplayHint();
 let replay = null; // käynnissä oleva uusinta; oikea auto odottaa sen ajan paikallaan
@@ -176,6 +183,7 @@ function captureSurroundings(count) {
   surroundings.work((visible) => {
     car.setVisible(visible);
     opponents?.setVisible(visible);
+    if (rivalBikes) rivalBikes.object.visible = visible && Boolean(rivals) && mode !== 'menu';
     headlights.setOn(visible && !world.day);
     smoke.object.visible = skidMarks.object.visible = visible;
     pebbles.setVisible(visible);
@@ -263,6 +271,8 @@ function restart(place = world.start) {
   race = createRace(world.track, driver.ride ?? undefined);
   engine = driver.createEngine();
   sound.setEngine(engine.spec);
+  rivals = driver.ride?.rivals && settings.get().rivals ? createRivals(level, world.track) : null;
+  if (!rivals) rivalBikes?.hide();
   beginRecording();
   showFrom(vehicle);
   chase.setView(driver.ride?.camera);
@@ -271,6 +281,10 @@ function restart(place = world.start) {
 
 function beginRecording() {
   recorder.begin({ level: level.id, car: driver.id, ...aboutRide(driver.ride) }, vehicle, engine);
+  rivals?.riders.forEach(({ bike, engine: motor }, i) => {
+    rivalRecorders[i] ??= createRecorder(RIVAL_MEMORY);
+    rivalRecorders[i].begin({ level: level.id, car: driver.id, ...aboutRide(driver.ride) }, bike, motor);
+  });
 }
 
 /** Näkymä alkaa puhtaana uudesta paikasta: vanhat jäljet ja savut poistuvat. */
@@ -348,9 +362,23 @@ async function buildLevel() {
   restart();
   // Ajoneuvolajin vaihtuessa kenttä on valmis vasta, kun myös uusi malli on ladattu.
   const { id } = driver;
+  if (driver.ride?.rivals && settings.get().rivals) await loadRivals(id);
   if (shownCar === id || (!driver.ride && !rideOf(shownCar))) return;
   await car.show(id);
   shownCar = id;
+}
+
+/** Vastustajien pyörät. Ilman niitä kentällä voi silti ajaa. */
+async function loadRivals(id) {
+  if (!rivalBikes) {
+    rivalBikes = createRivalBikes(carModels, id);
+    scene.add(rivalBikes.object);
+  }
+  try {
+    await rivalBikes.load(RIVALS.map(({ paint }) => paint));
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 /** Näyttää valitun auton. Vanha auto näkyy, kunnes uusi on ladattu tai jos lataus ei onnistu. */
@@ -393,21 +421,23 @@ async function applyShadow() {
   if (quality().shadow === shadow) moon.castShadow = shadow;
 }
 
-function applySettings({ graphics, volume, engine: motor, effects, keys, rumble, deadZone }) {
+function applySettings({ rivals: wanted, graphics, volume, engine: motor, effects, keys, rumble, deadZone }) {
   if (graphics) {
     applyQuality();
     applyShadow();
   }
+  if (wanted && driver.ride?.rivals) loadRivals(driver.id);
   if ([volume, motor, effects].some((value) => value !== undefined)) sound.setVolumes(settings.get());
   if (keys || rumble !== undefined || deadZone !== undefined) controls.configure(settings.get());
 }
 
 function finish() {
   recorder.finish();
+  if (rivals) rivalRecorders.forEach((other) => other.finish());
   const result = resultOf(level, race);
   const isRecord = progress.finishLap(level, result, driver.ride ? '' : carId);
   if (online.racing()) online.finish(result, isRecord);
-  menu.setResult(level, race, isRecord, recorder.fits());
+  menu.setResult(level, race, isRecord, recorder.fits(), rivals && { place: rivals.place(), of: rivals.riders.length + 1 });
   account.sync();
   endRun();
 }
@@ -423,6 +453,7 @@ function startReplay() {
   const recording = mode === 'finished' ? recorder.take() : null;
   if (!recording) return;
   replay = createReplay(recording, { track: world.track, level, camera, handling: vehicle.handling, spec: engine.spec });
+  rivalReplays = rivals ? rivalRecorders.map((other) => other.take()).filter(Boolean).map((taken) => createPlayback(taken, vehicle.handling)) : [];
   showFrom(replay.vehicle);
   setMode('replay');
   replayHint.show(controls.usingPad());
@@ -656,7 +687,11 @@ function drawFrame(now) {
     braking = input.brake > 0 || input.handbrake > 0;
     driver.update(vehicle, input, dt, world.barriers);
     driver.updateEngine(engine, vehicle, input, dt);
-    if (recorder.isRunning(REPLAY_TAIL)) recorder.add(vehicle, engine, braking, dt);
+    rivals?.update(vehicle, dt);
+    if (recorder.isRunning(REPLAY_TAIL)) {
+      recorder.add(vehicle, engine, braking, dt);
+      rivals?.riders.forEach((rider, i) => rivalRecorders[i].add(rider.bike, rider.engine, rider.braking, dt));
+    }
     sound.update(vehicle, engine, dt);
     if (mode === 'driving') controls.rumble(vehicle, dt);
     if (!waiting) race.update(vehicle, dt);
@@ -683,7 +718,11 @@ function drawFrame(now) {
   surfaces.setLights([...tailLights, ...world.lamps.reflections(shown, MAX_REFLECTIONS - tailLights.length)]);
   if (replay) replay.aim(); // savu järjestetään kameran mukaan, joten kamera siirtyy ensin
   const { shade } = world.shadeAt(shown);
-  if (wake) wake.update(shown, dt, { camera, ground: world.barriers, shade, tail: tailLights[0] });
+  // Valikossa pyörä on yksin.
+  const others = !rivals || mode === 'menu' ? [] : replay ? rivalReplays.map((other) => other.seek(replay.time).vehicle) : rivals.riders.map(({ bike }) => bike);
+  if (others.length) rivalBikes?.update(others, camera);
+  else rivalBikes?.hide();
+  if (wake) wake.update(shown, dt, { others, camera, ground: world.barriers, shade, tail: tailLights[0] });
   else {
     skidMarks.update(shown, world.barriers.roughAt);
     smoke.update(shown, dt, camera, tailLights, world.barriers.roughAt, shade);

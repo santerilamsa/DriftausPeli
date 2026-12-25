@@ -14,6 +14,7 @@ export function cleanSettings(saved) {
     volume: portion(from.volume, 1),
     engine: portion(from.engine, 1),
     effects: portion(from.effects, 1),
+    rivals: from.rivals !== false,
     rumble: from.rumble !== false,
     deadZone: portion(from.deadZone, DEAD_ZONE.usual, DEAD_ZONE.most),
     keys: cleanKeys(from.keys),

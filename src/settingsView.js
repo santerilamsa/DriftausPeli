@@ -52,6 +52,10 @@ export function createSettingsView(settings, onChange, screen = browserScreen) {
       <p class="quiet" role="status" data-text="keys"></p>
     </section>
     <section>
+      <h3>Cross</h3>
+      ${chips('rivals', 'Vastustajat', CHOICES)}
+    </section>
+    <section>
       <h3>Ohjain</h3>
       ${chips('rumble', 'Tärinä', CHOICES)}
       ${slider('deadZone', 'Tatin kuollut alue', DEAD_ZONE.most * 100)}
@@ -69,6 +73,7 @@ export function createSettingsView(settings, onChange, screen = browserScreen) {
   function render() {
     const now = settings.get();
     choose('graphics', now.graphics);
+    choose('rivals', now.rivals ? 'on' : 'off');
     choose('rumble', now.rumble ? 'on' : 'off');
     if (screen.available) choose('fullscreen', screen.isFull() ? 'on' : 'off');
     find('[data-text="graphics"]').textContent = QUALITY[now.graphics].text;
@@ -120,6 +125,7 @@ export function createSettingsView(settings, onChange, screen = browserScreen) {
     const { type, name, value } = target;
     if (type === 'range') change({ [name]: Number(value) / 100 });
     else if (name === 'graphics') change({ graphics: value });
+    else if (name === 'rivals') change({ rivals: value === 'on' });
     else if (name === 'rumble') change({ rumble: value === 'on' });
     else if (name === 'fullscreen') setScreen(value === 'on');
   });

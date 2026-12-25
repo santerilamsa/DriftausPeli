@@ -7,8 +7,9 @@ const TAIL_POWER = 0.55;
 /**
  * Täysin näkyvä auto tai muu ajoneuvo (rigs.js): malli, varjo sen alla, takavalot ja jarruvalot. Keula osoittaa
  * paikalliseen -z-suuntaan ja renkaat ovat tasolla y = 0. Malli vaihdetaan show-kutsulla, ja jo näytetyt mallit pysyvät muistissa.
+ * look: { light, paint } on vastustajan kevyt malli ja väri (carModels.js).
  */
-export function createCar(models) {
+export function createCar(models, look = {}) {
   const car = new THREE.Group();
   car.rotation.order = 'YXZ';
   let rig = rigOf(null);
@@ -23,7 +24,7 @@ export function createCar(models) {
   let brakeLight = 0;
 
   async function load(id) {
-    const { model, tail } = await models.create(id);
+    const { model, tail } = await models.create(id, look);
     return { model, tail, tailIntensity: tail ? tail.emissiveIntensity * TAIL_POWER : 0, rig: rigOf(id), ...rigOf(id).find(model) };
   }
 
