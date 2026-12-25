@@ -121,7 +121,7 @@ test('kierrokset pysyvät rajoissa ja nousevat ilmassa kaasulla', () => {
   assert.ok(run({ speed: 14, air: 1 }, 1, 0.5) > riding * 1.2);
 });
 
-test('pyörä kääntyy radan mutkiin: 90 astetta alle 1,8 sekunnissa, eikä pelkkä kaasu heitä perää poikittain', () => {
+test('pyörä kääntyy radan mutkiin: mutta painavasti: 90 astetta 1,2–2,5 sekunnissa, eikä pelkkä kaasu heitä perää poikittain', () => {
   for (const speed of [14, 20]) {
     const bike = moving(speed);
     let widest = 0;
@@ -131,7 +131,7 @@ test('pyörä kääntyy radan mutkiin: 90 astetta alle 1,8 sekunnissa, eikä pel
       time += DT;
       widest = Math.max(widest, Math.abs(bike.driftAngle));
     }
-    assert.ok(time < 1.8, `${speed} m/s: ${time.toFixed(2)} s`);
+    assert.ok(time > 1.2 && time < 2.5, `${speed} m/s: ${time.toFixed(2)} s`);
     assert.ok(widest < 0.45, `${speed} m/s: luisu ${widest.toFixed(2)}`);
   }
 });
@@ -145,4 +145,15 @@ test('lyhyt käsijarrun painallus aloittaa luisun eikä nosta keulaa, ja kaasu p
   assert.ok(bike.driftAngle < -0.5 && bike.wheelie < 0.15, `${bike.driftAngle}`);
   drive(bike, { throttle: 1 }, 1);
   assert.ok(Math.abs(bike.driftAngle) < 0.15, `luisu loppuu, kun ohjaus suoristuu: ${bike.driftAngle}`);
+});
+
+test('pyörä kaatuu ensin mutkaan ja kääntyy vasta sitten, eikä tasaisella ole vallin pitoa', () => {
+  const bike = moving(16);
+  drive(bike, { steer: 1, throttle: 0.5 }, 0.08);
+  assert.ok(bike.roll < 4, `heti ${bike.roll}`);
+  let most = 0;
+  drive(bike, { steer: 1, throttle: 0.5 }, 1.2, openGround(), ({ roll }) => { most = Math.max(most, roll); });
+  assert.ok(most > 11 && most < 17, `kaarrevoima ${most}`);
+  drive(bike, {}, 0.8);
+  assert.ok(Math.abs(bike.roll) < 0.6, `nousee pystyyn: ${bike.roll}`);
 });

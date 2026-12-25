@@ -34,6 +34,7 @@ export function createRide({ x = 0, y = 0, z = 0, heading = 0 } = {}, spec) {
     rearRoll: 0, // telan nopeus (rad/s) samalla säteellä kuin auton pyörä
     frontSlide: 0, rearSlide: 0,
     frontSpin: 0, rearSpin: 0,
+    rollRate: 0, // kallistumisen nopeus, kun lajilla on tip
     pitch: 0, roll: 0, // kiihtyvyys, jota kuljettajan ja rungon asento seuraa (m/s²)
     powder: 0, ice: 0, // pinta ajoneuvon alla
     stumble: 0,
@@ -78,6 +79,7 @@ function step(ride, controls, ground, dt) {
   if (flying) {
     // Ilmassa suunta ei muutu: vain runkoa voi kääntää hieman painolla.
     ride.yawRate += (steer * spec.airYaw - ride.yawRate) * ease(3, dt);
+    ride.rollRate = 0;
     along = -0.004 * speed * speed;
     if (spec.airTurn && ride.speed > CRAWL) across = steer * spec.airTurn;
     ride.wheelspin += (throttle * 0.6 - ride.wheelspin) * ease(6, dt);
@@ -100,7 +102,11 @@ function step(ride, controls, ground, dt) {
       const banked = 1 + (spec.berm ?? 0) * clamp(-Math.sign(steer) * ride.lean, -0.25, 0.7);
       const carve = surface.bite * grip * banked * (1 + spec.slide.pull * Math.min(slide * 2, 1) * ride.throttle);
       const limit = Math.min(carve, speed * spec.turn);
-      ride.roll += (steer * limit - ride.roll) * ease(surface.nimble, dt);
+      if (spec.tip) {
+        // Raskas pyörä kaatuu ensin mutkaan ja kääntyy vasta sitten: kallistuminen lähtee hitaasti ja kiihtyy.
+        ride.rollRate += (spec.tip ** 2 * (steer * limit - ride.roll) - 1.8 * spec.tip * ride.rollRate) * dt;
+        ride.roll += ride.rollRate * dt;
+      } else ride.roll += (steer * limit - ride.roll) * ease(surface.nimble, dt);
       across = ride.roll;
       const wanted = wantedSlip(ride, controls, surface, speed);
       const stiff = spec.slide.spring * surface.settle;
