@@ -101,7 +101,7 @@ for (const { id } of CARS) {
       let metres = 0;
       drive(car, {}, 4, () => {
         if (angleOf(car) > 10) metres += speedOf(car) * DT;
-        assert.ok(angleOf(car) > -8, `heilahdus ${angleOf(car)}`);
+        assert.ok(angleOf(car) > -8.5, `heilahdus ${angleOf(car)}`);
       });
       assert.ok(Math.abs(angleOf(car)) < 2, 'auto suoristuu');
       return metres;

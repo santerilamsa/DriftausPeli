@@ -31,6 +31,7 @@ export function createSurfGround(track) {
     hard: SURF_LANE.hard,
     guide: 2.2,
     glance: 0.4,
+    gains: true,
   });
   const { collide, follow, reset } = ground;
 

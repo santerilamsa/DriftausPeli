@@ -286,7 +286,7 @@ export const LEVELS = [
     ]),
     ice: true,
     /** Pinnan liukkaus: kertoimet auton ajettavuudelle (HANDLING tiedostossa vehicle.js). */
-    grip: { frontGrip: 0.62, rearGrip: 0.59, engine: 0.8, brake: 0.55, handbrake: 0.55, slideDrag: 0.48, recovery: 0.55, settling: 0.6 },
+    grip: { frontGrip: 0.62, rearGrip: 0.59, engine: 0.78, brake: 0.55, handbrake: 0.55, slideDrag: 0.48, recovery: 0.55, settling: 0.6 },
     theme: {
       scenery: 'ice',
       fog: 0x142132,
@@ -497,7 +497,7 @@ export const LEVELS = [
     heights: QUARRY_PROFILE,
     quarry: true,
     /** Sora pitää huonommin kuin asfaltti mutta selvästi paremmin kuin jää (HANDLING tiedostossa vehicle.js). */
-    grip: { frontGrip: 0.82, rearGrip: 0.79, engine: 0.92, brake: 0.72, handbrake: 0.75, slideDrag: 0.7, recovery: 0.75, settling: 0.8 },
+    grip: { frontGrip: 0.82, rearGrip: 0.79, engine: 0.85, brake: 0.72, handbrake: 0.75, slideDrag: 0.7, recovery: 0.75, settling: 0.8 },
     theme: {
       scenery: 'quarry',
       view: 2600,

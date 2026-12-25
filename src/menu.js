@@ -335,6 +335,14 @@ export function createMenu({
       return true;
     },
 
+    /** Huoneen luoja valitsi kentän: huoneesta palatessa valikko näyttää saman kentän, joka on ladattu. */
+    selectLevel(id) {
+      form.level.value = id;
+      showCategory();
+      showLevel();
+      showRide();
+    },
+
     hasProblem: () => view === 'problem',
 
     /** Kertoo virheestä, jonka jälkeen peliä voi yhä pelata. back on toisen painikkeen teksti. */

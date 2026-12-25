@@ -15,11 +15,12 @@ const SINK = 0.75; // sen jarrutus ulospäin (1/s metriä kohti)
  * radalla: { along (m lähdöstä), berm (vallin korkeus, plus on oikealla) }. rutAt(u, spot, sample) on urien syvyys (m),
  * jos pinta on uurteinen: ajomalli kulkee urien yli, mutta pyörät näkyvät niiden pohjalla. guide on, kuinka nopeasti reuna
  * kääntää keulan takaisin radan suuntaan (rad/s metriä kohti), ja glance osuus törmäysvauhdista, joka jatkuu reunaa pitkin.
+ * Vauhti ei silti kasva osumassa, paitsi jos gains on tosi: aalto saa vauhdittaa lautaa, jolla on oma ylärajansa (surfModel.js).
  */
 export function createRideGround({ samples, room, length }, shape) {
   const count = samples.length;
   const spacing = length / count;
-  const { guide = 0.9, glance = 0 } = shape;
+  const { guide = 0.9, glance = 0, gains = false } = shape;
   let current = null;
 
   function find(x, z) {
@@ -94,9 +95,13 @@ export function createRideGround({ samples, room, length }, shape) {
         ride.x += nx * over;
         ride.z += nz * over;
         push = Math.max(push, outward);
-        const { tangent: along } = samples[index];
-        velocity.x += along.x * outward * glance;
-        velocity.z += along.z * outward * glance;
+        // Reunaa pitkin jatkava vauhti ei saa kasvaa siitä, mitä se oli ennen osumaa.
+        const { tangent } = samples[index];
+        const slide = velocity.x * tangent.x + velocity.z * tangent.z;
+        const kept = Math.min(Math.abs(slide) + outward * glance, gains ? Infinity : Math.hypot(velocity.x, velocity.z)) - Math.abs(slide);
+        const gain = Math.max(kept, 0) * (slide < 0 && !gains ? -1 : 1);
+        velocity.x += tangent.x * gain;
+        velocity.z += tangent.z * gain;
       }
       velocity.x += nx * push;
       velocity.z += nz * push;

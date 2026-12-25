@@ -138,3 +138,28 @@ test('ajon tallenne toistaa myös takarenkaalla ajon ja jousituksen', () => {
     assert.ok(Math.abs(vehicle.fork - fork) < 0.12 && Math.abs(vehicle.shock - shock) < 0.12, `${time}: jousitus`);
   }
 });
+
+test('radan reunasta ei saa lisävauhtia, eikä valli heitä pyörää korkealle', () => {
+  for (let from = 0; from < samples.length; from += 60) {
+    for (const side of [-1, 1]) {
+      for (const style of ['suoraan', 'reunaa pitkin']) {
+        const { position, tangent } = samples[from];
+        const ground = groundOf(track, level.ride);
+        const bike = driver.create({ ...position, heading: Math.atan2(-tangent.x, -tangent.z) - side * 0.6 });
+        ground.follow(bike);
+        bike.y = ground.levelAt(bike);
+        bike.speed = 18;
+        let edge = false; // lähtikö lento reunalta
+        for (let n = 0; n < 480; n++) {
+          const flying = bike.air > 0;
+          const start = bike.y;
+          driver.update(bike, { throttle: 1, brake: 0, steer: style === 'suoraan' ? 0 : -side, handbrake: 0 }, 1 / 60, ground);
+          if (!flying && bike.air > 0) edge = Math.abs(ground.placeAt(bike).u) > 5.2 && { y: start };
+          const name = `${style}, näytepiste ${from}, puoli ${side}`;
+          assert.ok(Math.hypot(bike.speed, bike.sideSpeed) < 33, `${name}: ${bike.speed} m/s`);
+          if (edge && bike.air > 0) assert.ok(bike.y - edge.y < 1.6, `${name}: nousi ${bike.y - edge.y} m`);
+        }
+      }
+    }
+  }
+});
