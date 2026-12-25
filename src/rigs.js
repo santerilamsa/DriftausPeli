@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TAIL_LIGHTS, findParts, placeCar, poseParts } from './carParts.js';
 import { HEAD_PLACE } from './headlights.js';
 import { findRider, poseRider } from './riderPose.js';
+import { poseSurfer } from './surferPose.js';
 
 /**
  * Ajoneuvon näkyvä puoli id:n mukaan. Auto on oletus. Muilla ajoneuvoilla (rides.js) on oma:
@@ -233,5 +234,91 @@ const MOTOCROSS = {
   ground: (bike) => 0.7 * (1 - smoothstep(bike.air ?? 0, 0.02, 0.6)),
 };
 
-const RIGS = { kelkka: SLED, motocross: MOTOCROSS };
+function findSurf(model) {
+  const [board, figure] = ['Board', 'Rider'].map((name) => model.getObjectByName(name));
+  const chassis = new THREE.Group();
+  chassis.name = 'Chassis';
+  chassis.add(board, figure);
+  model.add(chassis);
+  return {
+    body: chassis, board, figure, rider: findRider(model),
+    pose: { rail: 0, lean: 0, crouch: 0.5, twist: 0.5, spread: 0.6, tube: 0, grab: 0, shift: 0, arms: 0, pump: 0, x: null, z: null },
+  };
+}
+
+/** Lauta kallistuu reunalleen, ja surffaaja pysyy tasapainossa: paino on seinämän ja kaarrevoiman mukaan jalkojen päällä. */
+function poseSurf(parts, surf) {
+  const { body, board, figure, rider, pose } = parts;
+  const { tube = 0, fall = 0 } = surf;
+  const speed = Math.hypot(surf.speed, surf.sideSpeed);
+  const moved = pose.x === null ? 1 : Math.min(Math.hypot(surf.x - pose.x, surf.z - pose.z), 2);
+  const dt = clamp(speed > 1 ? moved / speed : 1 / 60, 0.004, 0.05); // sama asento myös uusinnassa
+  const fresh = pose.x === null || moved >= 2;
+  [pose.x, pose.z] = [surf.x, surf.z];
+  const ease = (rate) => (fresh ? 1 : 1 - Math.exp(-rate * dt));
+  const follow = (name, wanted, rate) => { pose[name] += (wanted - pose[name]) * ease(rate); };
+
+  const flying = smoothstep(surf.air ?? 0, 0.02, 0.25);
+  const wall = -Math.atan(surf.bank); // seinämän kaltevuus laudan alla, plus nousee oikealle
+  const force = clamp(Math.atan(surf.roll / 9.8), -0.85, 0.85) * (1 - flying); // plus on kaarre vasemmalle
+  const carve = clamp(Math.abs(surf.roll) / 11 + Math.abs(surf.driftAngle) * 0.7, 0, 1) * (1 - flying);
+  follow('rail', force * 0.62 - 0.22 * wall, 9);
+  body.rotation.set(0.05 + 0.10 * carve, 0, pose.rail, 'ZYX');
+  // Lauta liukuu reunansa varassa: kallistuessa se nousee sen verran, ettei reuna uppoa kokonaan.
+  body.position.y = 0.10 * Math.abs(Math.sin(pose.rail)) - 0.05 + 0.02 * smoothstep(speed, 5, 14);
+
+  const hit = clamp((surf.landing ?? 0) / 8, 0, 1);
+  pose.pump = (pose.pump + (speed * dt) / 7.5) % 1;
+  const pump = 0.13 * Math.sin(pose.pump * Math.PI * 2) * (surf.throttle ?? 0) * (1 - carve) * (1 - tube) * (1 - flying);
+  follow('tube', tube, 5);
+  follow('crouch', clamp(0.30 + 0.34 * smoothstep(speed, 8, 17) + 0.28 * carve + 0.5 * hit + 0.42 * pose.tube + 0.25 * flying + pump, 0, 1.05), hit > 0.3 ? 16 : 8);
+  // Maailmassa pystysuora vartalo on laudan päällä sitä vinommassa, mitä jyrkempi seinämä on.
+  follow('lean', clamp((wall + pose.rail) * 0.72 - force * 0.85, -0.6, 0.72), 9);
+  // Keula ylös: rinta avautuu ylös harjaa kohti. Alas: hartiat kiertyvät rantaan.
+  follow('twist', clamp(0.62 + 1.5 * clamp(force, -0.4, 0.4) + surf.driftAngle * 0.35 - 0.25 * pose.tube, -0.1, 1.35), 7);
+  follow('spread', clamp(0.35 + 0.65 * carve + 0.5 * flying - 0.3 * pose.tube, 0, 1), 6);
+  follow('arms', clamp(force * 0.5 + surf.driftAngle * 0.2, -0.4, 0.4), 6);
+  follow('shift', 0.07 * carve + 0.05 * pose.tube - 0.05 * smoothstep(speed, 10, 17) * (1 - carve), 6);
+  follow('grab', smoothstep(surf.air ?? 0, 0.22, 0.5), 12);
+
+  // Kaatuminen: lauta pyörähtää ja surffaaja katoaa hetkeksi kuohuun, sitten hän on taas kyykyssä kannella.
+  const under = smoothstep(fall, 0.15, 0.45);
+  const tumble = fall > 0 ? under * (1.5 - Math.min(fall, 1.5)) * 5 : 0;
+  board.rotation.set(under * 0.5 * Math.sin(tumble * 1.3), under * 0.6 * Math.sin(tumble), under * Math.sin(tumble * 0.8) * 1.4);
+  board.position.y = -0.35 * under + 0.5 * under * Math.max(Math.sin(tumble), 0);
+  figure.position.set(-0.6 * under, -1.5 * under, 0.5 * under);
+  figure.rotation.set(under * 1.1 * Math.sin(tumble * 0.9), under * tumble * 0.5, -under * 1.2);
+  if (!rider) return;
+  const rise = smoothstep(fall, 0, 0.3);
+  poseSurfer(rider, {
+    crouch: lerp(pose.crouch, 1.05, rise),
+    lean: pose.lean,
+    shift: pose.shift,
+    bow: 0.18 + 0.38 * pose.crouch + 0.25 * pose.tube + 0.15 * hit,
+    twist: pose.twist,
+    look: clamp(1.25 + 0.5 * force + 0.25 * surf.driftAngle, 0.5, 1.7),
+    level: (wall + pose.rail) * 0.8, // pää pysyy pystyssä maailmaan nähden
+    spread: pose.spread,
+    lift: { L: 0.02 + pose.arms * 0.5 + 0.12 * pose.tube, R: 0.06 - pose.arms * 0.5 },
+    hands: {
+      R: pose.grab > 0.02 ? [0.255, 0.10, 0.02, pose.grab] : [0.66, 0.42 + 0.05 * Math.sin(pose.pump * 12.6), 0.42, pose.tube], // ilmassa ote reunasta, putkessa käsi seinämässä
+      L: [0.30, 0.86, -0.86, 0.7 * pose.tube],
+    },
+  });
+}
+
+const SURF = {
+  find: findSurf,
+  place(object, surf) {
+    object.position.set(surf.x, surf.y, surf.z);
+    object.rotation.set(Math.atan(surf.climb), surf.heading, -Math.atan(surf.bank));
+  },
+  pose: poseSurf,
+  tailLights: [],
+  headlight: null,
+  shadow: [0.9, 2.2],
+  ground: (surf) => 0.34 * (1 - smoothstep(surf.air ?? 0, 0.02, 0.6)) * (surf.fall > 0 ? 0 : 1),
+};
+
+const RIGS = { kelkka: SLED, motocross: MOTOCROSS, surffi: SURF };
 export const rigOf = (id) => RIGS[id] ?? CAR;

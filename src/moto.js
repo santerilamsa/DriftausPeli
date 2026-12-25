@@ -65,7 +65,7 @@ function createTape(stakes) {
 const CELL = 70; // m
 
 /** Saman ruudun esineet yhteen: samaa materiaalia olevat yhtenä kappaleena, muut malleittain. Näin kappaleita on vain murto-osa. */
-function settle(group, lots, plain) {
+export function settle(group, lots, plain) {
   const cells = new Map();
   for (const lot of lots) {
     for (const area of byArea(lot.places, CELL)) {

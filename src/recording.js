@@ -28,22 +28,28 @@ const WIDTH = CHANNELS.length;
 /** Hyppäävien ajoneuvojen (flight.js) lisäkanavat. Tallenteen tieto flies kertoo, että ne ovat mukana, joten autojen tallenteet eivät muutu. */
 const FLIGHT = [['air', 1000], ['squat', 50000], ['landing', 1000, 'hit'], ['powder', 30000], ['ice', 30000], ['wheelspin', 30000], ['rise', 500], ['flights', 1, 'step']];
 /** Ajoneuvolajin omat kentät FLIGHT-kanavien jälkeen. Tallenteen tieto extras (rides.js) on tämän avain. */
-const EXTRAS = { bike: [['wheelie', 20000], ['fork', 50000], ['shock', 50000], ['dip', 50000]] };
+const EXTRAS = Object.fromEntries(Object.entries({
+  bike: [['wheelie', 20000], ['fork', 50000], ['shock', 50000], ['dip', 50000]],
+  surf: [['gap', 500], ['tube', 30000], ['fall', 15000]],
+}).map(([kind, fields]) => [kind, fields.map(([name, scale]) => ({ name, scale, kind: 'slide' }))]));
+const MOST_EXTRAS = Math.max(...Object.values(EXTRAS).map((fields) => fields.length));
 CHANNELS.push(...FLIGHT.map(([name, scale, kind = 'slide']) => ({ name, scale, kind })));
 const EXTRA = CHANNELS.length;
-CHANNELS.push(...EXTRAS.bike.map(([name, scale, kind = 'slide']) => ({ name, scale, kind })));
+// Omat kentät ovat kaikilla lajeilla samoilla paikoilla, joten nimet tulevat tallenteen lajista.
+const channelsOf = ({ extras }) => [...CHANNELS.slice(0, EXTRA), ...(EXTRAS[extras] ?? [])];
 const widthOf = ({ flies, extras }) => (flies ? EXTRA + (EXTRAS[extras]?.length ?? 0) : WIDTH);
-const VALUES = PLACE.length + CHANNELS.length;
+const VALUES = PLACE.length + EXTRA + MOST_EXTRAS;
+const OWN = PLACE.length + EXTRA; // ensimmäisen oman kentän paikka
 const AT = Object.fromEntries([...PLACE, ...CHANNELS.map(({ name }) => name)].map((name, i) => [name, i]));
-const KINDS = [...PLACE.map(() => 'slide'), ...CHANNELS.map(({ kind }) => kind)];
+const KINDS = [...PLACE.map(() => 'slide'), ...CHANNELS.map(({ kind }) => kind), ...Array(MOST_EXTRAS).fill('slide')];
 
 const blend = (kind, a, b, part) => (kind === 'step' ? a : kind === 'hit' && b > a ? b : a + (b - a) * part);
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 
-function read(values, vehicle, engine, braking) {
+function read(values, vehicle, engine, braking, own) {
   const { plough } = vehicle;
   if (vehicle.air !== undefined) for (const [name] of FLIGHT) values[AT[name]] = vehicle[name];
-  if (vehicle.wheelie !== undefined) for (const [name] of EXTRAS.bike) values[AT[name]] = vehicle[name];
+  for (let i = 0; i < own.length; i++) values[OWN + i] = vehicle[own[i].name] ?? 0;
   values[AT.x] = vehicle.x;
   values[AT.y] = vehicle.y;
   values[AT.z] = vehicle.z;
@@ -77,10 +83,12 @@ function read(values, vehicle, engine, braking) {
 export function createRecorder(longest = LONGEST) {
   const most = longest * RATE + 1;
   const places = new Float32Array(most * PLACE.length);
-  const states = new Int16Array(most * CHANNELS.length);
+  const states = new Int16Array(most * (EXTRA + MOST_EXTRAS));
   let before = new Float64Array(VALUES);
   let after = new Float64Array(VALUES);
   let info = null;
+  let own = []; // ajoneuvolajin omat kentät
+  let channels = CHANNELS;
   let count = 0;
   const clock = new Float64Array(1); // kulunut aika (s) taulukossa, koska muuttuja varaisi luvulle muistia joka kuvassa
   let finish = null;
@@ -91,7 +99,7 @@ export function createRecorder(longest = LONGEST) {
     for (let i = 0; i < PLACE.length; i++) places[place + i] = before[i] + (after[i] - before[i]) * part;
     for (let i = 0; i < width; i++) {
       const at = PLACE.length + i;
-      states[state + i] = clamp(Math.round(blend(KINDS[at], before[at], after[at], part) * CHANNELS[i].scale), -32767, 32767);
+      states[state + i] = clamp(Math.round(blend(KINDS[at], before[at], after[at], part) * channels[i].scale), -32767, 32767);
     }
     count++;
   }
@@ -100,16 +108,18 @@ export function createRecorder(longest = LONGEST) {
     /** Aloittaa uuden tallenteen auton lähtöpaikasta. about: { level, car } ovat kentän ja auton id:t, flies kertoo, että ajoneuvo hyppää, ja extras sen omat kentät. */
     begin(about, vehicle, engine) {
       info = about;
+      own = EXTRAS[about.extras] ?? [];
+      channels = channelsOf(about);
       count = clock[0] = 0;
       finish = null;
-      read(after, vehicle, engine, false);
+      read(after, vehicle, engine, false, own);
       write(1);
     },
     /** Kutsutaan joka kuvassa ajomallin jälkeen. Näytteet lasketaan tasavälein, vaikka kuvat tulisivat epätasaisesti. */
     add(vehicle, engine, braking, dt) {
       if (!info || dt <= 0) return;
       [before, after] = [after, before];
-      read(after, vehicle, engine, braking);
+      read(after, vehicle, engine, braking, own);
       const start = clock[0];
       clock[0] += dt;
       while (count < most && count <= clock[0] * RATE) write(clamp((count / RATE - start) / dt, 0, 1));
@@ -145,6 +155,8 @@ export function createRecorder(longest = LONGEST) {
 export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
   const { places, states, count, rate, duration, flies, extras } = recording;
   const width = widthOf(recording);
+  const own = EXTRAS[extras] ?? [];
+  const channels = channelsOf(recording);
   const values = new Float64Array(VALUES);
   const plough = { x: 0, z: 0, depth: 0, speed: 0 };
   const vehicle = { handling, frontSpin: 0, rearSpin: 0, plough: null };
@@ -166,7 +178,7 @@ export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
       }
       for (let i = 0; i < width; i++) {
         const at = PLACE.length + i;
-        values[at] = blend(KINDS[at], states[from * width + i], states[(from + 1) * width + i], part) / CHANNELS[i].scale;
+        values[at] = blend(KINDS[at], states[from * width + i], states[(from + 1) * width + i], part) / channels[i].scale;
       }
       show(time - playback.time);
       playback.time = time;
@@ -193,7 +205,7 @@ export function createPlayback(recording, handling = { lean: 1 }, spec = null) {
     vehicle.roll = values[AT.roll];
     vehicle.impact = values[AT.impact];
     if (flies) for (const [name] of FLIGHT) vehicle[name] = values[AT[name]];
-    for (const [name] of EXTRAS[extras] ?? []) vehicle[name] = values[AT[name]];
+    for (let i = 0; i < own.length; i++) vehicle[own[i].name] = values[OWN + i];
     // Pyörien asento ei näy tallenteessa, vain pyörimisnopeus.
     vehicle.frontSpin = (vehicle.frontSpin - (vehicle.speed / WHEEL_RADIUS) * dt) % (Math.PI * 2);
     vehicle.rearSpin = (vehicle.rearSpin - vehicle.rearRoll * dt) % (Math.PI * 2);

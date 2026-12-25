@@ -44,8 +44,11 @@ export const JUMP = {
   turn: 0.5,
 };
 
-/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. */
-export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false } = {}) {
+/** Putken pisteet surffilaudalle: matkasta, ei ajasta, joten putkessa jarruttaminen ei kerrytä niitä. */
+export const TUBE = { least: 0.5, metre: 16 };
+
+/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. */
+export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false } = {}) {
   const count = samples.length;
   const spacing = length / count;
   let index = 0;
@@ -72,6 +75,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
     multiplier: 1, // ketjun kerroin ilman bonuksia
     earned: noPoints(), // varmistetut pisteet, jotka kerroin ja kukin bonus toivat
     lost: 0, // törmäyksissä menetetyt pisteet yhteensä
+    covered: false, // aallon putkessa
     jump: null, // viimeisin pisteitä antanut hyppy: { points, clean, count }
     time: 0,
     remaining: count * spacing,
@@ -106,6 +110,9 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
         pending.speed += base * fast;
         pending.wall += base * wall;
       }
+
+      race.covered = tubes && !flying && vehicle.tube > TUBE.least;
+      if (race.covered) ride(advance, drifting);
 
       if (jumps && vehicle.flights > flights) {
         flights = vehicle.flights;
@@ -152,6 +159,17 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
     if (!clean) return;
     turns += JUMP.turn / CHAIN.turn;
     updateMultiplier();
+  }
+
+  /** Putki jatkaa ketjua samoin kuin luisu. */
+  function ride(advance, drifting) {
+    if (advance > 0) pause = 0;
+    if (!drifting) {
+      metres += advance;
+      updateMultiplier();
+    }
+    race.drift += advance * TUBE.metre * race.multiplier;
+    pending.chain += advance * TUBE.metre * (race.multiplier - 1);
   }
 
   function updateBonus(vehicle, speed, drifting, dt) {

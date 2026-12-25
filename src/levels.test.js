@@ -14,7 +14,7 @@ for (const level of LEVELS) {
   // Vuoristossa tien voi nähdä alempana rinteessä, joten osuudet kulkevat lähempänä toisiaan.
   // Parkkitalossa kaistat ovat vierekkäin samassa hallissa, ja crossirata polveilee pienellä alueella.
   const apart = level.parking ? 32.5 : level.heights || level.moto ? 34 : 50;
-  const [shortest, longest] = level.parking ? [1150, 1300] : level.moto ? [1400, 1600] : [1800, 2300];
+  const [shortest, longest] = level.parking ? [1150, 1300] : level.moto ? [1400, 1600] : level.surf ? [1100, 1300] : [1800, 2300];
   const count = samples.length;
   const spacing = length / count;
 
@@ -78,7 +78,7 @@ for (const [id, { turns: [fewest, most], tight }] of Object.entries(TWISTY)) {
 }
 
 test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () => {
-  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'tunturi', 'motocross', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla', 'lentokentta']);
+  assert.deepEqual(LEVELS.map(({ id }) => id), ['metsatie', 'talvitie', 'satama', 'kaupunki', 'kilparata', 'vuoristo', 'jaarata', 'tunturi', 'motocross', 'surffi', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla', 'lentokentta']);
   for (const level of LEVELS) {
     const key = recordKey(level);
     assert.deepEqual(cleanProgress({ records: { [key]: 100 } }).records, { [key]: 100 });
@@ -87,6 +87,7 @@ test('kenttien tunnukset pysyvät, sillä ennätykset tallennetaan niillä', () 
 
 test('vain Vuoristossa, Tunturissa, Motocrossissa, Rantatiellä, Aavikkotiellä ja Japanilaisessa kylässä on mäkiä ja Parkkitalossa ja Soramontussa ramppeja', () => {
   for (const level of LEVELS) {
+    if (level.surf) continue; // vesi liikkuu, joten korkeus tulee aallosta
     const flat = trackOf(level).samples.every(({ position, grade }) => position.y === 0 && grade === undefined);
     assert.equal(flat, !['vuoristo', 'tunturi', 'motocross', 'parkkitalo', 'rantatie', 'soramonttu', 'aavikko', 'kyla'].includes(level.id), level.name);
   }

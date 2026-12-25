@@ -1,5 +1,6 @@
 import { createEchoZone } from './echo.js';
 import { engineOf } from './engines.js';
+import { createSurfSound } from './surfSound.js';
 
 const VOLUME = 0.8;
 const ENGINE_LEVEL = 0.6;
@@ -81,7 +82,11 @@ export function createSoundscape(context, spec = engineOf()) {
   const echoSend = gainTo(echo);
   engineGain.connect(echoSend);
   const effectsEcho = gainTo(echoSend, 1);
-  let voice = spec.voice;
+  let voice = spec.voice ?? engineOf().voice;
+  let quiet = !spec.voice; // surffilaudassa ei ole moottoria
+  let engineVolume = 1;
+  const setEngineGain = () => set(engineGain.gain, quiet ? 0 : ENGINE_LEVEL * loudness(engineVolume), 0.03);
+  setEngineGain();
   let motor = null;
   const ready = context.audioWorklet?.addModule(ENGINE_CODE).then(() => {
     motor = new AudioWorkletNode(context, 'engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { voice } });
@@ -105,6 +110,8 @@ export function createSoundscape(context, spec = engineOf()) {
   loop(noise, 1.1).connect(windTone).connect(wind);
   const scrape = gainTo(effects);
   loop(noise, 1.5).connect(filter('bandpass', 1100, 1.2)).connect(scrape);
+
+  let surf = null;
 
   let time = 0;
   let lastImpact = 0;
@@ -142,7 +149,9 @@ export function createSoundscape(context, spec = engineOf()) {
     ready,
     /** Vaihtaa moottorin äänen. Äänisäie häivyttää vanhan pois ja uuden sisään. */
     setEngine(next) {
-      if (next.voice === voice) return;
+      quiet = !next.voice;
+      setEngineGain();
+      if (quiet || next.voice === voice) return;
       voice = next.voice;
       motor?.port.postMessage(voice);
     },
@@ -154,12 +163,16 @@ export function createSoundscape(context, spec = engineOf()) {
     setVolumes(next) {
       volume = next.volume;
       setMaster();
-      set(engineGain.gain, ENGINE_LEVEL * loudness(next.engine), 0.03);
+      engineVolume = next.engine;
+      setEngineGain();
       for (const { gain } of [effects, effectsEcho]) set(gain, loudness(next.effects), 0.03);
     },
-    /** enclosed kertoo, kuinka tunnelissa auto on (0…1). Jäällä (icy) renkaat eivät vingu vaan rahisevat lumessa, ja soralla (gravel) rahina on kovempaa ja kuuluu aina. */
-    update(vehicle, engine, dt, enclosed = 0, icy = false, gravel = false) {
+    /** enclosed kertoo, kuinka tunnelissa auto on (0…1). Jäällä (icy) renkaat eivät vingu vaan rahisevat lumessa, ja soralla (gravel) rahina on kovempaa ja kuuluu aina. Vedessä (water) soivat vain meri, lauta ja tuuli. */
+    update(vehicle, engine, dt, enclosed = 0, icy = false, gravel = false, water = false) {
       time += dt;
+      if (water) surf ??= createSurfSound(context, effects, noise);
+      surf?.setActive(water);
+      if (water) surf.update(vehicle, dt);
       const { rpm, load, cut } = engine;
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);
 
@@ -171,7 +184,7 @@ export function createSoundscape(context, spec = engineOf()) {
       set(echoSend.gain, ECHO_LEVEL * enclosed, 0.08);
 
       const slide = Math.max(vehicle.rearSlide, vehicle.frontSlide);
-      const amount = ramp(slide, 0.15, 0.9) * ramp(speed, 2, 10);
+      const amount = water ? 0 : ramp(slide, 0.15, 0.9) * ramp(speed, 2, 10);
       set(squeal.gain, (gravel ? 0 : icy ? 0.025 : 0.46) * amount, 0.06);
       set(scrub.gain, gravel ? 0.55 * amount + 0.24 * ramp(speed, 2, 22) : icy ? 0.42 * amount + 0.1 * ramp(speed, 3, 25) : 0.3 * amount, 0.06);
       const wobble = 1 + 0.035 * Math.sin(time * 7.3) + 0.025 * Math.sin(time * 17.9);
@@ -184,7 +197,7 @@ export function createSoundscape(context, spec = engineOf()) {
 
       const ploughing = ramp(vehicle.plough?.depth ?? 0, 0, 0.7);
       set(scrape.gain, Math.max(0.5 * ramp(vehicle.impact, 0.05, 1.2), 0.32 * ploughing, gravel ? 0.1 + 0.2 * amount : 0) * ramp(speed, 3, 20), 0.03);
-      if (vehicle.impact > lastImpact + 0.8 && time > nextCrash) {
+      if (!water && vehicle.impact > lastImpact + 0.8 && time > nextCrash) {
         crash(vehicle.impact, vehicle.air !== undefined);
         nextCrash = time + 0.12;
       }
@@ -202,7 +215,7 @@ export function createSound() {
   let volumes = { volume: 1, engine: 1, effects: 1 };
   let spec = engineOf();
   let zone = null;
-  let [icy, gravel] = [false, false];
+  let [icy, gravel, water] = [false, false, false];
 
   /** Selain sallii äänen vasta, kun pelaaja on painanut jotakin. */
   function refresh() {
@@ -240,7 +253,7 @@ export function createSound() {
     /** Kentän vaihtuessa: tunnelit, joissa ääni kaikuu. */
     setTrack(track, level) {
       zone = createEchoZone(track, level);
-      [icy, gravel] = [Boolean(level.ice || level.fell), Boolean(level.quarry || level.moto)];
+      [icy, gravel, water] = [level.ice || level.fell, level.quarry || level.moto, level.surf].map(Boolean);
     },
     /** Pelaajan säädöt (settings.js). */
     setVolumes(next) {
@@ -252,7 +265,7 @@ export function createSound() {
       soundscape?.setMuted(muted);
     },
     update(vehicle, engine, dt) {
-      if (context?.state === 'running') soundscape.update(vehicle, engine, dt, zone?.at(vehicle), icy, gravel);
+      if (context?.state === 'running') soundscape.update(vehicle, engine, dt, water ? 0.6 * vehicle.tube : zone?.at(vehicle), icy, gravel, water);
       else if (navigator.userActivation?.hasBeenActive) refresh();
     },
   };

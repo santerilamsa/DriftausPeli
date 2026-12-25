@@ -8,6 +8,7 @@ import { PARKING_EASING, PARKING_POINTS, PARKING_PROFILE } from './parkingPlan.j
 import { RAMPS } from './parkingRoom.js';
 import { AIRPORT_POINTS } from './airportPlan.js';
 import { QUARRY_POINTS, QUARRY_PROFILE } from './quarryShape.js';
+import { SURF_POINTS } from './surfShape.js';
 import { VILLAGE_POINTS, VILLAGE_PROFILE } from './villageShape.js';
 
 const CITY_CROSSINGS = [0.022, 0.04, 0.084, 0.129, 0.177, 0.238, 0.376, 0.424, 0.468, 0.622, 0.643, 0.693, 0.746, 0.812, 0.831, 0.882, 0.946, 0.985]; // suojatiet osuutena kierroksesta
@@ -377,6 +378,41 @@ export const LEVELS = [
       ground: { color: 0x8a6546 },
       earth: MOTO_EARTH,
       plants: { needles: 2.9, grass: 2.0, bush: 2.3 },
+    },
+  },
+  {
+    id: 'surffi',
+    name: 'Riutta',
+    description: 'Surffikenttä trooppisen saaren riutalla: jyrkkä lähtö, pitkä seinämä, putki, kuohun ylitys, hyppyreunoja ja lopun iso aalto.',
+    points: SURF_POINTS,
+    surf: true,
+    ride: 'surffi',
+    theme: {
+      scenery: 'surf',
+      view: 2600,
+      fog: 0x16263a,
+      haze: 0.12,
+      sky: { zenith: 0x050a1a, hills: 0, aurora: 0, city: 0 },
+      ambient: { sky: 0x6f8fc0, ground: 0x2a3b46, intensity: 0.95 },
+      moonlight: 1.5,
+      moon: { from: [10, 8.4, -15], color: 0xb4ccf2, softness: 1.5 },
+      lamps: 0xfff1d8,
+      lampPower: 3,
+      ground: { color: 0x8a7a5c },
+      sea: { deep: 0x041a2a, body: 0x083c4c, thin: 0x1f7f88, foam: 0xb4c0c6 },
+      sand: { dry: 0xa8977a, wet: 0x6f6450 },
+      plants: 1,
+    },
+    day: {
+      fog: 0xb9dbe8,
+      haze: 0.1,
+      sky: { zenith: 0x1f6fc2, cloud: 0xfffaf0, shade: 0xaebfd0, cover: 0.3, hills: null },
+      sun: { from: [13, 9.6, -19.5], color: 0xffe9c4, light: 5.2, glow: 0.62, softness: 2, clear: true },
+      ambient: { sky: 0xbfe0f4, ground: 0xb7a888, intensity: 1.5 },
+      ground: { color: 0xd9c49a },
+      sea: { deep: 0x05486c, body: 0x0b8792, thin: 0x4fdcc0, foam: 0xf6fbff },
+      sand: { dry: 0xe6d3a8, wet: 0xa78e66 },
+      plants: 1,
     },
   },
   {

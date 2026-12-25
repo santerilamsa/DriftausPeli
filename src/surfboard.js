@@ -1,0 +1,36 @@
+/**
+ * Shortboardin ajettavuus (rideModel.js, surfModel.js). base on puhdas vesi, soft kuohu; slick ei esiinny. Kentät on
+ * selitetty tiedostossa sled.js. Moottoria ei ole: engine on aallon työntö (m/s²), ja ajomalli laskee sen
+ * aallosta joka hetki. Muut:
+ *   wave    push on työntö jyrkällä seinämällä ja glide tasaisella vedellä ja carve työstetyn käännöksen lisä (m/s²), trim ilman kaasutta saatava osuus työnnöstä, far matka murtumiskohdasta
+ *           [alku, loppu] (m), jolla työntö heikkenee seinämän loivetessa
+ *   lead    kuinka kauas murtumiskohdan edelle lauta asettuu seinämällä ja putkiosuudella (m)
+ */
+export const SURFBOARD = {
+  lean: 1, // auton kentät, joita yhteinen koodi lukee
+  steering: 1.1,
+  engine: 6.4,
+  topSpeed: 21,
+  response: 5,
+  brake: 6.5,
+  reverse: 0,
+  lock: 0.5,
+  turn: 2.5,
+  airYaw: 1.1,
+  surfaces: {
+    base: { drive: 14, bite: 12.5, drag: 0.9, speedDrag: 0.29, stop: 1, nimble: 8, loose: 1, settle: 1 },
+    soft: { drive: 9, bite: 9, drag: 1.6, speedDrag: 0.42, stop: 0.9, nimble: 5, loose: 0.8, settle: 0.7 },
+    slick: { drive: 14, bite: 12.5, drag: 0.9, speedDrag: 0.29, stop: 1, nimble: 8, loose: 1, settle: 1 },
+  },
+  slide: {
+    angle: 1.0, // suurin luisukulma (rad)
+    power: 0.36, flick: 1, brake: 0.2, coast: 0.14,
+    spring: 20, damping: 0.8,
+    drag: 0.2,
+    pull: 0.25,
+    from: [3.5, 8], // m/s
+  },
+  flight: { front: 0.7, rear: 0.7, side: 0.26, follow: 1.1, airControl: 0.35, airThrottle: 0.3, whip: 0.35, clean: 9.5, level: 0.75, rough: 14, spring: 2.2, damping: 0.5 },
+  wave: { push: 6.4, glide: 1.7, trim: 0.72, carve: 3.4, far: [9, 24] },
+  lead: { wall: 8, tube: -5.5 },
+};

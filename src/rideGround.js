@@ -34,16 +34,20 @@ export function createRideGround({ samples, room, length }, shape) {
     return shape.heightAt(x, z, y, base, u, { along, berm });
   }
 
+  function place({ x, z }) {
+    const from = current === null ? null : samples[current].position;
+    const lost = !from || Math.hypot(from.x - x, from.z - z) > LOST;
+    current = nearestSample(samples, x, z, lost ? 0 : current, lost ? count : 8);
+  }
+
   return {
     heightAt,
     reset() {
       current = null;
     },
-    follow({ x, z }) {
-      const from = current === null ? null : samples[current].position;
-      const lost = !from || Math.hypot(from.x - x, from.z - z) > LOST;
-      current = nearestSample(samples, x, z, lost ? 0 : current, lost ? count : 8);
-    },
+    follow: place,
+    /** Kohta radalla: along (m lähdöstä) ja u (m keskilinjasta oikealle). */
+    placeAt: ({ x, z }) => find(x, z),
     levelAt: ({ x, z }) => (current === null ? 0 : heightAt(x, z)),
     /** Matka keskilinjasta ja pinta: powder on irtolumi ja ice jää 0…1. */
     surfaceAt({ x, z }) {
@@ -71,12 +75,12 @@ export function createRideGround({ samples, room, length }, shape) {
     },
     /** Päivittää pinnan ja työntää ajoneuvon pehmeästi takaisin, jos se on kaukana uralta. */
     collide(ride, dt) {
-      this.follow(ride);
-      const { u, index } = find(ride.x, ride.z);
+      place(ride);
+      const { u, index, along } = find(ride.x, ride.z);
       const { powder, ice } = shape.surfaceAt(ride.x, ride.z, u, index, samples[index]);
       ride.powder = powder;
       ride.ice = ice;
-      const past = Math.abs(u) - shape.soft;
+      const past = Math.abs(u) - (shape.softAt?.(Math.sign(u), along) ?? shape.soft);
       if (past <= 0) return;
       const { right } = samples[index];
       const inward = -Math.sign(u);

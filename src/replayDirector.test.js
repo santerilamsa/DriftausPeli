@@ -44,7 +44,9 @@ for (const level of LEVELS) {
       const near = nearestSample(samples, x, z, index, 70);
       const { position, right } = samples[near];
       const lateral = (x - position.x) * right.x + (z - position.z) * right.z;
-      assert.ok(Math.abs(lateral) < room.edgeAt(lateral < 0 ? -1 : 1, near) - 0.2, `${at}: kamera reunan takana`);
+      const reach = (side) => room.filmAt?.(side) ?? room.edgeAt(side, near) - 0.2;
+      assert.ok(lateral > -reach(-1) - 0.01 && lateral < reach(1) + 0.01, `${at}: kamera reunan takana`);
+      space.moment?.(vehicle); // liikkuva vesi
       const height = y - space.levelAt(x, z, near);
       assert.ok(height > 0.3 && height < 3.3, `${at}: korkeus ${height}`);
       if (echo.at({ x, z }) > 0.9) assert.ok(height < 1.5, `${at}: liian korkealla katon alla`);
