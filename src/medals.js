@@ -1,4 +1,5 @@
 import { categoryOf } from './categories.js';
+import { everyWay } from './direction.js';
 import { TIME_CAP, isTimed, lapText } from './results.js';
 
 /** Mitalit huonoimmasta parhaaseen. */
@@ -57,9 +58,9 @@ export function medalText(level, result) {
   return [medal && `${medal.name}!`, next && `${next.medal.to} jäi ${inWords(level, next.short)}.`].filter(Boolean).join(' ');
 }
 
-/** Ansaitut mitalit kategoriassa: { earned, of }. */
+/** Ansaitut mitalit kategoriassa molempiin ajosuuntiin: { earned, of }. */
 export function medalCount(levels, category, readRecord) {
-  const own = levels.filter((level) => categoryOf(level) === category);
+  const own = everyWay(levels.filter((level) => categoryOf(level) === category));
   return {
     earned: own.reduce((sum, level) => sum + goalsOf(level).filter((goal) => readRecord(level) >= goal).length, 0),
     of: own.length * MEDALS.length,

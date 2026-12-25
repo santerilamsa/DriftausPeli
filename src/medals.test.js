@@ -41,6 +41,6 @@ test('tekstit kertovat mitalin ja matkan seuraavaan', () => {
 });
 
 test('mitalit lasketaan kategorioittain', () => {
-  assert.deepEqual(medalCount(LEVELS, 'autot', ({ id }) => ({ metsatie: 9000, satama: 99999 })[id] ?? 0), { earned: 5, of: 39 });
+  assert.deepEqual(medalCount(LEVELS, 'autot', ({ id }) => ({ metsatie: 9000, satama: 99999 })[id] ?? 0), { earned: 10, of: 78 }); // kumpikin suunta erikseen
   assert.deepEqual(medalCount(LEVELS, 'surffi', () => 0), { earned: 0, of: 3 });
 });

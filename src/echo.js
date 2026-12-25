@@ -7,7 +7,8 @@ const FADE = 9; // m; kaiku voimistuu ja vaimenee suuaukoilla
  * muuten käytetään tunnelin paikkaa theme.tunnel. Negatiivinen alku tarkoittaa, että osuus alkaa ennen lähtöpaikkaa.
  * Kenttä ilman kumpaakaan ei kaiu.
  */
-export function createEchoZone({ samples, length }, { echo, theme }) {
+export function createEchoZone(track, { echo, theme }) {
+  const { samples, length } = track.forward ?? track; // osuudet on annettu tavalliseen ajosuuntaan
   const range = echo ?? theme?.tunnel;
   if (!range) return { at: () => 0 };
   const count = samples.length;

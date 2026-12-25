@@ -11,6 +11,7 @@ import { createControls } from './controls.js';
 import { createDaylight } from './daylight.js';
 import { setDetail } from './detail.js';
 import { atTime, createTimeChoice } from './daytime.js';
+import { createDirectionChoice, drivenTrack, hasDirections, inDirection, startOf } from './direction.js';
 import { guardFrames } from './frameGuard.js';
 import { createGuest } from './guest.js';
 import { createHeadlights } from './headlights.js';
@@ -75,12 +76,17 @@ const lampLighting = createLampLighting(headlights.uniforms);
 const timeChoice = createTimeChoice();
 let roomTime = null; // moninpelissä huoneen luojan valinta, joka ei muuta pelaajan omaa
 const currentTime = () => roomTime ?? timeChoice.get();
+const directionChoice = createDirectionChoice();
 let level = LEVELS[0];
+/** Kenttä siihen suuntaan, johon sitä ajetaan. Moninpelissä kaikki ajavat tavalliseen suuntaan. */
+const drivenLevel = () => (roomTime === null ? inDirection(level, directionChoice.get()) : level);
 let world = createWorld(atTime(level, currentTime()), surfaces);
 let carId = CARS[0].id;
 let driver = driverOf(level, carId); // kentän oma ajoneuvo tai pelaajan auto
-let vehicle = driver.create(world.start);
-let race = createRace(world.track, driver.ride ?? undefined);
+let course = drivenTrack(drivenLevel(), world.track); // rata siihen suuntaan, johon ajetaan
+const startPlace = () => (course === world.track ? world.start : startOf(course));
+let vehicle = driver.create(startPlace());
+let race = createRace(course, driver.ride ?? undefined);
 scene.add(world.object);
 const surroundings = createSurroundings(renderer, scene);
 surfaces.setMirror(surroundings.uniforms);
@@ -266,10 +272,11 @@ function levelFailed(error) {
   });
 }
 
-function restart(place = world.start) {
+function restart(place = null) {
+  course = drivenTrack(drivenLevel(), world.track);
   driver = driverOf(level, carId);
-  vehicle = driver.create(place);
-  race = createRace(world.track, driver.ride ?? undefined);
+  vehicle = driver.create(place ?? startPlace());
+  race = createRace(course, driver.ride ?? undefined);
   engine = driver.createEngine();
   sound.setEngine(engine.spec);
   rivals = driver.ride?.rivals && settings.get().rivals ? createRivals(level, world.track) : null;
@@ -318,7 +325,7 @@ function setMode(next) {
   trickKeys.setVisible(mode === 'driving', driver.ride, world.day);
   const together = online.isOpen();
   menu.show({ menu: together ? 'room' : 'main', paused: 'pause', finished: together ? 'room' : 'result', driving: null, replay: null }[mode], {
-    level: level.id, car: carId, time: timeChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
+    level: level.id, car: carId, time: timeChoice.get(), direction: directionChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
   });
 }
 
@@ -332,6 +339,12 @@ function selectTime(time) {
   if (time === timeChoice.get()) return;
   timeChoice.set(time);
   if (level.day) loadLevel();
+}
+
+/** Maisema on molempiin suuntiin sama, joten vain auto siirtyy lähtöön. */
+function selectDirection(direction) {
+  directionChoice.set(direction);
+  if (hasDirections(level) && loader.ready) restart();
 }
 
 /** Huoneen luojan valitsema kenttä. */
@@ -439,9 +452,9 @@ function finish() {
   recorder.finish();
   if (rivals) rivalRecorders.forEach((other) => other.finish());
   const result = resultOf(level, race);
-  const isRecord = progress.finishLap(level, result, driver.ride ? '' : carId);
+  const isRecord = progress.finishLap(drivenLevel(), result, driver.ride ? '' : carId);
   if (online.racing()) online.finish(result, isRecord);
-  menu.setResult(level, race, isRecord, recorder.fits(), rivals && { place: rivals.place(), of: rivals.riders.length + 1 });
+  menu.setResult(drivenLevel(), race, isRecord, recorder.fits(), rivals && { place: rivals.place(), of: rivals.riders.length + 1 });
   account.sync();
   endRun();
 }
@@ -456,7 +469,7 @@ function endRun() {
 function startReplay() {
   const recording = mode === 'finished' ? recorder.take() : null;
   if (!recording) return;
-  replay = createReplay(recording, { track: world.track, level, camera, handling: vehicle.handling, spec: engine.spec });
+  replay = createReplay(recording, { track: course, level, camera, handling: vehicle.handling, spec: engine.spec });
   rivalReplays = rivals ? rivalRecorders.map((other) => other.take()).filter(Boolean).map((taken) => createPlayback(taken, vehicle.handling)) : [];
   showFrom(replay.vehicle);
   setMode('replay');
@@ -514,6 +527,7 @@ function leaveRoom() {
   const time = currentTime();
   roomTime = null;
   if (level.day && currentTime() !== time) loadLevel();
+  else if (drivenLevel().reverse && loader.ready) restart();
 }
 
 const controls = createControls({
@@ -611,6 +625,7 @@ const menu = createMenu({
   readRecord: progress.readRecord,
   onSelectLevel: selectLevel,
   onSelectTime: selectTime,
+  onSelectDirection: selectDirection,
   onSelectCar: selectCar,
   onSettings: applySettings,
   onRoom: () => online.open(carId),

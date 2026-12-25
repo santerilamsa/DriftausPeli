@@ -9,5 +9,5 @@ function shapeId(points) {
   return (hash >>> 0).toString(36);
 }
 
-/** Ennätyksen tunniste. Kun laskutapa tai rata muuttuu, tunniste vaihtuu ja vanha ennätys jää lukematta. */
-export const recordKey = (level) => `${level.id}.p${isTimed(level) ? TIMING : rideOf(level.ride)?.scoring ?? SCORING}.${shapeId(level.points)}`;
+/** Ennätyksen tunniste. Kun laskutapa tai rata muuttuu, tunniste vaihtuu ja vanha ennätys jää lukematta. Vastasuunnalla on oma tunnisteensa. */
+export const recordKey = (level) => `${level.id}${level.reverse ? '-r' : ''}.p${isTimed(level) ? TIMING : rideOf(level.ride)?.scoring ?? SCORING}.${shapeId(level.points)}`;

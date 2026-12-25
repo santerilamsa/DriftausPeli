@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { nearestSample } from './barriers.js';
+import { everyWay } from './direction.js';
 import { createEchoZone } from './echo.js';
 import { LEVELS } from './levels.js';
 import { createPlayback } from './recording.js';
@@ -13,8 +14,8 @@ import { trackOf } from './track.js';
 const ON_ROADSIDE = new Set(['fixed', 'outside']);
 const levelOf = (wanted) => LEVELS.find(({ id }) => id === wanted);
 
-for (const level of LEVELS) {
-  test(`${level.name}: uusinnan kamerat ovat vapaissa paikoissa ja auto näkyy`, () => {
+for (const level of everyWay(LEVELS)) {
+  test(`${level.name}${level.reverse ? ' vastasuuntaan' : ''}: uusinnan kamerat ovat vapaissa paikoissa ja auto näkyy`, () => {
     const { recording, track, race } = recordLap(level);
     assert.ok(race.finished);
     const shots = planShots(recording, track, level);

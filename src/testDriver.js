@@ -1,4 +1,5 @@
 import { nearestSample } from './barriers.js';
+import { drivenTrack, startOf } from './direction.js';
 import { createRace } from './race.js';
 import { createRecorder } from './recording.js';
 import { aboutRide, driverOf, groundOf } from './rides.js';
@@ -6,7 +7,7 @@ import { trackOf } from './track.js';
 
 /** Testien apu: ajaa kentän ympäri driftaten sen omalla ajoneuvolla tai autolla. Palauttaa ajon tallenteen, radan ja pisteet. */
 export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, each = () => {} } = {}) {
-  const track = trackOf(level);
+  const track = drivenTrack(level, trackOf(level));
   const { samples, length } = track;
   const count = samples.length;
   const spacing = length / count;
@@ -16,10 +17,8 @@ export function recordLap(level, { car = 'viima', dt = 1 / 60, seconds = 200, ea
   });
   for (let i = 2 * count - 1; i >= 0; i--) limits[i % count] = Math.min(limits[i % count], Math.sqrt(limits[(i + 1) % count] ** 2 + 14 * spacing));
 
-  const { position, right, tangent } = samples[0];
-  const start = { x: position.x + right.x * 2.6, y: position.y, z: position.z + right.z * 2.6, heading: Math.atan2(-tangent.x, -tangent.z) };
   const driver = driverOf(level, car);
-  const vehicle = driver.create(start);
+  const vehicle = driver.create(startOf(track));
   const engine = driver.createEngine();
   const barriers = groundOf(track, level.ride);
   const race = createRace(track, driver.ride ?? undefined);
