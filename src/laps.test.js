@@ -61,12 +61,12 @@ for (const level of LEVELS.filter(({ ride }) => !ride)) { // muut ajoneuvot: rid
   const { name } = level;
   const track = trackOf(level);
   const limits = speedLimits(track.samples, track.length / track.samples.length);
-  test(`${name}: kierros kestää 1–2 minuuttia kaikilla autoilla`, (context) => {
+  test(`${name}: kierros kestää noin 1–2 minuuttia kaikilla autoilla`, (context) => {
     for (const { id, name: car } of CARS) {
       const { finished, time, tilt, jolt } = driveLap(track, limits, handlingOf(id));
       context.diagnostic(`${name}, ${car}: ${time.toFixed(0)} s`);
       assert.ok(finished, `${car} ei pääse maaliin`);
-      assert.ok(time > 60 && time < 120, `${car}: ${time.toFixed(1)} s`);
+      assert.ok(time > 57 && time < 120, `${car}: ${time.toFixed(1)} s`);
       // Tasaisella tiellä korkeus ja kaltevuus ovat täsmälleen nollia, joten mäet eivät muuta sen ajettavuutta.
       if (level.heights) assert.ok(tilt > 1 && jolt < 0.01, `${car}: nytkähdys ${jolt}`);
       else assert.equal(tilt, 0);

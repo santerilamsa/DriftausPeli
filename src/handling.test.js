@@ -86,6 +86,16 @@ forEachCar('luisussa auto kääntyy mutkaan eikä puske suoraan', (id) => {
   assert.ok(straightened < 35, `ilman ohjausta kulkusuunta kääntyi ${straightened}`);
 });
 
+forEachCar('moottori jaksaa vetää luisun mutkan läpi: vauhti kasvaa eikä hiivu', (id) => {
+  const car = Object.assign(createVehicle({}, handlingOf(id)), { speed: 13 });
+  drive(car, { handbrake: 1, throttle: 1, steer: 1 }, 0.35);
+  drive(car, { throttle: 1, steer: 1 }, 4);
+  const speed = Math.hypot(car.speed, car.sideSpeed);
+  assert.ok(speed > 22, `vauhti ${speed} m/s`);
+  assert.ok(angleOf(car) > 30 && angleOf(car) < 55, `luisukulma ${angleOf(car)}`);
+  assert.ok(speed / Math.abs(car.yawRate) < 40, `kaarteen säde ${speed / Math.abs(car.yawRate)} m`);
+});
+
 forEachCar('käsijarru tai jarru pohjassa ei pyöräytä autoa ympäri', (id) => {
   for (const pedal of ['handbrake', 'brake']) {
     drive(rolling(id, 4), { [pedal]: 1, steer: 1 }, 4, (car) => {

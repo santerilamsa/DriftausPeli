@@ -11,7 +11,7 @@ export const CARS = [
     description: 'R34-katucoupé',
     color: '#b9c0cb',
     // Tasapainoinen ja nopea: pitää hyvin ja oikenee varmasti.
-    handling: { engine: 8.8, topSpeed: 52, frontGrip: 5.5, rearGrip: 6.2, recovery: 3.6, angle: 0.7 },
+    handling: { engine: 11.6, topSpeed: 52, frontGrip: 5.5, rearGrip: 6.2, recovery: 3.6, angle: 0.7 },
   },
   {
     id: 'varjo',
@@ -20,7 +20,7 @@ export const CARS = [
     color: '#5d6673',
     // Matala ja jäykkä: terävä ohjaus ja paljon pitoa, mutta turbo herää viiveellä.
     handling: {
-      engine: 9.2, topSpeed: 51, response: 3.2, brake: 13, frontGrip: 5.9, rearGrip: 6.4, yawInertia: 1.65, steering: 1.15,
+      engine: 12, topSpeed: 51, response: 3.3, brake: 13, frontGrip: 5.9, rearGrip: 6.4, yawInertia: 1.65, steering: 1.15,
       weight: 0.7, suspension: 2.4, damping: 0.8, lean: 0.6, powerSlide: 0.44, recovery: 4.2, angle: 0.66,
     },
   },
@@ -31,7 +31,7 @@ export const CARS = [
     color: '#b3171a',
     // Iso turbo: teho tulee viiveellä mutta vie pisimmälle, ja syvä luisu on pitkä ja rauhallinen.
     handling: {
-      engine: 9.8, topSpeed: 52, response: 2.4, brake: 11.5, frontGrip: 5.8, rearGrip: 6.2, yawInertia: 2.2, steering: 0.95,
+      engine: 13, topSpeed: 52, response: 2.7, brake: 11.5, frontGrip: 5.8, rearGrip: 6.2, yawInertia: 2.2, steering: 0.95,
       weight: 0.9, suspension: 1.5, damping: 0.6, lean: 1.1, breakaway: 0.72, powerSlide: 0.47, recovery: 1.8, angle: 0.84,
     },
   },
@@ -43,7 +43,7 @@ export const CARS = [
     // Kevyt ja lyhyt: kääntyy herkästi, kallistelee, ja perä irtoaa helposti. Turbo nukkuu pitkään ja potkaisee sitten,
     // joten luisu pysyy yllä vain kaasulla. Suorilla isommat autot menevät ohi.
     handling: {
-      engine: 9.4, topSpeed: 47, response: 2.1, boost: 2.4, brake: 11.5, frontGrip: 5.7, rearGrip: 5.7, yawInertia: 1.55, steering: 1.12,
+      engine: 12.4, topSpeed: 47, response: 2.6, boost: 2.2, brake: 11.5, frontGrip: 5.7, rearGrip: 5.7, yawInertia: 1.55, steering: 1.12,
       weight: 1.15, suspension: 1.4, damping: 0.5, lean: 1.35, breakaway: 0.78, powerSlide: 0.46, recovery: 5.2, angle: 0.75,
     },
   },
