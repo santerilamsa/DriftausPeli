@@ -30,6 +30,7 @@ const FLIGHT = [['air', 1000], ['squat', 50000], ['landing', 1000, 'hit'], ['pow
 /** Ajoneuvolajin omat kentät FLIGHT-kanavien jälkeen. Tallenteen tieto extras (rides.js) on tämän avain. */
 const EXTRAS = Object.fromEntries(Object.entries({
   bike: [['wheelie', 20000], ['fork', 50000], ['shock', 50000], ['dip', 50000]],
+  sled: [['whip', 20000], ['flipX', 30000], ['flipY', 30000]],
   surf: [['gap', 500], ['tube', 30000], ['fall', 15000], ['spinX', 30000], ['spinY', 30000], ['flipX', 30000], ['flipY', 30000], ['grab', 30000]],
 }).map(([kind, fields]) => [kind, fields.map(([name, scale]) => ({ name, scale, kind: 'slide' }))]));
 const MOST_EXTRAS = Math.max(...Object.values(EXTRAS).map((fields) => fields.length));

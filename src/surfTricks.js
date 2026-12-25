@@ -9,7 +9,7 @@ const HOLD = 0.12; // s; ponnistuksesta jäänyt ohjaus ei vielä pyöritä
 const HELP = 0.26; // s; näin lähellä vettä lauta hakeutuu itse lähimpään puolikkaaseen kierrokseen
 const GRAB = 9; // 1/s; otteen nopeus
 const LEVEL = 0.4; // rad; suurin ero puhtaassa alastulossa
-const FLIP = { rate: [6.2, 11], last: 0.5, again: 0.9, spare: 0.14, miss: 1 }; // rad/s; s vettä ennen, jolloin uuden painalluksen tai pohjassa pidetyn napin voltti vielä lähtee; s; rad
+const BOARD_FLIP = { rate: [6.2, 11], last: 0.5, again: 0.9, spare: 0.14, miss: 1 }; // rad/s; s vettä ennen, jolloin uuden painalluksen tai pohjassa pidetyn napin voltti vielä lähtee; s; rad
 const TURN = { least: 0.8, speed: 7.5, quiet: 0.7 }; // rad, m/s ja rad/s: pienempi mutka ei ole temppu
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -35,17 +35,20 @@ export const createTricks = () => ({
   cut: null,
 });
 
+/** Voltin nimi pistelaskuriin. */
+export const flipName = (flips) => ['Takavoltti', 'Tuplavoltti', 'Triplavoltti'][Math.min(flips, 3) - 1];
+
 /** Lennon nimi pistelaskuriin: esimerkiksi '360 + Indy'. */
 function nameOf(flips, half, grabbed, held) {
   const parts = [];
-  if (flips > 0) parts.push(['Takavoltti', 'Tuplavoltti', 'Triplavoltti'][Math.min(flips, 3) - 1]);
+  if (flips > 0) parts.push(flipName(flips));
   if (half > 0) parts.push(`${half * 180}`);
   if (held > 0.15) parts.push(grabbed > 0 ? 'Indy' : 'Method');
   return parts.join(' + ') || 'Ilmahyppy';
 }
 
-/** Takavoltti: keula nousee ja koko lauta pyörii surffaajan mukana ympäri. */
-function flipInAir(surf, wanted, left, dt) {
+/** Takavoltti: keula nousee ja koko lauta pyörii surffaajan mukana ympäri. Kelkka pyörii omilla luvuillaan (sledTricks.js). */
+export function flipInAir(surf, wanted, left, dt, FLIP = BOARD_FLIP) {
   // Harjalla lauta voi hipaista vettä heti lähdön jälkeen, joten painallus odottaa hetken.
   if (wanted && !surf.flipHeld) surf.flipAsked = true;
   if ((wanted || surf.flipAsked) && surf.airTime > HOLD && surf.flipLeft === 0 && left > (surf.flipAsked ? FLIP.last : FLIP.again)) {
@@ -62,7 +65,7 @@ function flipInAir(surf, wanted, left, dt) {
 }
 
 /** Osuiko lauta veteen kesken voltin? */
-export const missedFlip = (surf) => surf.flipLeft > FLIP.miss;
+export const missedFlip = (surf) => surf.flipLeft > BOARD_FLIP.miss;
 
 function spinInAir(surf, { steer, handbrake, brake, flip = 0 }, height, dt) {
   // Aika veteen, kun vesi on suunnilleen paikallaan.
@@ -142,7 +145,7 @@ export function updateTricks(surf, controls, dt, { flights, course, high, speed 
     surf.spin += (goal - surf.spin) * (1 - Math.exp(-9 * dt));
     if (Math.abs(goal - surf.spin) < 0.02) surf.spin = surf.spinRate = 0;
     surf.grab *= Math.exp(-14 * dt);
-    surf.flipLeft = Math.max(surf.flipLeft - FLIP.rate[1] * dt, 0); // melkein valmis voltti suoristuu veteen
+    surf.flipLeft = Math.max(surf.flipLeft - BOARD_FLIP.rate[1] * dt, 0); // melkein valmis voltti suoristuu veteen
     surf.flipRate = 0;
     carveOn(surf, course, speed, high, controls.steer, dt);
   }

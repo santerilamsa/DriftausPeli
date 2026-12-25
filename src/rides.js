@@ -1,3 +1,4 @@
+import { createSled, updateSled } from './sledTricks.js';
 import { BIKE } from './bike.js';
 import { updateBikeDrive } from './bikeDrive.js';
 import { createBike, updateBike } from './bikeModel.js';
@@ -40,9 +41,12 @@ export const RIDES = [
     name: 'Moottorikelkka',
     category: 'Kelkka',
     description: 'Kaksitahtinen tunturikelkka',
+    hint: 'Hyppyreissä voi tehdä temppuja. Takavoltti: {flip} tai ohjaimen □ heti ponnistuksessa, myöhässä aloitettu jää kesken. Ohjaamalla ilmassa heität perän sivulle.',
     color: '#d9601a',
     spec: SLED,
     sound: 'kelkka',
+    model: { create: createSled, update: updateSled },
+    extras: 'sled',
     ground: { heightAt: snowHeight, surfaceAt: fellSurface, soft: TRAIL.soft, hard: TRAIL.hard },
     drive: { create: createBeltDrive, update: updateBeltDrive },
     camera: { distance: 0.9, height: 0.5, lift: 0.35 },
