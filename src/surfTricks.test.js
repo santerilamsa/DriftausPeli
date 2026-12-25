@@ -8,6 +8,7 @@ import { recordKey } from './records.js';
 import { aboutRide, driverOf } from './rides.js';
 import { rigOf } from './rigs.js';
 import { createSurfGround } from './surfGround.js';
+import { createTricks, missedFlip, updateTricks } from './surfTricks.js';
 import { trackOf } from './track.js';
 
 const level = LEVELS.find(({ id }) => id === 'surffi');
@@ -120,3 +121,41 @@ test('ilmassa lauta kiertyy pystyakselin ympäri ja asento lasketaan virheittä'
 });
 
 test('surffin uudet pisteet eivät sekoitu vanhoihin ennätyksiin', () => assert.match(recordKey(level), /^surffi\.p2001\./));
+
+test('voltti omasta napista: täysi kierros joka lennolla, eikä nappi pohjassa kaada', () => {
+  const held = surf(() => ({ flip: 1 }));
+  const flips = held.tricks.filter(({ name }) => /voltti/.test(name));
+  assert.ok(flips.length > 15 && held.falls === 0, `${flips.length} volttia, ${held.falls} kaatumista`);
+  // Lyhyt painallus riittää, ja voltin voi yhdistää kiertoon ja otteeseen.
+  const tap = surf((n, time) => ({ flip: time < 0.05 ? 1 : 0, steer: -1, handbrake: 1 }), { seconds: 40 });
+  assert.ok(tap.tricks.some(({ name }) => /^Takavoltti \+ \d+ \+ Indy$/.test(name)), `${tap.tricks.map(({ name }) => name)}`);
+  assert.equal(tap.falls, 0);
+  assert.ok(flips[0].points > 0 && held.race.score < 200000);
+});
+
+test('liian myöhään aloitettu voltti jää kesken ja kaataa', () => {
+  const late = { air: 1, airTime: 1, rise: -6, flights: 1, flight: {}, fall: 0, driftAngle: 0, ...createTricks() };
+  const state = { flights: 1, course: 0, high: 1, speed: 12 };
+  const low = { ...late, air: 1 };
+  updateTricks(low, { steer: 0, flip: 1 }, DT, state);
+  assert.equal(low.flipped, 0, 'aivan veden pinnassa voltti ei enää lähde');
+  const board = { ...late, air: 6 };
+  updateTricks(board, { steer: 0, flip: 1 }, DT, state);
+  assert.ok(board.flipped === 1 && missedFlip(board));
+  assert.ok(Math.abs(board.flipX ** 2 + board.flipY ** 2 - 1) < 1e-9);
+  const risky = [1.4, 1.5, 1.6].map((from) => surf((n, time) => ({ flip: time > from ? 1 : 0 }), { seconds: 60 }).falls);
+  assert.ok(Math.max(...risky) > 0, `${risky}`);
+});
+
+test('voltti nostaa keulan ja pyörii vartalon ympäri', () => {
+  const object = new THREE.Object3D();
+  object.rotation.order = 'YXZ';
+  const at = (angle) => {
+    rigOf('surffi').place(object, { x: 0, y: 5, z: 0, heading: 0.4, climb: 0, bank: 0, flipX: Math.sin(angle), flipY: Math.cos(angle) });
+    object.updateMatrixWorld(true);
+    return [new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0.75, 0)].map((point) => object.localToWorld(point));
+  };
+  const [nose, middle] = at(0.8);
+  assert.ok(nose.y > 5.5 && Math.abs(middle.y - 5.75) < 1e-6 && Math.hypot(middle.x, middle.z) < 1e-6);
+  assert.ok(at(Math.PI)[0].y > 6.4, 'pää alaspäin lauta on ylimpänä');
+});

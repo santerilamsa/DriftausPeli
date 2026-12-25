@@ -1,15 +1,18 @@
 /** Näppäimet, jotka pelaaja voi vaihtaa. Tauko on aina Esc. */
 export const KEY_ACTIONS = [
   ['throttle', 'Kaasu'], ['brake', 'Jarru'], ['left', 'Vasemmalle'], ['right', 'Oikealle'],
-  ['handbrake', 'Käsijarru'], ['reset', 'Alkuun'], ['mute', 'Äänet pois'],
+  ['handbrake', 'Käsijarru'], ['flip', 'Voltti (surffi)'], ['reset', 'Alkuun'], ['mute', 'Äänet pois'],
 ];
 export const SLOTS = 2; // näppäimiä toimintoa kohti
+const ADDED = ['flip']; // tallennuksissa, jotka on tehty ennen näitä toimintoja, ei ole niille näppäintä
+const SPARE = ['KeyQ', 'KeyF', 'KeyX', 'KeyC', 'KeyV', 'KeyT', 'KeyG', 'KeyB', 'KeyZ', 'KeyN', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyU']; // enemmän kuin muilla toiminnoilla on näppäimiä
 export const DEFAULT_KEYS = {
   throttle: ['KeyW', 'ArrowUp'],
   brake: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   handbrake: ['Space', null],
+  flip: ['KeyE', null],
   reset: ['KeyR', null],
   mute: ['KeyM', null],
 };
@@ -37,8 +40,11 @@ const copy = (keys) => Object.fromEntries(KEY_ACTIONS.map(([action]) => [action,
 export function cleanKeys(saved) {
   const keys = {};
   const used = new Set();
+  const taken = new Set(Object.values(saved ?? {}).flat());
   for (const [action] of KEY_ACTIONS) {
-    const codes = Array.isArray(saved?.[action]) ? saved[action] : [];
+    // Tallennuksen jälkeen peliin lisätty toiminto saa vapaan näppäimen, eivätkä pelaajan omat valinnat katoa.
+    const fresh = () => [[...DEFAULT_KEYS[action], ...SPARE].find((code) => code && !taken.has(code))];
+    const codes = Array.isArray(saved?.[action]) ? saved[action] : ADDED.includes(action) && saved && saved[action] === undefined ? fresh() : [];
     keys[action] = Array.from({ length: SLOTS }, (_, i) => (keyName(codes[i]) ? codes[i] : null));
     const chosen = keys[action].filter(Boolean);
     if (!chosen.length || chosen.some((code, i) => used.has(code) || chosen.indexOf(code) !== i)) return copy(DEFAULT_KEYS);

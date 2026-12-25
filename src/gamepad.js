@@ -1,5 +1,5 @@
 // Napit ja akselit W3C:n Gamepad-määrittelyn vakiojärjestyksessä (mapping "standard")
-const BUTTONS = { cross: 0, circle: 1, triangle: 3, l2: 6, r2: 7, options: 9, up: 12, down: 13, left: 14, right: 15 };
+const BUTTONS = { cross: 0, circle: 1, square: 2, triangle: 3, l2: 6, r2: 7, options: 9, up: 12, down: 13, left: 14, right: 15 };
 
 const STICK = { dead: 0.1, full: 0.95, softness: 0.5 };
 const TRIGGER = { dead: 0.05, full: 0.95, softness: 0.25 };
@@ -54,7 +54,7 @@ function heldActions(pad, before) {
   return new Set(Object.keys(held).filter((action) => held[action]));
 }
 
-const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: 0 };
+const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: 0, flip: 0 };
 
 /** PS5-ohjain tai muu vakiojärjestystä käyttävä peliohjain. */
 export function createGamepad(getPads = browserPads) {
@@ -110,6 +110,7 @@ export function createGamepad(getPads = browserPads) {
         brake: trigger('l2'),
         steer: shapeInput(-(active.axes[0] ?? 0), { ...STICK, dead: options.dead }), // akseli kasvaa oikealle, fysiikka vasemmalle
         handbrake: cross && !handbrakeBlocked ? 1 : 0,
+        flip: active.buttons[BUTTONS.square]?.pressed ? 1 : 0,
       };
       return { lost, pressed };
     },

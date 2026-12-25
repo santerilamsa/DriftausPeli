@@ -173,8 +173,8 @@ test('harjalta ja hyppyreunoista pääsee ilmaan, ja lento päättyy', () => {
   let [longest, highest] = [0, 0];
   const { vehicle } = surf(() => ({ steer: -0.6 }), { each: ({ vehicle: { air, airTime } }) => { [longest, highest] = [Math.max(longest, airTime), Math.max(highest, air)]; } });
   assert.ok(vehicle.flights >= 4, `${vehicle.flights} lentoa`);
-  assert.ok(longest > 0.4 && longest < 2, `pisin ${longest} s`);
-  assert.ok(highest > 0.5 && highest < 8, `korkein ${highest} m, korkeus on laskettu aallon pohjasta`);
+  assert.ok(longest > 0.4 && longest < 2.6, `pisin ${longest} s`);
+  assert.ok(highest > 0.5 && highest < 11, `korkein ${highest} m, korkeus on laskettu aallon pohjasta`);
 });
 
 test('putkiaika, leikkaukset ja hypyt tuovat pisteitä', () => {

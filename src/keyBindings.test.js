@@ -80,3 +80,10 @@ test('vaihdettu näppäin ohjaa autoa, eikä vanha enää tee mitään', () => {
   assert.deepEqual(calls, [{ rumble: false, dead: 0.2 }, 'reset']);
   delete globalThis.window;
 });
+
+test('ennen volttia tallennetut omat näppäimet säilyvät, ja voltti saa vapaan näppäimen', () => {
+  const { flip, ...old } = assignKey(DEFAULT_KEYS, 'handbrake', 0, 'KeyX').keys;
+  assert.deepEqual(cleanKeys(old), { ...old, flip: ['KeyE', null] });
+  const busy = { ...old, handbrake: ['KeyE', 'KeyQ'] };
+  assert.deepEqual(cleanKeys(busy), { ...busy, flip: ['KeyF', null] });
+});

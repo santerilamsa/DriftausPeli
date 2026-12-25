@@ -1,6 +1,6 @@
 import { GRAVITY } from './flight.js';
 import { createRide, updateRide } from './rideModel.js';
-import { createTricks, updateTricks } from './surfTricks.js';
+import { createTricks, missedFlip, updateTricks } from './surfTricks.js';
 import { velocityOf } from './vehicle.js';
 
 /**
@@ -12,8 +12,8 @@ const FALL = 1.5; // s; kaatuminen kestää näin kauan, ja viimeinen osa siitä
 const DROWN = 1.1; // s; näin kauan kuohun keskellä pysyy pystyssä
 const HIT = 7; // m/s; kaatumisen osuma, joka katkaisee pisteketjun (CRASH tiedostossa race.js)
 const SLOWEST = 5.5; // m/s; jarru ei pysäytä lautaa, koska aalto kuljettaa sitä
-const HIGHEST = 5.4; // m/s
-const POP = [1.5, 0.27, 3.5]; // harjan ponnistus: pohja (m/s), lisä harjan yli vievästä vauhdista ja pienin sellainen vauhti (m/s)
+const HIGHEST = 8.6; // m/s
+const POP = [3.4, 0.38, 3.5]; // harjan ponnistus: pohja (m/s), lisä harjan yli vievästä vauhdista ja pienin sellainen vauhti (m/s)
 const FASTEST = 17.5; // m/s; tätä kovempi vauhti hiipuu, joten peräkkäiset lennot eivät kiihdytä lautaa loputtomiin
 const LAND = 1.6; // m; ilmasta tullaan näin paljon lähtökohtaa alemmas seinämälle
 
@@ -99,7 +99,9 @@ export function updateSurf(surf, controls, dt, ground) {
     surf.sideSpeed *= kept;
   }
 
-  const rough = surf.flights > flights && surf.flight.rough;
+  const landed = surf.flights > flights;
+  if (landed && missedFlip(surf)) surf.flight.rough = true;
+  const rough = landed && surf.flight.rough;
   surf.soak = surf.powder > 0.6 && surf.gap < -2 && !flying ? surf.soak + dt : Math.max(surf.soak - 2 * dt, 0);
   if (!fallen && (rough || surf.soak > DROWN)) {
     surf.fall = FALL;

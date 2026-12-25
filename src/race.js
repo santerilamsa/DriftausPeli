@@ -52,7 +52,7 @@ export const TUBE = { least: 0.5, metre: 16 };
  * Surffin temput (surfTricks.js): pyörähdys puolikkaita kierroksia kohti, ote sekunnilta ja käännös koon mukaan. Uusi
  * temppu kasvattaa ketjun kerrointa, ja saman toisto samassa ketjussa on joka kerta vähemmän arvoinen.
  */
-export const TRICK = { half: 160, more: 60, grab: 260, longest: 1.2, cut: 70, again: 0.6, least: 0.2, fresh: 1 };
+export const TRICK = { flip: 480, half: 160, more: 60, grab: 260, longest: 1.2, cut: 70, again: 0.6, least: 0.2, fresh: 1 };
 
 /** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. slip: pienin luisukulma, josta saa pisteitä. timed: vain aika ratkaisee, eikä pisteitä lasketa. */
 export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false, timed = false, slip = MIN_ANGLE } = {}) {
@@ -168,11 +168,11 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
   }
 
   /** Hyppy kuuluu samaan ketjuun luisujen kanssa. Huonosta alastulosta ei saa pisteitä, ja sen osuma katkaisee ketjun. */
-  function land({ time, length: reach, clean, rough, name, half = 0, grab = 0 }) {
+  function land({ time, length: reach, clean, rough, name, half = 0, grab = 0, flips = 0 }) {
     if (time < JUMP.shortest || rough) return;
     const base = (reach * JUMP.metre + time * JUMP.second) * (clean ? JUMP.clean : 1);
     if (name) {
-      const extra = (half * TRICK.half + Math.max(half - 1, 0) * half * TRICK.more + Math.min(grab, TRICK.longest) * TRICK.grab) * (clean ? JUMP.clean : 1);
+      const extra = (flips * flips * TRICK.flip + half * TRICK.half + Math.max(half - 1, 0) * half * TRICK.more + Math.min(grab, TRICK.longest) * TRICK.grab) * (clean ? JUMP.clean : 1);
       trick(name, base * 0.5 + extra, clean);
       return;
     }

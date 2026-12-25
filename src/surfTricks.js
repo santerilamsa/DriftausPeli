@@ -1,6 +1,7 @@
 /**
  * Surffin temput. Ilmassa ohjaus pyörittää lautaa ja surffaajaa, käsijarru tarttuu laudan varvaspuolen reunaan (Indy) ja
- * jarru kantapuolen reunaan (Method). Seinämällä jokainen terävä suunnanvaihto on käännös. Pyörähdys on erillään
+ * jarru kantapuolen reunaan (Method). Voltti lähtee omasta napistaan ja pyörii aina täyden kierroksen: sen vauhti sovitetaan
+ * jäljellä olevaan ilma-aikaan, mutta liian myöhään aloitettu voltti jää kesken ja lauta kaatuu. Seinämällä jokainen terävä suunnanvaihto on käännös. Pyörähdys on erillään
  * kulkusuunnasta (heading), joten kamera ei pyöri mukana. Pisteet laskee race.js.
  */
 const SPIN = 7.4; // rad/s; täysi kierros vajaassa sekunnissa
@@ -8,6 +9,7 @@ const HOLD = 0.12; // s; ponnistuksesta jäänyt ohjaus ei vielä pyöritä
 const HELP = 0.26; // s; näin lähellä vettä lauta hakeutuu itse lähimpään puolikkaaseen kierrokseen
 const GRAB = 9; // 1/s; otteen nopeus
 const LEVEL = 0.4; // rad; suurin ero puhtaassa alastulossa
+const FLIP = { rate: [6.2, 11], last: 0.5, again: 0.9, spare: 0.14, miss: 1 }; // rad/s; s vettä ennen, jolloin uuden painalluksen tai pohjassa pidetyn napin voltti vielä lähtee; s; rad
 const TURN = { least: 0.8, speed: 7.5, quiet: 0.7 }; // rad, m/s ja rad/s: pienempi mutka ei ole temppu
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -21,6 +23,12 @@ export const createTricks = () => ({
   spun: 0, // tämän lennon kierto (rad)
   held: 0, // tämän lennon ote (s)
   grabbed: 0, // otteen suunta
+  flipX: 0, flipY: 1, // voltin kulman sini ja kosini tallenteelle
+  flipRate: 0,
+  flipLeft: 0, // käynnissä olevasta voltista jäljellä (rad)
+  flipped: 0, // tämän lennon aloitetut voltit
+  flipHeld: false,
+  flipAsked: false, // painallus odottaa vuoroaan
   carve: null, // käynnissä oleva käännös seinämällä
   turned: 0, // edellisen pisteitä antaneen käännöksen suunta
   cuts: 0, // valmiit käännökset; uusin on kentässä cut: { name, size }
@@ -28,16 +36,38 @@ export const createTricks = () => ({
 });
 
 /** Lennon nimi pistelaskuriin: esimerkiksi '360 + Indy'. */
-function nameOf(half, grabbed, held) {
+function nameOf(flips, half, grabbed, held) {
   const parts = [];
+  if (flips > 0) parts.push(['Takavoltti', 'Tuplavoltti', 'Triplavoltti'][Math.min(flips, 3) - 1]);
   if (half > 0) parts.push(`${half * 180}`);
   if (held > 0.15) parts.push(grabbed > 0 ? 'Indy' : 'Method');
   return parts.join(' + ') || 'Ilmahyppy';
 }
 
-function spinInAir(surf, { steer, handbrake, brake }, height, dt) {
+/** Takavoltti: keula nousee ja koko lauta pyörii surffaajan mukana ympäri. */
+function flipInAir(surf, wanted, left, dt) {
+  // Harjalla lauta voi hipaista vettä heti lähdön jälkeen, joten painallus odottaa hetken.
+  if (wanted && !surf.flipHeld) surf.flipAsked = true;
+  if ((wanted || surf.flipAsked) && surf.airTime > HOLD && surf.flipLeft === 0 && left > (surf.flipAsked ? FLIP.last : FLIP.again)) {
+    surf.flipLeft = Math.PI * 2;
+    surf.flipped++;
+    surf.flipAsked = false;
+  }
+  surf.flipHeld = wanted;
+  if (surf.flipLeft === 0) return;
+  const rate = clamp(surf.flipLeft / Math.max(left - FLIP.spare, 0.05), ...FLIP.rate);
+  surf.flipRate += (rate - surf.flipRate) * (1 - Math.exp(-14 * dt));
+  surf.flipLeft = Math.max(surf.flipLeft - surf.flipRate * dt, 0);
+  if (surf.flipLeft === 0) surf.flipRate = 0;
+}
+
+/** Osuiko lauta veteen kesken voltin? */
+export const missedFlip = (surf) => surf.flipLeft > FLIP.miss;
+
+function spinInAir(surf, { steer, handbrake, brake, flip = 0 }, height, dt) {
   // Aika veteen, kun vesi on suunnilleen paikallaan.
   const left = (surf.rise + Math.sqrt(surf.rise ** 2 + 19.6 * Math.max(height, 0))) / 9.81;
+  flipInAir(surf, flip > 0.5, left, dt);
   const free = surf.airTime > HOLD && left > HELP;
   const nearest = Math.round(surf.spin / Math.PI) * Math.PI;
   const wanted = free && Math.abs(steer) > 0.2 ? steer * SPIN : clamp((nearest - surf.spin) * 11, -SPIN, SPIN);
@@ -60,8 +90,10 @@ function land(surf) {
   flight.half = half;
   flight.grab = surf.held;
   flight.clean &&= miss < LEVEL;
-  flight.name = nameOf(half, surf.grabbed, surf.held);
-  surf.spun = surf.held = surf.grabbed = 0;
+  flight.flips = missedFlip(surf) ? 0 : surf.flipped;
+  flight.name = nameOf(flight.flips, half, surf.grabbed, surf.held);
+  surf.spun = surf.held = surf.grabbed = surf.flipped = 0;
+  surf.flipHeld = surf.flipAsked = false;
 }
 
 /** Seinämän käännös: yhtäjaksoinen kaarre samaan suuntaan. Joka toisen pitää olla ylös ja joka toisen alas. high on kohta seinämällä, 0 juuri ja 1 harja. */
@@ -97,7 +129,7 @@ function carveOn(surf, course, speed, high, steer, dt) {
 export function updateTricks(surf, controls, dt, { flights, course, high, speed }) {
   if (surf.flights > flights) land(surf);
   if (surf.fall > 0) {
-    surf.spin = surf.spinRate = surf.spun = surf.held = surf.grab = 0;
+    surf.spin = surf.spinRate = surf.spun = surf.held = surf.grab = surf.flipLeft = surf.flipRate = surf.flipped = 0;
     surf.carve = null;
   } else if (surf.air > 0) {
     spinInAir(surf, controls, surf.air, dt);
@@ -110,8 +142,12 @@ export function updateTricks(surf, controls, dt, { flights, course, high, speed 
     surf.spin += (goal - surf.spin) * (1 - Math.exp(-9 * dt));
     if (Math.abs(goal - surf.spin) < 0.02) surf.spin = surf.spinRate = 0;
     surf.grab *= Math.exp(-14 * dt);
+    surf.flipLeft = Math.max(surf.flipLeft - FLIP.rate[1] * dt, 0); // melkein valmis voltti suoristuu veteen
+    surf.flipRate = 0;
     carveOn(surf, course, speed, high, controls.steer, dt);
   }
   surf.spinX = Math.sin(surf.spin);
   surf.spinY = Math.cos(surf.spin);
+  surf.flipX = -Math.sin(surf.flipLeft);
+  surf.flipY = Math.cos(surf.flipLeft);
 }
