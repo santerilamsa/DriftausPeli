@@ -32,6 +32,8 @@ export function createChaseCamera() {
   let time = 0;
   let level = null; // tasattu korkeus ja maan kaltevuus, kun näkymä on vakaa (view.steady)
   let slope = 0;
+  let soar = 0; // 0…1; kuinka paljon kamera on noussut ajoneuvon mukana ilmaan (view.soar)
+  const free = new THREE.Vector3();
   let view = { distance: 0, height: 0, lift: 0 }; // ajoneuvon poikkeamat (rides.js)
 
   function place({ x, y, z, climb, air = 0 }, barriers, dt = 0) {
@@ -54,7 +56,12 @@ export function createChaseCamera() {
       camera.position.y += below + view.lift * air;
       aim = y + climb * 4 * (view.climb ?? 1);
     }
+    if (view.soar) {
+      soar += ((air > 0 ? clamp(air / 2, 0, 1) : 0) - soar) * (1 - Math.exp(-view.soar * dt));
+      free.copy(camera.position).setY(Math.max(y + lerp(...HEIGHT, rush) + view.height, below + 0.9));
+    }
     barriers?.film?.(camera.position); // aallon alla kamera pysyy putken sisällä (surfGround.js)
+    if (view.soar) camera.position.lerp(free, soar); // korkeassa lennossa huuli jää kameran alle
     camera.lookAt(x - Math.sin(heading) * 4, aim + 0.95, z - Math.cos(heading) * 4);
     camera.fov = lerp(...FOV, rush);
     camera.updateProjectionMatrix();
@@ -62,7 +69,7 @@ export function createChaseCamera() {
 
   return {
     camera,
-    /** Ajoneuvon oma näkymä: { distance, height, lift, climb }, joista climb on osuus, jolla katse seuraa ylämäkeä. Autoilla sitä ei ole. */
+    /** Ajoneuvon oma näkymä: { distance, height, lift, climb, soar }, joista climb on osuus, jolla katse seuraa ylämäkeä, ja soar nopeus (1/s), jolla kamera nousee lennon mukana. Autoilla sitä ei ole. */
     setView(next) {
       view = next ?? { distance: 0, height: 0, lift: 0 };
     },
@@ -73,7 +80,7 @@ export function createChaseCamera() {
     },
     snap(vehicle) {
       heading = vehicle.heading;
-      rush = acceleration = previousSpeed = room = roll = 0;
+      rush = acceleration = previousSpeed = room = roll = soar = 0;
       level = null;
       place(vehicle);
     },

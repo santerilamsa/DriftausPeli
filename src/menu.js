@@ -126,7 +126,10 @@ export function createMenu({
     onSelectCar(id);
   });
   const settingsView = createSettingsView(settings, (changes) => {
-    if (changes.keys) root.querySelector('.keyboard-keys').innerHTML = keyItems(keyboardKeys(settings.get().keys));
+    if (changes.keys) {
+      root.querySelector('.keyboard-keys').innerHTML = keyItems(keyboardKeys(settings.get().keys));
+      showRide();
+    }
     onSettings(changes);
   });
   root.append(accountView.element, boardView.element, roomView.element, settingsView.element);
@@ -164,7 +167,7 @@ export function createMenu({
     for (const choice of root.querySelectorAll('.cars .choice')) choice.hidden = Boolean(ride);
     const hint = root.querySelector('.ride-hint');
     hint.hidden = !ride?.hint;
-    hint.textContent = ride?.hint ?? '';
+    hint.textContent = (ride?.hint ?? '').replace('{flip}', keyName(settings.get().keys.flip.find(Boolean)));
     const card = root.querySelector('.cars .ride');
     card.hidden = !ride;
     if (!ride) return;

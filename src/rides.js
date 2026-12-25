@@ -21,7 +21,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  * tiedostonimi (public/models/<id>.glb), asentojen tekijä (rigs.js) ja jälkien ja hiukkasten tekijä (wakes.js).
  *
  *   category  kategorian nimi valikossa ja tulostaululla (categories.js)
- *   hint    ajo-ohje valikkoon
+ *   hint    ajo-ohje valikkoon; {flip} on voltin näppäin
  *   spec    ajettavuus (rideModel.js), sound  moottorin tai muun äänen id (engines.js)
  *   model   { create(place, spec), update(ride, controls, dt, ground) }: oma ajomalli, jos yhteinen (rideModel.js) ei riitä
  *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
@@ -68,13 +68,13 @@ export const RIDES = [
     name: 'Surffilauta',
     category: 'Surffi',
     description: 'Kolmen evän shortboard',
-    hint: 'Ohjaa vauhdilla aallon harjalle, niin ponnistat ilmaan. Ilmassa ohjaus pyörittää lautaa, ja käsijarrulla tai jarrulla tartut lautaan. Vaihtelevat temput tuovat eniten pisteitä.',
+    hint: 'Ohjaa vauhdilla aallon harjalle, niin ponnistat ilmaan. Ilmassa ohjaus pyörittää lautaa, ja käsijarrulla tai jarrulla tartut lautaan. Takavoltti: {flip} tai ohjaimen □. Vaihtelevat temput tuovat eniten pisteitä.',
     color: '#1f9fa6',
     spec: SURFBOARD,
     model: { create: createSurf, update: updateSurf },
     ground: { create: createSurfGround },
     drive: { create: () => ({ spec: { idle: 0 }, rpm: 0, load: 0, cut: 0 }), update() {} }, // ei moottoria
-    camera: { distance: 0.9, height: 0.25, lift: 0.3, climb: 0.3 },
+    camera: { distance: 0.9, height: 0.25, lift: 0.3, climb: 0.3, soar: 7 },
     jumps: true,
     tubes: true,
     slip: 0.5, // tavallinen kaarre ei ole luisu

@@ -30,7 +30,7 @@ export const SURFBOARD = {
     pull: 0.25,
     from: [3.5, 8], // m/s
   },
-  flight: { front: 0.7, rear: 0.7, side: 0.26, follow: 1.1, airControl: 0.35, airThrottle: 0.3, whip: 0.35, clean: 12, level: 0.95, rough: 17, spring: 2.2, damping: 0.5 },
+  flight: { front: 0.7, rear: 0.7, side: 0.26, follow: 1.1, airControl: 0.35, airThrottle: 0.3, whip: 0.35, clean: 15.5, level: 0.95, rough: 20, spring: 2.2, damping: 0.5 },
   wave: { push: 7.6, glide: 2.1, trim: 0.72, carve: 5, far: [9, 24] },
   lead: { wall: 8, tube: -5.5 },
 };

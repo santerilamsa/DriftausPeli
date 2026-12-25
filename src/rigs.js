@@ -260,7 +260,8 @@ function poseSurf(parts, surf) {
 
   const flying = smoothstep(surf.air ?? 0, 0.02, 0.25);
   const [indy, method] = [Math.max(surf.grab ?? 0, 0), Math.max(-(surf.grab ?? 0), 0)];
-  const tucked = Math.max(indy, method);
+  const flipping = 1 - smoothstep(surf.flipY ?? 1, -0.2, 0.9); // voltissa mennään kerälle
+  const tucked = Math.max(indy, method, 0.9 * flipping);
   const wall = -Math.atan(surf.bank); // seinämän kaltevuus laudan alla, plus nousee oikealle
   const force = clamp(Math.atan(surf.roll / 9.8), -0.85, 0.85) * (1 - flying); // plus on kaarre vasemmalle
   const carve = clamp(Math.abs(surf.roll) / 11 + Math.abs(surf.driftAngle) * 0.7, 0, 1) * (1 - flying);
@@ -308,6 +309,8 @@ function poseSurf(parts, surf) {
   });
 }
 
+const MIDDLE = 0.75; // m; surffaajan keskikohta laudasta
+const up = new THREE.Vector3();
 const SURF = {
   find: findSurf,
   place(object, surf) {
@@ -316,6 +319,14 @@ const SURF = {
     const { spinX = 0, spinY = 1 } = surf;
     const [climb, bank] = [Math.atan(surf.climb), Math.atan(surf.bank)];
     object.rotation.set(climb * spinY + bank * spinX, surf.heading + Math.atan2(spinX, spinY), climb * spinX - bank * spinY);
+    // Voltti pyörii vartalon keskikohdan ympäri eikä laudan.
+    const { flipX = 0, flipY = 1 } = surf;
+    if (flipY > 0.9999) return;
+    up.set(0, MIDDLE, 0).applyQuaternion(object.quaternion);
+    object.position.add(up);
+    object.rotateX(Math.atan2(flipX, flipY));
+    up.set(0, MIDDLE, 0).applyQuaternion(object.quaternion);
+    object.position.sub(up);
   },
   pose: poseSurf,
   tailLights: [],

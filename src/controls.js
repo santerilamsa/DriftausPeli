@@ -4,7 +4,7 @@ import { isTyping } from './typing.js';
 
 const STEER_RATE = [14, 9]; // ohjausliikkeen nopeus hiljaa ja kovaa ajettaessa (1/s)
 const STEER_RETURN = 1.5; // palautus ja puolenvaihto ovat nopeampia kuin kääntäminen
-const HELD = ['throttle', 'brake', 'left', 'right', 'handbrake']; // muut näppäimet toimivat painalluksesta
+const HELD = ['throttle', 'brake', 'left', 'right', 'handbrake', 'flip']; // muut näppäimet toimivat painalluksesta
 
 /** Näppäin on joko ylhäällä tai pohjassa, joten ohjaus liukuu kohti sitä. Fysiikka saa valmiin arvon -1…1. */
 export function smoothSteering(current, key, { speed, handling }, dt) {
@@ -87,6 +87,7 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
         // Tatti on jo portaaton, joten sitä ei pehmennetä.
         steer: analog.steer || steer,
         handbrake: Math.max(isDown('handbrake'), analog.handbrake),
+        flip: Math.max(isDown('flip'), analog.flip ?? 0),
       };
     },
     /** Tärinä vain sille, joka ajaa ohjaimella. */
