@@ -1,14 +1,15 @@
 import { CARS } from './cars.js';
 import { categoriesOf, categoryOf } from './categories.js';
 import { RANK_LIMIT } from './leaderboard.js';
+import { isTimed, resultText } from './results.js';
 
 /** Auton nimi ilman merkkiä mahtuu kapeaan sarakkeeseen. */
 export const carName = (id) => CARS.find((car) => car.id === id)?.name.split(' ').slice(1).join(' ') ?? '';
 
 /** Miten pelaajan oma tulos pääsee listalle, tai '' kun se on jo siellä. */
 export function boardAdvice({ signedIn, nickname }) {
-  if (!signedIn) return 'Kirjaudu ja valitse nimimerkki, niin pisteesi pääsevät tulostaululle.';
-  return nickname ? '' : 'Valitse nimimerkki, niin pisteesi pääsevät tulostaululle.';
+  if (!signedIn) return 'Kirjaudu ja valitse nimimerkki, niin tuloksesi pääsevät tulostaululle.';
+  return nickname ? '' : 'Valitse nimimerkki, niin tuloksesi pääsevät tulostaululle.';
 }
 
 /** Valikon näkymä kenttien parhaille driftipisteille. Lista haetaan vain, kun se avataan tai kenttä vaihtuu. */
@@ -54,7 +55,7 @@ export function createBoardView(account, levels, readRecord) {
     const row = document.createElement('tr');
     if (mine) row.className = 'mine';
     // Nimi on toisen pelaajan kirjoittama: aina tekstinä, ei koskaan HTML:nä.
-    row.append(...[`${i + 1}.`, name, carName(car), score.toLocaleString('fi-FI')].map((text) => {
+    row.append(...[`${i + 1}.`, name, carName(car), resultText(level, score)].map((text) => {
       const cell = document.createElement('td');
       cell.textContent = text;
       return cell;
@@ -64,7 +65,7 @@ export function createBoardView(account, levels, readRecord) {
 
   function ownText() {
     const record = readRecord(level);
-    const own = record ? `Oma ennätyksesi ${record.toLocaleString('fi-FI')}.` : 'Sinulla ei ole vielä pisteitä tältä kentältä.';
+    const own = record ? `Oma ennätyksesi ${resultText(level, record)}.` : `Sinulla ei ole vielä ${isTimed(level) ? 'aikaa' : 'pisteitä'} tältä kentältä.`;
     const rank = !result?.rank ? '' : result.rank > RANK_LIMIT ? `Sijasi on yli ${RANK_LIMIT}.` : `Sijasi on ${result.rank}.`;
     return [own, rank, state.available ? boardAdvice(state) : ''].filter(Boolean).join(' ');
   }
@@ -79,6 +80,10 @@ export function createBoardView(account, levels, readRecord) {
       button.setAttribute('aria-pressed', button.dataset.boardLevel === level.id);
       button.hidden = !categories.find(({ id }) => id === category).levels.some(({ id }) => id === button.dataset.boardLevel);
     }
+    const title = isTimed(level) ? 'Parhaat ajat' : 'Parhaat pisteet';
+    find('h2').textContent = title;
+    element.setAttribute('aria-label', title);
+    find('th:last-child').textContent = isTimed(level) ? 'Aika' : 'Pisteet';
     const rows = result?.rows ?? [];
     find('tbody').replaceChildren(...rows.map(rowOf));
     find('table').hidden = !rows.length;
@@ -96,21 +101,21 @@ export function createBoardView(account, levels, readRecord) {
     result = null;
     failed = false;
     if (!state.available) {
-      status = 'Muiden pelaajien pisteet eivät ole käytössä tässä osoitteessa. Näet omat ennätyksesi tästä selaimesta.';
+      status = 'Muiden pelaajien tulokset eivät ole käytössä tässä osoitteessa. Näet omat ennätyksesi tästä selaimesta.';
       render();
       return;
     }
-    status = 'Haetaan pisteitä…';
+    status = 'Haetaan tuloksia…';
     render();
     try {
       const loaded = await account.board(level);
       if (current !== latest) return;
       result = loaded;
-      status = result.rows.length ? '' : 'Tällä kentällä ei ole vielä pisteitä.';
+      status = result.rows.length ? '' : 'Tällä kentällä ei ole vielä tuloksia.';
     } catch {
       if (current !== latest) return;
       failed = true;
-      status = 'Pisteitä ei saatu haettua. Tarkista verkkoyhteys.';
+      status = 'Tuloksia ei saatu haettua. Tarkista verkkoyhteys.';
     }
     render();
   }

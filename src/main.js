@@ -25,6 +25,7 @@ import { createPebbles } from './pebbles.js';
 import { createProgress } from './progress.js';
 import { QUALITY } from './quality.js';
 import { createRace } from './race.js';
+import { resultOf } from './results.js';
 import { createRecorder } from './recording.js';
 import { createReplay, createReplayHint } from './replay.js';
 import { createResolutionControl } from './resolution.js';
@@ -403,9 +404,10 @@ function applySettings({ graphics, volume, engine: motor, effects, keys, rumble,
 
 function finish() {
   recorder.finish();
-  const isRecord = progress.finishLap(level, race.score, driver.ride ? '' : carId);
-  if (online.racing()) online.finish(race.score, isRecord);
-  menu.setResult(race, isRecord, recorder.fits());
+  const result = resultOf(level, race);
+  const isRecord = progress.finishLap(level, result, driver.ride ? '' : carId);
+  if (online.racing()) online.finish(result, isRecord);
+  menu.setResult(level, race, isRecord, recorder.fits());
   account.sync();
   endRun();
 }

@@ -1,3 +1,4 @@
+import { lapText, resultPhrase } from './results.js';
 import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
@@ -39,13 +40,6 @@ function trackOutline(points) {
 }
 
 const points = (value) => `${value.toLocaleString('fi-FI')} pistettä`;
-
-/** Kierrosaika muodossa 1:33,45. */
-function lapText(seconds) {
-  const hundredths = Math.floor(seconds * 100);
-  const rest = String(hundredths % 6000).padStart(4, '0');
-  return `${Math.floor(hundredths / 6000)}:${rest.slice(0, 2)},${rest.slice(2)}`;
-}
 
 /** Aloitus- ja taukovalikko pelin päällä. */
 export function createMenu({
@@ -239,7 +233,7 @@ export function createMenu({
   function showRecords() {
     for (const level of levels) {
       const record = readRecord(level);
-      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${points(record)}` : '';
+      root.querySelector(`[data-record="${level.id}"]`).textContent = record ? `Ennätys ${resultPhrase(level, record)}` : '';
     }
   }
 
@@ -378,8 +372,15 @@ export function createMenu({
     },
 
     /** hasReplay: ajosta on tallenne. */
-    setResult(race, isRecord, hasReplay) {
+    setResult(level, race, isRecord, hasReplay) {
       root.querySelector('[data-action="replay"]').hidden = !hasReplay;
+      if (race.timed) {
+        const record = readRecord(level);
+        root.querySelector('.result-score').textContent = lapText(race.time);
+        root.querySelector('.result-details').textContent = isRecord ? 'Uusi ennätys!' : record ? `Ennätyksesi on ${resultPhrase(level, record)}.` : '';
+        root.querySelector('.result-bonuses').textContent = '';
+        return;
+      }
       root.querySelector('.result-score').textContent = points(race.score);
       root.querySelector('.result-details').textContent =
         `${isRecord ? 'Uusi ennätys! ' : ''}Paras ketju ${points(race.bestDrift)}. ${race.jump ? `Hyppyjä ${race.jump.count}. ` : ''}Aika ${lapText(race.time)}.`;

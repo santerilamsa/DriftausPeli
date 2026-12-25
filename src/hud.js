@@ -1,11 +1,12 @@
 import './hud.css';
+import { lapText } from './results.js';
 import { createScoreTally } from './scoreTally.js';
 
 const SEGMENTS = 14;
 const COUNT_INTERVAL = 0.05; // s; luvun asettelu on laskurin kallein osa, eikä silmä erota tiheämpää juoksua
 const number = new Intl.NumberFormat('fi-FI');
 
-/** Pistelaskuri ajonäkymän yläreunassa. */
+/** Pistelaskuri ajonäkymän yläreunassa. Aika-ajossa samalla paikalla on kierrosaika. */
 export function createHud() {
   const root = document.createElement('div');
   root.className = 'hud';
@@ -18,7 +19,7 @@ export function createHud() {
       <div class="hud-clip"><div class="hud-segments lit">${segments}</div></div>
     </div>
     <div class="hud-drift"><b class="hud-multiplier"></b><span class="hud-label"></span><span class="hud-amount"></span></div>
-    <div class="hud-total"><span>Pisteet</span><strong></strong></div>`;
+    <div class="hud-total"><span class="hud-name"></span><strong></strong></div>`;
   document.body.append(root);
 
   const find = (selector) => root.querySelector(selector);
@@ -50,6 +51,7 @@ export function createHud() {
   const setLabel = text(find('.hud-label'));
   const amount = text(find('.hud-amount'));
   const total = text(find('strong'));
+  const setName = text(find('.hud-name'));
   const setAmount = writer((value) => amount(`+${number.format(value)}`));
   const setTotal = writer((value) => total(number.format(value)));
   // Leikkaava reuna liikkuu ja sisältö yhtä paljon vastaan, joten palkki täyttyy ilman asettelua.
@@ -68,10 +70,28 @@ export function createHud() {
       root.classList.toggle('day', day);
     },
     update(race, dt) {
-      tally.update(race, dt);
       sinceCount += dt;
+      if (race.timed) {
+        if (race !== shownRace) {
+          shownRace = race;
+          setPhase('idle');
+          setLevel(0);
+          setName('Aika');
+          root.classList.add('timed');
+        }
+        if (sinceCount < COUNT_INTERVAL && !race.finished) return;
+        sinceCount = 0;
+        total(lapText(race.time));
+        return;
+      }
+      tally.update(race, dt);
       if (sinceCount >= COUNT_INTERVAL || tally.phase !== root.dataset.phase || race !== shownRace) {
         sinceCount = 0;
+        if (race !== shownRace) {
+          root.classList.remove('timed');
+          setName('Pisteet');
+          if (shownRace?.timed) total(number.format(tally.total)); // sama luku kuin ennen aika-ajoa pitää kirjoittaa uudelleen
+        }
         shownRace = race;
         setPhase(tally.phase);
         setMultiplier(tally.multiplier);

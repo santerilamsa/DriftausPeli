@@ -236,7 +236,7 @@ export function createAccount({ progress, config, onChange = () => {}, load = ()
       progress.setNickname(name);
       await sync();
       if (save === 'failed') throw Object.assign(new Error('Odottaa yhteyttä'), { code: 'nimi/odottaa' });
-    }, () => (text.trim() ? 'Nimimerkki on tallennettu.' : 'Pisteesi poistettiin listalta. Ne palaavat, jos valitset nimimerkin uudelleen.')),
+    }, () => (text.trim() ? 'Nimimerkki on tallennettu.' : 'Tuloksesi poistettiin listalta. Ne palaavat, jos valitset nimimerkin uudelleen.')),
 
     /**
      * Kentän tulostaulu: rows ja oma sija (rank), joka on null, jos omaa tulosta ei ole listalla, ja

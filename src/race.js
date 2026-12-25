@@ -2,6 +2,7 @@ import { edgeGap, nearestSample } from './barriers.js';
 import { ROAD_ROOM } from './room.js';
 
 export const SCORING = 3; // laskutavan versio: kasvata, kun samasta ajosta saa eri pisteet, niin vanhat ennätykset nollautuvat
+export const TIMING = 1001; // aika-ajon ennätysten versio: eri luku kuin SCORINGissa, joten ajat ja pisteet eivät sekoitu
 export const FINISH_SAMPLE = 10; // lähtö- ja maaliviiva on hieman auton lähtöpaikan edessä
 const MIN_ANGLE = 0.22; // pienempi luisukulma ei ole vielä driftiä
 const MAX_ANGLE = 1; // pyörähdyksestä ei saa enempää pisteitä
@@ -47,8 +48,8 @@ export const JUMP = {
 /** Putken pisteet surffilaudalle: matkasta, ei ajasta, joten putkessa jarruttaminen ei kerrytä niitä. */
 export const TUBE = { least: 0.5, metre: 16 };
 
-/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. */
-export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false } = {}) {
+/** Yhden kierroksen pisteet ja matka maaliin. jumps: hypyistäkin saa pisteitä, eikä radalla ole seiniä. tubes: aallon putki tuo pisteitä. timed: vain aika ratkaisee, eikä pisteitä lasketa. */
+export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = false, tubes = false, timed = false } = {}) {
   const count = samples.length;
   const spacing = length / count;
   let index = 0;
@@ -67,6 +68,7 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
   let flights = 0; // ajoneuvon lentojen määrä edellisessä kuvassa
 
   const race = {
+    timed,
     score: 0, // varmistetut pisteet
     drift: 0, // käynnissä olevan ketjun pisteet
     bestDrift: 0,
@@ -92,6 +94,10 @@ export function createRace({ samples, length, room = ROAD_ROOM }, { jumps = fals
       const advance = Math.max(travelled - furthest, 0) * spacing;
       furthest = Math.max(furthest, travelled);
       race.remaining = Math.max(count + FINISH_SAMPLE - furthest, 0) * spacing;
+      if (timed) {
+        race.finished = race.remaining === 0;
+        return;
+      }
 
       const angle = Math.min(Math.abs(vehicle.driftAngle), MAX_ANGLE);
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);

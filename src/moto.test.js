@@ -32,7 +32,7 @@ const lap = recordLap(level, {
 
 test('radalla ajetaan aina pyörällä, ja sillä on kaikki osuudet', () => {
   assert.equal(driver.id, 'motocross');
-  assert.ok(driver.ride.jumps);
+  assert.ok(driver.ride.timed && !driver.ride.jumps);
   const kinds = JUMPS.map(({ kind }) => kind);
   for (const kind of ['table', 'double', 'steps', 'kicker', 'whoops']) assert.ok(kinds.includes(kind), kind);
   assert.equal(JUMPS.at(-1).kind, 'table', 'viimeisenä on maalihyppy');
@@ -101,11 +101,11 @@ for (const jump of JUMPS) {
 
 test('testikuljettaja ajaa kierroksen 1–2 minuutissa jäämättä jumiin', (context) => {
   const { race } = lap;
-  context.diagnostic(`${race.time.toFixed(1)} s, ${race.score} pistettä, ${race.jump?.count} hyppyä`);
+  context.diagnostic(`${race.time.toFixed(1)} s`);
   assert.ok(race.finished && race.time > 60 && race.time < 120, `${race.time}`);
   assert.equal(stuck, 0);
   assert.ok(furthest <= LANE.hard + 0.5, `${furthest}`);
-  assert.ok(race.score > 1000 && race.score < 250000 && race.jump.count > 6);
+  assert.ok(race.score === 0 && race.drift === 0 && race.jump === null, 'crossissa ei ole driftipisteitä');
 });
 
 test('radan reunaan ajanut pyörä liukuu takaisin, vaikka ohjaisi ulos', () => {
