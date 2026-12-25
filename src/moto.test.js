@@ -76,7 +76,7 @@ test('yksikään esine ei ole siellä, minne pyörällä pääsee', () => {
 for (const jump of JUMPS) {
   test(`${jump.kind} ${jump.at} m: yli pääsee joka vauhdilla eikä sivulle lennä`, () => {
     let longest = 0;
-    for (const from of [0, 4, 8, 12, 16, 20, 24, 28]) {
+    for (const from of [0, 4, 8, 12, 16, 20, 24, 28, 31]) {
       const ground = groundOf(track, level.ride);
       let i = Math.round((jump.at - 5) / spacing);
       const { position, tangent } = samples[i];
