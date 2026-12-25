@@ -1,10 +1,11 @@
-import { lapText, resultPhrase } from './results.js';
+import { lapText, resultOf, resultPhrase } from './results.js';
 import './menu.css';
 import { createAccountView } from './accountView.js';
 import { boardAdvice, createBoardView } from './boardView.js';
 import { categoriesOf, categoryOf } from './categories.js';
 import { DAY, NIGHT } from './daytime.js';
 import { keyName } from './keyBindings.js';
+import { goalText, medalCount, medalOf, medalText } from './medals.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
 import { rideOf } from './rides.js';
@@ -56,6 +57,7 @@ export function createMenu({
           ${categories.map(({ id, name }) => `<label class="tab"><input type="radio" name="category" value="${id}">${name}</label>`).join('')}
         </div>
         <div class="header-buttons">
+          <span class="medal-count"></span>
           <button type="button" data-action="room" hidden>Moninpeli</button>
           <button type="button" data-action="board">Parhaat pisteet</button>
           <button type="button" data-action="settings">Asetukset</button>
@@ -66,6 +68,7 @@ export function createMenu({
         <h2 class="level-name" aria-live="polite"></h2>
         <p class="level-text"></p>
         <p class="level-record"></p>
+        <p class="level-goal"><i class="medal" aria-hidden="true"></i><span></span></p>
         <div class="times" role="radiogroup" aria-label="Vuorokaudenaika">
           ${[[NIGHT, 'Yö'], [DAY, 'Päivä']].map(([time, name]) => `<label class="time"><input type="radio" name="time" value="${time}">${name}</label>`).join('')}
         </div>
@@ -74,7 +77,7 @@ export function createMenu({
         <fieldset class="levels">
           <legend class="unseen">Kenttä</legend>
           <div class="level-list">${levels.map(({ id, name, points: line }) => `
-            <label class="level"><input type="radio" name="level" value="${id}">${trackOutline(line)}<span>${name}</span></label>`).join('')}</div>
+            <label class="level"><input type="radio" name="level" value="${id}">${trackOutline(line)}<span>${name}</span><i class="medal"></i></label>`).join('')}</div>
         </fieldset>
         <div class="lobby-start">
           <fieldset class="cars">
@@ -106,6 +109,7 @@ export function createMenu({
     <div class="menu-panel" data-view="result" role="dialog" aria-label="Tulos">
       <h2>Maalissa</h2>
       <p class="result-score"></p>
+      <p class="result-medal"><i class="medal" aria-hidden="true"></i><span></span></p>
       <p class="result-details"></p>
       <p class="result-bonuses"></p>
       <p class="result-advice"></p>
@@ -167,6 +171,25 @@ export function createMenu({
     root.querySelector('.level-text').textContent = level.description;
     root.querySelector('.level-record').textContent = record ? `Ennätyksesi ${resultPhrase(level, record)}` : 'Ei vielä ennätystä';
     root.querySelector('.times').hidden = !level.day;
+    showMedals(level, record);
+  }
+  /** Mitali piirretään värillisenä kiekkona. Ruudunlukija saa sen nimen tekstinä. */
+  function paintMedal(element, medal) {
+    element.hidden = !medal;
+    element.dataset.medal = medal?.id ?? '';
+  }
+  /** Kentän seuraava tavoite, kenttälistan mitalit ja kategorian mitalien määrä. */
+  function showMedals(level, record) {
+    paintMedal(root.querySelector('.level-goal .medal'), medalOf(level, record));
+    root.querySelector('.level-goal span').textContent = goalText(level, record);
+    for (const each of levels) {
+      const mark = boxOf(root.querySelector(`[name="level"][value="${each.id}"]`)).querySelector('.medal');
+      const medal = medalOf(each, readRecord(each));
+      paintMedal(mark, medal);
+      mark.innerHTML = medal ? `<span class="unseen">${medal.name}</span>` : '';
+    }
+    const { earned, of } = medalCount(levels, categoryOf(level), readRecord);
+    root.querySelector('.medal-count').textContent = `Mitalit ${earned}/${of}`;
   }
   /** Kentällä, jolla on oma ajoneuvo, näkyy se autojen tilalla. */
   function showRide() {
@@ -390,6 +413,9 @@ export function createMenu({
     /** hasReplay: ajosta on tallenne. standing: { place, of } on sija vastustajien joukossa. */
     setResult(level, race, isRecord, hasReplay, standing = null) {
       root.querySelector('[data-action="replay"]').hidden = !hasReplay;
+      const result = resultOf(level, race);
+      paintMedal(root.querySelector('.result-medal .medal'), medalOf(level, result));
+      root.querySelector('.result-medal span').textContent = medalText(level, result);
       if (race.timed) {
         const record = readRecord(level);
         root.querySelector('.result-score').textContent = lapText(race.time);

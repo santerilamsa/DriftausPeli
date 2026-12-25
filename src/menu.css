@@ -169,6 +169,61 @@
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
+/* Mitali on pieni metallinvärinen kiekko, jossa on vaaleampi reuna. */
+.medal {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  flex: none;
+  box-sizing: border-box;
+  border: 0.13em solid;
+  border-radius: 50%;
+}
+.medal[data-medal='pronssi'] {
+  border-color: #d59a6c;
+  background: #a5673b;
+}
+.medal[data-medal='hopea'] {
+  border-color: #e4e8ea;
+  background: #a3abb0;
+}
+.medal[data-medal='kulta'] {
+  border-color: #f3d98b;
+  background: #cf9f33;
+}
+.lobby-level .level-goal,
+.result-medal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.lobby-level .level-goal {
+  margin-top: 0.15rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.menu .result-medal {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.result-medal .medal {
+  width: 1.3em;
+  height: 1.3em;
+}
+.level .medal {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+}
+.level:has(:checked) .medal {
+  box-shadow: 0 0 0 1px rgb(21 24 27 / 0.55);
+}
+.medal-count {
+  align-self: center;
+  margin-right: 0.6rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
 .times {
   width: max-content;
   margin-top: 1.1rem;
