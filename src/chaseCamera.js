@@ -38,6 +38,7 @@ export function createChaseCamera() {
     barriers?.keepInside(camera.position);
     // Hypyssä kamera nousee osan matkasta mukana, joten lento näkyy.
     camera.position.y += (barriers?.levelAt(camera.position) ?? y) + view.lift * air;
+    barriers?.film?.(camera.position); // aallon alla kamera pysyy putken sisällä (surfGround.js)
     camera.lookAt(x - Math.sin(heading) * 4, y + climb * 4 + 0.95, z - Math.cos(heading) * 4);
     camera.fov = lerp(...FOV, rush);
     camera.updateProjectionMatrix();
@@ -73,7 +74,8 @@ export function createChaseCamera() {
     update(vehicle, dt, barriers = null) {
       const ease = (rate) => 1 - Math.exp(-rate * dt);
       // Driftissä kamera katsoo enemmän kulkusuuntaan, joten auton kylki näkyy.
-      const target = vehicle.heading + vehicle.driftAngle * DRIFT_VIEW;
+      const direct = vehicle.heading + vehicle.driftAngle * DRIFT_VIEW;
+      const target = barriers?.gaze?.(direct, vehicle) ?? direct;
       heading += (target - heading) * ease(TURN_RATE);
 
       const speed = Math.hypot(vehicle.speed, vehicle.sideSpeed);

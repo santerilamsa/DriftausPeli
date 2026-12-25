@@ -10,6 +10,7 @@ import { GRAVITY, createFlight, stepFlight } from './flight.js';
  */
 const MAX_STEP = 1 / 120;
 const IMPACT_FADE = 7; // 1/s
+const SLIDING = [5, 11]; // m/s; tällä välillä luisu herää, ellei laji anna omaansa (slide.from)
 const CRAWL = 3.5; // m/s; hitaammin ajettaessa perä ei luista
 const STUMBLE = 0.7; // s; huonon alastulon jälkeen pito palaa vähitellen
 
@@ -51,7 +52,7 @@ function surfaceOf({ surfaces: { base, soft, slick } }, { powder, ice }) {
 /** Luisukulma, johon perä pyrkii. Miinus on perä ulkona vasemmalle käännyttäessä. */
 function wantedSlip(ride, { steer, handbrake, brake }, surface, speed) {
   const { slide } = ride.handling;
-  const loose = smooth(speed, 5, 11) * surface.loose;
+  const loose = smooth(speed, ...(slide.from ?? SLIDING)) * surface.loose;
   const power = Math.max(ride.throttle * slide.power, handbrake * slide.flick, brake * slide.brake, slide.coast);
   const angle = -steer * slide.angle * power * loose;
   // Kaasu ilman ohjausta pitää alkaneen luisun hetken yllä, joten seuraavaan mutkaan voi heilauttaa.

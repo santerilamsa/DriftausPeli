@@ -8,7 +8,7 @@ import * as THREE from 'three';
 const SIDES = ['L', 'R'];
 
 /** Kahden luun nivel: keskimmäisen nivelen paikka, kun päät ja luiden pituudet tiedetään. pole on taipumissuunta. */
-function bendJoint(from, to, upper, lower, pole, target) {
+export function bendJoint(from, to, upper, lower, pole, target) {
   const along = target.subVectors(to, from);
   const distance = Math.min(Math.max(along.length(), 1e-4), (upper + lower) * 0.999);
   along.normalize();

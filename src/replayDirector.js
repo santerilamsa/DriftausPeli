@@ -43,12 +43,13 @@ const smoothstep = (value, low, high) => {
 function readPath(recording, samples) {
   const playback = createPlayback(recording);
   const count = Math.floor(recording.duration / STEP) + 2;
-  const [x, y, z, heading, drift, speed, vx, vz] = Array.from({ length: 8 }, () => new Float64Array(count));
+  const [x, y, z, heading, drift, speed, vx, vz, gap, tube] = Array.from({ length: 10 }, () => new Float64Array(count));
   const index = new Int32Array(count);
   let near = 0;
   for (let i = 0; i < count; i++) {
     const { vehicle } = playback.seek(i * STEP);
     [x[i], y[i], z[i], heading[i]] = [vehicle.x, vehicle.y, vehicle.z, vehicle.heading];
+    [gap[i], tube[i]] = [vehicle.gap ?? 0, vehicle.tube ?? 0];
     speed[i] = Math.hypot(vehicle.speed, vehicle.sideSpeed);
     drift[i] = smoothstep(Math.abs(vehicle.driftAngle), 0.15, 0.4) * smoothstep(speed[i], 4, 8);
     // Paikallaan ja peruuttaessa suunta tulee keulasta.
@@ -66,7 +67,7 @@ function readPath(recording, samples) {
     dx[i] /= length;
     dz[i] /= length;
   }
-  return { count, x, y, z, heading, drift, speed, dx, dz, index, sx: smooth(x, 2), sz: smooth(z, 2) };
+  return { count, x, y, z, heading, drift, speed, gap, tube, dx, dz, index, sx: smooth(x, 2), sz: smooth(z, 2) };
 }
 
 /** Liukuva keskiarvo reach askelta kumpaankin suuntaan. */
@@ -85,7 +86,10 @@ export function createSpace({ samples, room, length }, ride = null) {
   const read = (pick) => Float64Array.from(samples, pick);
   const [px, py, pz] = [read(({ position }) => position.x), read(({ position }) => position.y), read(({ position }) => position.z)];
   const [rx, rz] = [read(({ right }) => right.x), read(({ right }) => right.z)];
-  const [left, right] = [-1, 1].map((side) => read((_, i) => room.edgeAt(side, i)));
+  const [left, right] = [-1, 1].map((side) => read((_, i) => Math.max(room.edgeAt(side, i), room.filmAt?.(side, i) ?? 0)));
+  /** Mihin asti kamera saa mennä: yleensä radan reunaan, surffikentällä vain aallon eteen (room.filmAt). */
+  const [filmLeft, filmRight] = room.filmAt ? [-1, 1].map((side) => read((_, i) => room.filmAt(side, i))) : [left, right];
+  const film = [filmLeft, filmRight];
 
   /** Lähin näytepiste kohdan from ympäriltä. */
   function nearest(x, z, from, reach) {
@@ -99,15 +103,21 @@ export function createSpace({ samples, room, length }, ride = null) {
     return best;
   }
   /** Matka reunaan; negatiivinen on reunan takana. */
-  function edge(x, z, i) {
+  function edge(x, z, i, [low, high] = [left, right]) {
     const lateral = (x - px[i]) * rx[i] + (z - pz[i]) * rz[i];
-    return lateral < 0 ? left[i] + lateral : right[i] - lateral;
+    return lateral < 0 ? low[i] + lateral : high[i] - lateral;
   }
 
   return {
     uneven: Boolean(ground),
     /** Onko piste ajettavalla alueella vähintään etäisyydellä margin reunasta. */
-    isFree: (x, z, from, margin = MARGIN) => edge(x, z, nearest(x, z, from, 14)) >= margin,
+    isFree: (x, z, from, margin = MARGIN) => edge(x, z, nearest(x, z, from, 14), film) >= margin,
+    /** Liikkuva vesi siihen hetkeen, jossa ajoneuvo on kohdassa { x, z } ja murtumiskohta gap metriä sen takana (surfGround.js). */
+    moment(vehicle) {
+      if (ground?.wave) ground.follow(vehicle);
+    },
+    /** Onko kohta kuohun tai kaatuvan huulen sisällä. */
+    isWet: (x, y, z) => ground?.isWet?.(x, y, z) ?? false,
     levelAt(x, z, from) {
       if (!ground) return heightAt(samples, x, z, nearest(x, z, from, 14));
       ground.follow({ x, z }); // kinokset uran vieressä ovat uraa korkeammalla
@@ -161,6 +171,10 @@ export function planShots(recording, track, level) {
   const least = Math.round(SHORTEST / STEP);
   const most = Math.round(LONGEST / STEP);
 
+  const momentOf = (i) => space.moment({ x: path.x[i], z: path.z[i], gap: path.gap[i] });
+  /** Putkessa surffaajan näkee vain edestä tai takaa: sivulta huuli on välissä. */
+  const veiled = (i, x, z) => path.tube[i] > 0.4 && Math.abs((x - path.x[i]) * path.dx[i] + (z - path.z[i]) * path.dz[i]) < 0.8 * Math.hypot(x - path.x[i], z - path.z[i]);
+
   /** Kiinteän kameran kuvan arvo jokaisella askeleella; 0 = autoa ei näy. Loppuu, jos auto ajaisi kameraa päin. */
   function rateFixed(first, x, y, z, bonus) {
     const values = [];
@@ -170,7 +184,8 @@ export function planShots(recording, track, level) {
       if (bodyGap(path, i, x, z) < ROOM.fixed) break;
       const [ax, az] = [path.x[i] - x, path.z[i] - z];
       const distance = Math.hypot(ax, az);
-      const shown = distance < FAR && space.sees(x, y, z, path.x[i], path.y[i] + EYE, path.z[i], path.index[i]);
+      momentOf(i);
+      const shown = distance < FAR && !veiled(i, x, z) && !space.isWet(x, y, z) && space.sees(x, y, z, path.x[i], path.y[i] + EYE, path.z[i], path.index[i]);
       hidden = shown ? 0 : hidden + 1;
       if (hidden * STEP > HIDDEN || (!shown && i === first)) break;
       const angle = Math.atan2(ax, az);
@@ -193,7 +208,7 @@ export function planShots(recording, track, level) {
       const { position, right, tangent } = samples[index];
       const bend = tangent.x * next.z - tangent.z * next.x; // + oikealle
       for (const side of [-1, 1]) {
-        const lateral = side * (track.room.edgeAt(side, index) - MARGIN - 0.1);
+        const lateral = side * ((track.room.filmAt ?? track.room.edgeAt)(side, index) - MARGIN - 0.1);
         const [x, z] = [position.x + right.x * lateral, position.z + right.z * lateral];
         if (!space.isFree(x, z, index)) continue;
         const outside = Math.abs(bend) > 0.1 && Math.sign(bend) !== side;
@@ -209,6 +224,7 @@ export function planShots(recording, track, level) {
 
   /** Kameran paikka auton mukana askeleella i. */
   function rigPlace(i, { ahead, side, height }, way) {
+    momentOf(i);
     const x = path.sx[i] + path.dx[i] * ahead - path.dz[i] * side * way;
     const z = path.sz[i] + path.dz[i] * ahead + path.dx[i] * side * way;
     return [x, space.levelAt(x, z, path.index[i]) + height, z];
@@ -219,6 +235,7 @@ export function planShots(recording, track, level) {
     if (!space.uneven) return points;
     const raised = Array.from({ length: points.length / 3 }, () => 0);
     for (let n = 0; n < raised.length - 1; n++) {
+      momentOf(Math.min(first + n, last));
       const at = (axis, part) => points[n * 3 + axis] + (points[n * 3 + 3 + axis] - points[n * 3 + axis]) * part;
       for (const part of [0.25, 0.5, 0.75]) {
         const lack = space.levelAt(at(0, part), at(2, part), path.index[Math.min(first + n, last)]) + CLEARANCE - at(1, part);
@@ -237,6 +254,7 @@ export function planShots(recording, track, level) {
         for (let i = first; i <= Math.min(first + most, last); i++) {
           const [x, y, z] = rigPlace(i, rig, way);
           if (!space.isFree(x, z, path.index[i], 0.4) || bodyGap(path, i, x, z) < ROOM.moving) break;
+          if (veiled(i, x, z) || space.isWet(x, y, z)) break;
           if (!space.sees(x, y, z, path.x[i], path.y[i] + EYE, path.z[i], path.index[i])) break;
           points.push(x, y, z);
           values.push(rig.worth + rig.drift * path.drift[i] - 0.25 * (1 - smoothstep(path.speed[i], 2, 9)));
@@ -269,7 +287,8 @@ export function planShots(recording, track, level) {
     const index = nearestSample(samples, x, z, from, 14);
     const { position, right } = samples[index];
     const lateral = (x - position.x) * right.x + (z - position.z) * right.z;
-    const kept = clamp(lateral, 0.4 - track.room.edgeAt(-1, index), track.room.edgeAt(1, index) - 0.4) - lateral;
+    const edgeAt = track.room.filmAt ?? track.room.edgeAt;
+    const kept = clamp(lateral, 0.4 - edgeAt(-1, index), edgeAt(1, index) - 0.4) - lateral;
     const [nx, nz] = [x + right.x * kept, z + right.z * kept];
     return [nx, space.levelAt(nx, nz, index) + 1.1, nz];
   }

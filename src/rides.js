@@ -11,6 +11,9 @@ import { LANE, earthHeight, motoSurface, rutAt } from './motoShape.js';
 import { createRide, updateRide } from './rideModel.js';
 import { createRideGround } from './rideGround.js';
 import { SLED } from './sled.js';
+import { SURFBOARD } from './surfboard.js';
+import { createSurfGround } from './surfGround.js';
+import { createSurf, updateSurf } from './surfModel.js';
 import { createVehicle, updateVehicle } from './vehicle.js';
 
 /**
@@ -20,9 +23,10 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  *   category  kategorian nimi valikossa ja tulostaululla (categories.js)
  *   spec    ajettavuus (rideModel.js), sound  moottorin tai muun äänen id (engines.js)
  *   model   { create(place, spec), update(ride, controls, dt, ground) }: oma ajomalli, jos yhteinen (rideModel.js) ei riitä
- *   ground  maan korkeus ja pinta (rideGround.js)
+ *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
- *   camera  poikkeamat ajokamerasta (chaseCamera.js), jumps  saako hypyistä pisteitä (race.js)
+ *   camera  poikkeamat ajokamerasta (chaseCamera.js), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
+ *   rolling ajoneuvo ei pysähdy maalin jälkeen vaan liukuu eteenpäin
  *   extras  ajomallin omat kentät, jotka tallennetaan uusintaan (recording.js)
  */
 export const RIDES = [
@@ -54,6 +58,22 @@ export const RIDES = [
     jumps: true,
     extras: 'bike',
   },
+  {
+    id: 'surffi',
+    name: 'Surffilauta',
+    category: 'Surffi',
+    description: 'Kolmen evän shortboard',
+    color: '#1f9fa6',
+    spec: SURFBOARD,
+    model: { create: createSurf, update: updateSurf },
+    ground: { create: createSurfGround },
+    drive: { create: () => ({ spec: { idle: 0 }, rpm: 0, load: 0, cut: 0 }), update() {} }, // ei moottoria
+    camera: { distance: 0.9, height: 0.25, lift: 0.3 },
+    jumps: true,
+    tubes: true,
+    rolling: true,
+    extras: 'surf',
+  },
 ];
 
 export const rideOf = (id) => RIDES.find((ride) => ride.id === id) ?? null;
@@ -64,7 +84,11 @@ export const specOf = (id, grip) => rideOf(id)?.spec ?? handlingOf(id, grip);
 export const aboutRide = (ride) => (ride ? { flies: true, ...(ride.extras && { extras: ride.extras }) } : {});
 
 /** Radan reunat ja maa kentän ajoneuvolle. */
-export const groundOf = (track, ride) => (rideOf(ride) ? createRideGround(track, rideOf(ride).ground) : createBarriers(track.samples, track.room));
+export function groundOf(track, id) {
+  const ride = rideOf(id);
+  if (!ride) return createBarriers(track.samples, track.room);
+  return ride.ground.create?.(track) ?? createRideGround(track, ride.ground);
+}
 
 /** Millä kentällä ajetaan: kentän oma ajoneuvo tai pelaajan valitsema auto. */
 export function driverOf(level, carId) {

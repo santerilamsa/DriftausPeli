@@ -3,6 +3,7 @@ import { detailShare } from './detail.js';
 import { createDirtWake } from './dirtWake.js';
 import { createSnowSpray } from './snowSpray.js';
 import { createSnowTracks } from './snowTracks.js';
+import { createSurfWake } from './surfWake.js';
 import { velocityOf } from './vehicle.js';
 
 /**
@@ -103,6 +104,6 @@ function createSnowWake(headlights) {
   };
 }
 
-const WAKES = { kelkka: createSnowWake, motocross: createDirtWake };
+const WAKES = { kelkka: createSnowWake, motocross: createDirtWake, surffi: createSurfWake };
 /** Ajoneuvon jäljet tai null, jos ajoneuvo on auto. */
 export const createWake = (id, headlights) => WAKES[id]?.(headlights) ?? null;

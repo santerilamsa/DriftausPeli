@@ -44,7 +44,7 @@ function footing({ x, z, heading }, { front, rear, side }, heightAt) {
  * Yksi askel. spec: { front, rear, side, airControl, whip, clean, rough, spring, damping }. clean on kovin osuma (m/s),
  * joka on vielä puhdas alastulo, ja rough se, josta alkaen alastulo on huono. level on keulan ja rinteen
  * suurin ero puhtaassa alastulossa (rad, oletus 0,32) ja airThrottle kaasun osuus keulan
- * nostosta jarruun verrattuna (oletus 0,25). forward on nopeus keulan suuntaan.
+ * nostosta jarruun verrattuna (oletus 0,25). follow on nopeus (m/s), jolla pakenevaa pintaa vielä seurataan. forward on nopeus keulan suuntaan.
  */
 export function stepFlight(ride, { brake, throttle, steer }, forward, spec, heightAt, dt) {
   const { level, slope, bank } = footing(ride, spec, heightAt);
@@ -52,7 +52,7 @@ export function stepFlight(ride, { brake, throttle, steer }, forward, spec, heig
   const before = ride.rise;
   const free = ride.rise - GRAVITY * dt;
   const leaving = ride.y + free * dt - level;
-  const flying = ride.air > 0 ? leaving > 0 : leaving > FOLLOW * dt;
+  const flying = ride.air > 0 ? leaving > 0 : leaving > (spec.follow ?? FOLLOW) * dt;
 
   if (flying) {
     if (ride.air === 0) {

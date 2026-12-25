@@ -1,7 +1,7 @@
 # DriftausPeli
 
-Selaimessa pyörivä 3D-driftauspeli: viisitoista yöllistä kenttää, katuvalot ja sivuluisu. Jokaisella voi ajaa myös päivällä.
-Kolmellatoista kentällä ajetaan autolla, Tunturissa moottorikelkalla ja Motocrossradalla motocrosspyörällä.
+Selaimessa pyörivä 3D-driftauspeli: kuusitoista yöllistä kenttää, katuvalot ja sivuluisu. Jokaisella voi ajaa myös päivällä.
+Kolmellatoista kentällä ajetaan autolla, Tunturissa moottorikelkalla, Motocrossradalla motocrosspyörällä ja Riutassa surffilaudalla.
 Tehty Three.js:llä ja Vitellä.
 
 https://driftaus-peli.vercel.app/

@@ -625,7 +625,8 @@ function resize() {
 new ResizeObserver(resize).observe(document.documentElement);
 resize();
 
-const stopping = ({ speed }) => ({ throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
+/** Maalin jälkeen auto jarruttaa pysähdyksiin, mutta aalto vie lautaa yhä eteenpäin (rolling, rides.js). */
+const stopping = ({ speed }) => (driver.ride?.rolling ? { throttle: 0.5, brake: 0, steer: 0, handbrake: 0 } : { throttle: 0, brake: speed > 0.5 ? 1 : 0, steer: 0, handbrake: speed > 0.5 ? 0 : 1 });
 
 let braking = false;
 function drawFrame(now) {

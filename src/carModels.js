@@ -35,6 +35,13 @@ const RIDE_LOOKS = {
     merge: (name) => (name === 'paint' || name === 'plate' ? null : CLEAN_MATERIALS.has(name) ? 'clean' : 'muddy'),
     addDirt: addMud,
   },
+  surffi: {
+    mirrors: { paint: { facing: 0.04, gloss: 0.6, tone: 1.05 } },
+    dirty: new Set(),
+    shadow: new Set(['paint', 'surfer']),
+    merge: (name) => (/^(paint|stripe)/.test(name) ? 'paint' : 'surfer'),
+    addDirt: () => {},
+  },
 };
 
 function toEnvironment(renderer, studio, blur) {

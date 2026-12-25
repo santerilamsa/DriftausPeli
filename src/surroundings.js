@@ -100,7 +100,7 @@ export function createSurroundings(renderer, scene) {
       while (targets.length < count) addTarget();
       places = Array.from({ length: count }, (_, i) => {
         const { x, y, z } = samples[Math.round((i / count) * samples.length)].position;
-        return new THREE.Vector3(x, y + EYE, z);
+        return new THREE.Vector3(x, y + (track.room?.eye ?? EYE), z);
       });
       captured = 0;
     },
