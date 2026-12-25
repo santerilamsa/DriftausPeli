@@ -64,7 +64,7 @@ export function planBuildings(samples, tunnel, random, streets = [], square = nu
         if (square && Math.hypot(px - square.x, pz - square.z) < square.radius + 1) return false;
       }
     }
-    return placed.every((other) => Math.hypot(other.x - x, other.z - z) > 60 || !overlaps(building, other));
+    return placed.every((other) => Math.abs(other.x - x) > 60 || Math.abs(other.z - z) > 60 || Math.hypot(other.x - x, other.z - z) > 60 || !overlaps(building, other));
   };
 
   /** Talorivi linjan molemmin puolin, julkisivut etäisyydellä front keskilinjasta. */

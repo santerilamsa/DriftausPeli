@@ -51,19 +51,27 @@ function createLocator(samples) {
   const cell = 12;
   const key = (column, row) => column * 65536 + row;
   const grid = new Map();
+  const xs = Float64Array.from(samples, ({ position }) => position.x);
+  const zs = Float64Array.from(samples, ({ position }) => position.z);
   samples.forEach(({ position: { x, z } }, i) => {
     const at = key(Math.floor(x / cell), Math.floor(z / cell));
     if (!grid.has(at)) grid.set(at, []);
     grid.get(at).push(i);
   });
   return (x, z, limit) => {
-    let [index, best] = [-1, limit * limit];
-    for (let column = Math.floor((x - limit) / cell); column <= Math.floor((x + limit) / cell); column++) {
-      for (let row = Math.floor((z - limit) / cell); row <= Math.floor((z + limit) / cell); row++) {
-        for (const i of grid.get(key(column, row)) ?? []) {
-          const { position } = samples[i];
-          const distance = (position.x - x) ** 2 + (position.z - z) ** 2;
-          if (distance < best) [index, best] = [i, distance];
+    let index = -1;
+    let best = limit * limit;
+    const lastColumn = Math.floor((x + limit) / cell);
+    const lastRow = Math.floor((z + limit) / cell);
+    for (let column = Math.floor((x - limit) / cell); column <= lastColumn; column++) {
+      for (let row = Math.floor((z - limit) / cell); row <= lastRow; row++) {
+        const near = grid.get(key(column, row));
+        if (!near) continue;
+        for (let n = 0; n < near.length; n++) {
+          const distance = (xs[near[n]] - x) ** 2 + (zs[near[n]] - z) ** 2;
+          if (distance >= best) continue;
+          index = near[n];
+          best = distance;
         }
       }
     }

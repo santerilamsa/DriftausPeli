@@ -164,18 +164,23 @@ function shadeDeck(layer, boxes, floorAt, ux, uz, fall) {
     const size = Math.hypot(width, length) / 2 + 1;
     const [mx, mz] = [x - (ux * deepest) / 2, z - (uz * deepest) / 2];
     layer.around(mx, mz, size + deepest / 2, (at, px, pz) => {
-      const [qx, qz] = [px - x, pz - z];
+      const qx = px - x;
+      const qz = pz - z;
       const rise = top - ground[at];
       if (rise <= 0) return;
       const far = rise / fall;
-      const [u, v] = [qx * cos - qz * sin, qx * sin + qz * cos];
-      let [enter, leave] = [-Infinity, Infinity];
-      for (const [place, way, half] of [[u, du, width / 2 + 0.1], [v, dv, length / 2 + 0.1]]) {
+      let enter = -Infinity;
+      let leave = Infinity;
+      for (let axis = 0; axis < 2; axis++) {
+        const place = axis ? qx * sin + qz * cos : qx * cos - qz * sin;
+        const way = axis ? dv : du;
+        const half = (axis ? length : width) / 2 + 0.1;
         if (Math.abs(way) < 1e-5) {
           if (Math.abs(place) > half) return;
           continue;
         }
-        const [a, b] = [(-half - place) / way, (half - place) / way];
+        const a = (-half - place) / way;
+        const b = (half - place) / way;
         enter = Math.max(enter, Math.min(a, b));
         leave = Math.min(leave, Math.max(a, b));
       }
@@ -208,7 +213,8 @@ export function bakeParking(track, plan, { sun = null, lit = true, boxes = [] } 
         const rise = y - (layer === deck ? floorAt(px, pz) : 0);
         if (rise < 0.3) return;
         let light = 0;
-        for (const { ax, az, open } of ends) {
+        for (let n = 0; n < ends.length; n++) {
+          const { ax, az, open } = ends[n];
           const d2 = (px - ax) ** 2 + (pz - az) ** 2 + rise * rise;
           const fade = 1 - (d2 / TUBE.reach ** 2) ** 2;
           if (fade <= 0) continue;

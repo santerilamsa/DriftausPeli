@@ -61,7 +61,7 @@ export function planQuarry(track) {
   const random = createRandom(61);
   const index = (place) => Math.round(place * count) % count;
   const taken = [];
-  const clear = (x, z, space) => taken.every((spot) => Math.hypot(spot.x - x, spot.z - z) > space + spot.space);
+  const clear = (x, z, space) => taken.every((spot) => Math.abs(spot.x - x) > space + spot.space || Math.hypot(spot.x - x, spot.z - z) > space + spot.space);
   /** Mahtuuko paikka teiden väliin, kun vallin taakse jää vielä gap metriä. */
   const offRoad = (x, z, space, gap = 5) => !locate(x, z, space + gap + 9.8);
 
@@ -113,7 +113,8 @@ export function planQuarry(track) {
   const heapAt = (x, z) => {
     let top = 0;
     for (const heap of heaps) {
-      const [dx, dz] = [x - heap.x, z - heap.z];
+      const dx = x - heap.x;
+      const dz = z - heap.z;
       if (Math.abs(dx) > heap.radius + heap.long + 2 || Math.abs(dz) > heap.radius + heap.long + 2) continue;
       const [sin, cos] = [Math.sin(heap.turn), Math.cos(heap.turn)];
       const height = heapHeight(heap, dx * cos - dz * sin, dx * sin + dz * cos);

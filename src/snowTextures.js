@@ -5,13 +5,20 @@ import { createRandom } from './random.js';
 function layer(random, columns, rows) {
   const grid = Float32Array.from({ length: columns * rows }, random);
   return (x, y) => {
-    const [u, v] = [((x % 1) + 1) % 1 * columns, ((y % 1) + 1) % 1 * rows];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [a, b] = [u - i, v - j];
-    const [fx, fy] = [a * a * (3 - 2 * a), b * b * (3 - 2 * b)];
-    const [i1, j1] = [(i + 1) % columns, (j + 1) % rows];
-    const top = grid[(j % rows) * columns + (i % columns)] * (1 - fx) + grid[(j % rows) * columns + i1] * fx;
-    const low = grid[j1 * columns + (i % columns)] * (1 - fx) + grid[j1 * columns + i1] * fx;
+    const u = ((x % 1) + 1) % 1 * columns;
+    const v = ((y % 1) + 1) % 1 * rows;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const a = u - i;
+    const b = v - j;
+    const fx = a * a * (3 - 2 * a);
+    const fy = b * b * (3 - 2 * b);
+    const i0 = i % columns;
+    const i1 = (i + 1) % columns;
+    const j0 = (j % rows) * columns;
+    const j1 = ((j + 1) % rows) * columns;
+    const top = grid[j0 + i0] * (1 - fx) + grid[j0 + i1] * fx;
+    const low = grid[j1 + i0] * (1 - fx) + grid[j1 + i1] * fx;
     return top * (1 - fy) + low * fy;
   };
 }

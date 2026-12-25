@@ -53,8 +53,11 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null, bo
   const read = (field, x, z) => {
     const u = Math.min(Math.max((x - left) / CELL, 0), cells - 1.001);
     const v = Math.min(Math.max((z - top) / CELL, 0), rows - 1.001);
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [fx, fz, at] = [u - i, v - j, j * cells + i];
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const fx = u - i;
+    const fz = v - j;
+    const at = j * cells + i;
     return (field[at] * (1 - fx) + field[at + 1] * fx) * (1 - fz) + (field[at + cells] * (1 - fx) + field[at + cells + 1] * fx) * fz;
   };
 
@@ -80,11 +83,20 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null, bo
   const size = Math.round(width / TEXEL);
   const data = new Uint8Array(size * size * 2);
   const filled = Math.min(Math.floor(((rows - 1) * CELL) / TEXEL), size);
-  for (let j = 0; j < filled; j++) {
-    for (let i = 0; i < size; i++) data[(j * size + i) * 2] = 255 * read(depth, left + (i + 0.5) * TEXEL, top + (j + 0.5) * TEXEL);
+  const rolling = depth.some((value) => value > 0); // tasaisella maalla ei ole omia varjoja
+  const share = CELL / TEXEL;
+  for (let j = 0; rolling && j < filled; j++) {
+    const row = Math.min(Math.floor((j + 0.5) / share), rows - 2) * cells;
+    for (let i = 0; i < size; i++) {
+      const cell = row + Math.min(Math.floor((i + 0.5) / share), cells - 2);
+      // Aurinkoisia ruutuja on eniten, ja ne ovat jo valmiiksi nollia.
+      if (depth[cell] === 0 && depth[cell + 1] === 0 && depth[cell + cells] === 0 && depth[cell + cells + 1] === 0) continue;
+      data[(j * size + i) * 2] = 255 * read(depth, left + (i + 0.5) * TEXEL, top + (j + 0.5) * TEXEL);
+    }
   }
   const mark = (x, z, amount, channel) => {
-    const [i, j] = [Math.floor((x - left) / TEXEL), Math.floor((z - top) / TEXEL)];
+    const i = Math.floor((x - left) / TEXEL);
+    const j = Math.floor((z - top) / TEXEL);
     if (i < 0 || j < 0 || i >= size || j >= filled) return;
     const at = (j * size + i) * 2 + channel;
     if (amount * 255 > data[at]) data[at] = amount * 255;
@@ -102,7 +114,15 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null, bo
       const blur = 0.3 + along * 0.022; // kauempana varjon reuna pehmenee
       const reach = half * spread + blur;
       const strength = Math.min(solid, (half * spread) / 0.3) * (1 - 0.35 * (along / LONGEST));
-      for (let side = -reach; side <= reach; side += STEP) mark(px - uz * side, pz + ux * side, strength * smooth(reach - Math.abs(side), 0, 2 * blur), 0);
+      for (let side = -reach; side <= reach; side += STEP) {
+        const i = Math.floor((px - uz * side - left) / TEXEL);
+        const j = Math.floor((pz + ux * side - top) / TEXEL);
+        if (i < 0 || j < 0 || i >= size || j >= filled) continue;
+        const at = (j * size + i) * 2;
+        if (strength * 255 <= data[at]) continue; // kohta on jo vähintään näin tummassa varjossa
+        const amount = strength * smooth(reach - Math.abs(side), 0, 2 * blur) * 255;
+        if (amount > data[at]) data[at] = amount;
+      }
     }
   }
 
@@ -116,21 +136,48 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null, bo
     const far = height / fall;
     const ends = [deep + 1, -deep - far - 2].flatMap((along) => [-across - 2, across + 2].map((side) => [x + ux * along - uz * side, z + uz * along + ux * side]));
     const [low, high] = [Math.min, Math.max].map((most) => [0, 1].map((axis) => Math.floor((most(...ends.map((end) => end[axis])) - [left, top][axis]) / TEXEL)));
+    // Vino varjo täyttää vain osan suorakulmiostaan, joten joka riviltä lasketaan pelkkä varjon kohta.
+    const widest = across + 0.22 + Math.max(far + 4, 0) * 0.018 + TEXEL;
+    const [near, last] = [deep + 1 + TEXEL, -deep - far - 4];
+    const [halfWide, halfLong] = [wide / 2, length / 2];
+    const [slantedU, slantedV] = [Math.abs(du) >= 1e-6, Math.abs(dv) >= 1e-6];
+    const solid = !bottom && !thin;
     for (let j = Math.max(low[1], 0); j <= Math.min(high[1], filled - 1); j++) {
-      for (let i = Math.max(low[0], 0); i <= Math.min(high[0], size - 1); i++) {
-        const [px, pz] = [left + (i + 0.5) * TEXEL - x, top + (j + 0.5) * TEXEL - z];
+      const pz = top + (j + 0.5) * TEXEL - z;
+      let [from, to] = [-Infinity, Infinity];
+      if (Math.abs(uz) > 1e-6) {
+        const [a, b] = [(pz * ux - widest) / uz, (pz * ux + widest) / uz];
+        [from, to] = [Math.min(a, b), Math.max(a, b)];
+      }
+      if (Math.abs(ux) > 1e-6) {
+        const [a, b] = [(last - pz * uz) / ux, (near - pz * uz) / ux];
+        [from, to] = [Math.max(from, Math.min(a, b)), Math.min(to, Math.max(a, b))];
+      }
+      const first = Math.max(low[0], 0, Math.floor((from + x - left) / TEXEL) - 1);
+      const end = Math.min(high[0], size - 1, Math.ceil((to + x - left) / TEXEL) + 1);
+      for (let i = first; i <= end; i++) {
+        const px = left + (i + 0.5) * TEXEL - x;
         const side = pz * ux - px * uz;
         const blur = 0.22 + Math.max(-(px * ux + pz * uz) - deep, 0) * 0.018; // kauempana varjon reuna pehmenee
         const rim = across - Math.abs(side);
         if (rim <= -blur) continue;
         // Säde aurinkoon: matkat, joilla se tulee rakenteen kohdalle ja poistuu siitä. Reunan ohi menevä siirretään reunaan.
         const shift = side - Math.sign(side) * Math.min(Math.abs(side), Math.max(across - 0.02, 0));
-        const [qx, qz] = [px + uz * shift, pz - ux * shift];
-        const [u, v] = [qx * cos - qz * sin, qx * sin + qz * cos];
-        let [enter, leave] = [-Infinity, Infinity];
-        for (const [at, way, half] of [[u, du, wide / 2], [v, dv, length / 2]]) {
-          if (Math.abs(way) < 1e-6) continue;
-          const [a, b] = [(-half - at) / way, (half - at) / way];
+        const qx = px + uz * shift;
+        const qz = pz - ux * shift;
+        let enter = -Infinity;
+        let leave = Infinity;
+        if (slantedU) {
+          const u = qx * cos - qz * sin;
+          const a = (-halfWide - u) / du;
+          const b = (halfWide - u) / du;
+          enter = Math.min(a, b);
+          leave = Math.max(a, b);
+        }
+        if (slantedV) {
+          const v = qx * sin + qz * cos;
+          const a = (-halfLong - v) / dv;
+          const b = (halfLong - v) / dv;
           enter = Math.max(enter, Math.min(a, b));
           leave = Math.min(leave, Math.max(a, b));
         }
@@ -139,7 +186,7 @@ export function paintSunShade(samples, casters, sun, heightAt, roofed = null, bo
         const blocked = Math.min(leave, far) - Math.max(enter, bottom / fall, 0);
         const amount = 255 * smooth(blocked, -blur, blur) * smooth(rim, -blur, blur);
         if (amount > data[at * 2]) data[at * 2] = amount;
-        if (bottom || thin || rim < 0) continue;
+        if (!solid || rim < 0) continue;
         const reach = (255 * (height - Math.max(enter, 0) * fall)) / TOP;
         if (reach > tops[at]) tops[at] = Math.min(reach, 255);
       }

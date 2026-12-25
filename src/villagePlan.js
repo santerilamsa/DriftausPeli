@@ -235,7 +235,7 @@ export function planVillage(track) {
   // ---- Metsä ----
   const loose = createRandom(65);
   const homes = houses.map(({ x, z, w, d }) => ({ x, z, room: Math.hypot(w, d) / 2 }));
-  const isFree = (x, z, room) => !inField(x, z, 2 + room) && homes.every((home) => Math.hypot(home.x - x, home.z - z) > home.room + room);
+  const isFree = (x, z, room) => !inField(x, z, 2 + room) && homes.every((home) => Math.abs(home.x - x) > home.room + room || Math.hypot(home.x - x, home.z - z) > home.room + room);
   /** Hiusneulojen väliin jää matalaa kasvillisuutta, jotta alempi tie ja kylän valot näkyvät. */
   const isOpen = (x, z) => (x > 60 && x < 214 && z > 40 && z < 262) || (z < 40 && x > -10 && x < 260) || (z > 86 && z < 180 && x > -128 && x < -10);
   const trees = [];
