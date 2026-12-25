@@ -162,7 +162,12 @@ test('kiitoradan valorivit ovat oikean värisiä ja jatkuvat kynnykseltä pääh
   for (const side of [-1, 1]) {
     const xs = rows.filter(({ z }) => Math.sign(z) === side).map(({ x }) => x).sort((a, b) => a - b);
     assert.ok(xs.at(-1) >= RUNWAY.threshold - 1 && xs[0] < RUNWAY.west + 16);
-    xs.slice(1).forEach((x, n) => assert.ok(x - xs[n] < 16));
+    // Vain radan kohdalta puuttuu valo: sen läpi ajettaisiin.
+    const onRoad = (x) => {
+      const near = nearestSample(samples, x, side * (RUNWAY.half + 1.2), 0, count);
+      return Math.hypot(samples[near].position.x - x, samples[near].position.z - side * (RUNWAY.half + 1.2)) < room.edgeAt(1, near) + 1;
+    };
+    xs.slice(1).forEach((x, n) => assert.ok(x - xs[n] < 16 || onRoad(xs[n] + 15), `aukko kohdassa ${xs[n]}`));
   }
   const colors = new Set(plan.lights.map(({ color }) => color));
   assert.ok(colors.size >= 6, 'keltainen, valkoinen, sininen, vihreä ja punainen');
@@ -175,6 +180,14 @@ test('kiitoradan valorivit ovat oikean värisiä ja jatkuvat kynnykseltä pääh
       assert.ok(markers.some((light) => Math.hypot(light.x - x, light.z - z) < 4.5), `${i}/${side}`);
     }
   });
+});
+
+test('radalla ei ole valaisimia, joiden läpi auto ajaisi', () => {
+  for (const { x, z, body } of plan.lights.filter((light) => ['edge', 'taxi', 'papi', 'raised'].includes(light.body))) {
+    const i = nearestSample(samples, x, z, 0, count);
+    const { position } = samples[i];
+    assert.ok(Math.hypot(position.x - x, position.z - z) > room.edgeAt(1, i), `${body} kohdassa ${x}, ${z}`);
+  }
 });
 
 test('valojen valo piirretään karttaan vain yöllä', () => {

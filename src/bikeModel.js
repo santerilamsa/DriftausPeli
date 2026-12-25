@@ -9,6 +9,7 @@ const WHEEL = 0.345; // etupyörän säde (m)
 const MAX_STEP = 1 / 120;
 const FALL = 24; // 1/s²; kuinka nopeasti keula putoaa
 const RISE = 13;
+const EDGE = { from: 5, rise: 4 }; // m keskilinjasta ja m/s: reunan valli ei ole hyppyri, joten sen yli ajava pyörä ei lennä korkealle
 const POWER_LIFT = 0.11; // rad; kaasu keventää keulaa hiljaisessa vauhdissa
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -85,6 +86,7 @@ export function updateBike(bike, controls, dt, ground) {
   // Takarenkaalla ohjaus on kevyttä, eikä käsijarru silloin heilauta perää.
   const steer = controls.steer * (1 - 0.35 * smooth(bike.wheelie, 0.2, 0.55));
   updateRide(bike, { ...controls, steer, handbrake: lifting ? 0 : controls.handbrake }, dt, ground);
+  if ((air === 0 || bike.flights > flights) && bike.air > 0 && ground.placeAt && Math.abs(ground.placeAt(bike).u) > EDGE.from) bike.rise = Math.min(bike.rise, EDGE.rise);
 
   let hit = 0;
   if (bike.flights > flights) {

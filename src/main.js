@@ -336,6 +336,7 @@ function showTrack(id, time) {
   const [oldLevel, oldTime] = [level, currentTime()];
   level = LEVELS.find((candidate) => candidate.id === id);
   roomTime = time;
+  menu.selectLevel(id);
   if (level !== oldLevel || time !== oldTime) loadLevel();
   else if (loader.ready) online.setLoaded(id, time);
 }

@@ -128,7 +128,7 @@ function planLights({ samples, room }, edges, random) {
   // Kiitoradan reunat, keskilinja ja kosketuskohdan juovat
   for (let x = threshold; x > west; x -= 15) {
     const color = x < west + 200 ? AMBER : WARM;
-    for (const side of [-1, 1]) add(x, side * (half + 1.2), { color, size: 2.5, power: 1.3, pool: 6.5, body: 'edge' });
+    for (const side of [-1, 1]) if (!onTrack(x, side * (half + 1.2))) add(x, side * (half + 1.2), { color, size: 2.5, power: 1.3, pool: 6.5, body: 'edge' });
   }
   for (let x = threshold - 8; x > west + 4; x -= 11) add(x, 0, { y: 0.09, color: x < west + 150 ? RED : WHITE, size: 1.25, power: 1.1, pool: 2.6, body: 'inset' });
   for (let x = threshold - 24; x > threshold - 420; x -= 15) {
@@ -137,7 +137,7 @@ function planLights({ samples, room }, edges, random) {
   // Kynnys on lähestyjälle vihreä ja kiitoradan pää punainen.
   for (let z = -half; z <= half; z += 2.5) {
     if (Math.abs(z) > 0.1) add(threshold + 3, z, { y: 0.1, color: GREEN, size: 1.15, pool: 3, body: 'inset' });
-    add(west - 2, z, { color: RED, size: 1.6, power: 1.2, pool: 3, body: 'edge' });
+    if (!onTrack(west - 2, z)) add(west - 2, z, { color: RED, size: 1.6, power: 1.2, pool: 3, body: 'edge' });
   }
   for (const side of [-1, 1]) for (let n = 0; n < 5; n++) add(threshold + 3, side * (half + 3 + n * 2.4), { color: GREEN, size: 1.6, pool: 3, body: 'edge' });
   // Lähestymisvalot: kentän ulkopuolella telineiden päällä, päällysteellä upotettuina
