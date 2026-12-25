@@ -53,10 +53,11 @@ function surfaceOf({ surfaces: { base, soft, slick } }, { powder, ice }) {
 function wantedSlip(ride, { steer, handbrake, brake }, surface, speed) {
   const { slide } = ride.handling;
   const loose = smooth(speed, ...(slide.from ?? SLIDING)) * surface.loose;
-  const power = Math.max(ride.throttle * slide.power, handbrake * slide.flick, brake * slide.brake, slide.coast);
+  const held = slide.hold && ride.throttle > 0.5 && -steer * ride.driftAngle > 0.45 ? slide.hold : 0; // sama suunta, luisu jo päällä
+  const power = Math.max(ride.throttle * slide.power, held, handbrake * slide.flick, brake * slide.brake, slide.coast);
   const angle = -steer * slide.angle * power * loose;
   // Kaasu ilman ohjausta pitää alkaneen luisun hetken yllä, joten seuraavaan mutkaan voi heilauttaa.
-  const hold = Math.abs(steer) < 0.15 ? ride.driftAngle * 0.55 * ride.throttle * loose : 0;
+  const hold = Math.abs(steer) < 0.15 ? ride.driftAngle * (slide.keep ?? 0.55) * ride.throttle * loose : 0;
   return angle + hold;
 }
 
@@ -78,12 +79,14 @@ function step(ride, controls, ground, dt) {
     // Ilmassa suunta ei muutu: vain runkoa voi kääntää hieman painolla.
     ride.yawRate += (steer * spec.airYaw - ride.yawRate) * ease(3, dt);
     along = -0.004 * speed * speed;
+    if (spec.airTurn && ride.speed > CRAWL) across = steer * spec.airTurn;
     ride.wheelspin += (throttle * 0.6 - ride.wheelspin) * ease(6, dt);
   } else {
     const grip = 1 - 0.45 * smooth(ride.stumble, 0, STUMBLE);
     const push = spec.engine * ride.throttle * Math.max(1 - (Math.max(ride.speed, 0) / spec.topSpeed) ** 2, 0);
     const traction = surface.drive * grip;
-    const drive = Math.min(push, traction);
+    const turning = spec.share ? 1 - spec.share * Math.min(Math.abs(ride.roll) / surface.bite, 1) ** 2 : 1;
+    const drive = Math.min(push, traction) * turning;
     const spinning = clamp((push - drive) / 4 + ride.throttle * smooth(12 - speed, 0, 12) * 0.5 + ride.throttle * Math.abs(ride.driftAngle) * 0.8, 0, 1);
     ride.wheelspin += (spinning - ride.wheelspin) * ease(8, dt);
     const resist = surface.drag + surface.speedDrag * speed + 0.0022 * speed * speed;

@@ -25,7 +25,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  *   model   { create(place, spec), update(ride, controls, dt, ground) }: oma ajomalli, jos yhteinen (rideModel.js) ei riitä
  *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
  *   drive   { create(spec), update(engine, vehicle, input, dt) }: kierrokset äänelle
- *   camera  poikkeamat ajokamerasta (chaseCamera.js), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
+ *   camera  poikkeamat ajokamerasta (chaseCamera.js); steady tasaa kumpujen nyökkimisen (1/s), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
  *   rolling ajoneuvo ei pysähdy maalin jälkeen vaan liukuu eteenpäin
  *   extras  ajomallin omat kentät, jotka tallennetaan uusintaan (recording.js)
  */
@@ -52,9 +52,9 @@ export const RIDES = [
     spec: BIKE,
     sound: 'motocross',
     model: { create: createBike, update: updateBike },
-    ground: { heightAt: earthHeight, surfaceAt: motoSurface, rutAt, soft: LANE.soft, hard: LANE.hard, guide: 2.6, glance: 0.55 },
+    ground: { heightAt: earthHeight, surfaceAt: motoSurface, rutAt, soft: LANE.soft, hard: LANE.hard, guide: 1.5, glance: 0.75 },
     drive: { create: createDrivetrain, update: updateBikeDrive },
-    camera: { distance: 1.3, height: 0.35, lift: 0.35 },
+    camera: { distance: 0.9, height: 0.55, lift: 0.35, steady: 3.2 },
     jumps: true,
     extras: 'bike',
   },

@@ -27,7 +27,8 @@ export const MOTO_EARTH = {
 const SMOOTHING = 7; // näytepistettä; rata tasoittaa maaston pikkumuodot
 
 /** Radan puolikas leveys, reuna, josta pehmeä maa alkaa työntää takaisin, ja kohta, josta ei pääse läpi (m). */
-export const LANE = { half: 4.6, soft: 6.6, hard: 8.8, terrain: 14 };
+export const LANE = { half: 5.6, soft: 7.8, hard: 9.6, terrain: 15 };
+const WIDER = LANE.half - 4.6; // vallit ja urat on piirretty 4,6 metrin puolikkaalle
 
 /** Varikko sisäkentällä: keskipiste ja ulottuvuus (m). Maa on tallattu paljaaksi. */
 export const YARD = { x: 64, z: 28, wide: [44, 44] };
@@ -55,21 +56,19 @@ export function motoHeight(x, z) {
  */
 export const JUMPS = [
   { at: 217, kind: 'table', height: 2.1, up: 9, flat: 13, down: 15 },
-  { at: 366, kind: 'double', height: 1.9, up: 8, gap: 11, dip: 0.25, down: 13 },
-  { at: 412, kind: 'steps', height: 1.4, up: 7, flat: 6, rise: 5, top: 2.9, deck: 5, down: 17 },
-  { at: 551, kind: 'kicker', height: 1.2, up: 7, flat: 2, down: 14 },
+  { at: 360, kind: 'double', height: 1.9, up: 8, gap: 11, dip: 0.25, down: 13 },
+  { at: 402, kind: 'steps', height: 1.4, up: 7, flat: 6, rise: 5, top: 2.9, deck: 5, down: 17 },
+  { at: 557, kind: 'kicker', height: 1.2, up: 7, flat: 2, down: 14 },
   { at: 698, kind: 'kicker', height: 1.1, up: 7, flat: 3, down: 12 },
-  { at: 864, kind: 'kicker', height: 1.1, up: 7, flat: 2, down: 18 },
-  { at: 1124, kind: 'whoops', height: 0.62, up: 6, count: 10 },
+  { at: 872, kind: 'kicker', height: 1.1, up: 7, flat: 2, down: 18 },
+  { at: 1124, kind: 'whoops', height: 0.55, up: 6.4, count: 7 },
   // Rytmiosuus: matalia ja korkeita kumpuja vuorotellen
-  { at: 1273, kind: 'kicker', height: 0.95, up: 5, flat: 0.6, down: 6 },
-  { at: 1285, kind: 'kicker', height: 1.25, up: 5.6, flat: 0.8, down: 6.6 },
-  { at: 1298.4, kind: 'kicker', height: 0.95, up: 5, flat: 0.6, down: 6 },
-  { at: 1310.4, kind: 'kicker', height: 1.25, up: 5.6, flat: 0.8, down: 6.6 },
-  { at: 1323.8, kind: 'kicker', height: 0.95, up: 5, flat: 0.6, down: 6 },
-  { at: 1335.8, kind: 'kicker', height: 1.25, up: 5.6, flat: 0.8, down: 8 },
+  { at: 1282, kind: 'kicker', height: 0.8, up: 5.4, flat: 0.8, down: 6.6 },
+  { at: 1295, kind: 'kicker', height: 1.05, up: 6, flat: 1, down: 7 },
+  { at: 1309.2, kind: 'kicker', height: 0.8, up: 5.4, flat: 0.8, down: 6.6 },
+  { at: 1322.2, kind: 'kicker', height: 1.05, up: 6, flat: 1, down: 9 },
   // Maalihyppy
-  { at: 1411, kind: 'table', height: 2.4, up: 10, flat: 15, down: 18 },
+  { at: 1416, kind: 'table', height: 2.4, up: 10, flat: 15, down: 18 },
 ];
 
 /** Osuudet, joilla on oma maansa: syvä hiekka ja kasteltu savi (m lähdöstä). */
@@ -109,7 +108,7 @@ export function layOnMoto(track) {
 
 /** Vallin muoto: kovera seinä, jonka harja on radan reunan ulkopuolella. */
 function bermHeight(u, berm) {
-  const out = u * Math.sign(berm);
+  const out = u * Math.sign(berm) - WIDER;
   if (out <= 0.6) return 0;
   const wall = clamp((out - 0.6) / 5.4, 0, 1);
   return Math.abs(berm) * (wall ** 2 * (1 - 0.16 * smooth(out, 5.2, 6))) * (1 - smooth(out, 6.3, 10.2));
@@ -150,7 +149,7 @@ export function rutAt(u, { along, berm }, { worn = 0.3, sand = 0 }) {
   let depth = 0;
   RUTS.forEach(([middle, wide, share], n) => {
     const wander = 0.32 * Math.sin(along * 0.047 * (1 + n * 0.13) + n * 2.1) + 0.16 * Math.sin(along * 0.139 + n * 4.3);
-    const off = (u - middle * (1 - 0.35 * Math.abs(pull)) - wander - pull * 1.5) / (wide * (1 + 0.5 * sand));
+    const off = (u - middle * (LANE.half / 4.6) * (1 - 0.35 * Math.abs(pull)) - wander - pull * 1.5) / (wide * (1 + 0.5 * sand));
     if (Math.abs(off) > 3) return;
     const alive = 0.55 + 0.45 * Math.sin(along * 0.083 + n * 1.7); // ura syvenee ja katoaa välillä
     depth += share * alive * (Math.exp(-off * off * 1.1) - 0.42 * Math.exp(-((Math.abs(off) - 1.75) ** 2) * 2.6));

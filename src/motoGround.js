@@ -7,12 +7,12 @@ import { stationAt } from './elevation.js';
 import { createTerrainGrid, piece } from './rideTerrain.js';
 
 /** Radan poikkileikkaus (m). Lähellä urat ovat oikeaa geometriaa, joten pisteitä on tiheässä. */
-const OUTER = [5.6, 6.1, 6.7, 7.4, 8.2, 9.1, 10.1, 11.2, 12.4, 13.8, 15.4, 17.2, 19.4, 21.6];
-const INNER = 5.2;
+const OUTER = [6.6, 7.1, 7.7, 8.4, 9.2, 10.1, 11, 11.9, 12.9, 13.8, 15.4, 17.2, 19.4, 21.6];
+const INNER = 6.24;
 const DENSE = 0.26; // m
 const mirror = (columns) => [...columns.slice(1).reverse().map((u) => -u), ...columns];
 const NEAR_PROFILE = mirror([...Array.from({ length: Math.round(INNER / DENSE) + 1 }, (_, i) => i * DENSE), ...OUTER]);
-const FAR_PROFILE = mirror([0, 0.9, 1.8, 2.7, 3.6, 4.4, ...OUTER]);
+const FAR_PROFILE = mirror([0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4, ...OUTER]);
 const ROWS = 2; // tarkan pinnan riviä näytepistettä kohti
 const PIECE = 24; // näytepistettä yhdessä piirtokutsussa
 const NEAR = 32; // m; kauempana urat näkyvät vain sävyinä
@@ -69,7 +69,7 @@ function createStrip({ samples, length }, profile, rows, coarse = null) {
       position.set([x, y, z], v * 3);
       trail.set([u, line * stretch], v * 2);
       way.set([rx, rz], v * 2);
-      soil.set([sand * (1 - smooth(away, 7, 11)), wet * (1 - smooth(away, 5, 8)), Math.max(Math.min(-dig / RUT, 1), -1), turfAt(x, z, away)], v * 4);
+      soil.set([sand * (1 - smooth(away, 8, 12)), wet * (1 - smooth(away, 6, 9)), Math.max(Math.min(-dig / RUT, 1), -1), turfAt(x, z, away)], v * 4);
     }
   }
   const quads = (from, to) => {
