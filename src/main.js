@@ -16,7 +16,9 @@ import { guardFrames } from './frameGuard.js';
 import { createGuest } from './guest.js';
 import { createHeadlights } from './headlights.js';
 import { createHud } from './hud.js';
+import { createTouchControls } from './touchControls.js';
 import { createTrickKeys } from './trickKeys.js';
+import { createTurnWatch, goLandscape, isHandheld } from './landscape.js';
 import { createLampLighting } from './lampLight.js';
 import { LEVELS } from './levels.js';
 import { createLoader } from './loader.js';
@@ -25,7 +27,7 @@ import { createMultiplayer } from './multiplayer.js';
 import { createOpponents } from './opponents.js';
 import { createPebbles } from './pebbles.js';
 import { createProgress } from './progress.js';
-import { QUALITY } from './quality.js';
+import { qualityOf } from './quality.js';
 import { createRace } from './race.js';
 import { resultOf } from './results.js';
 import { createPlayback, createRecorder } from './recording.js';
@@ -50,7 +52,8 @@ import { createWorld } from './world.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const settings = createSettings();
-const quality = () => QUALITY[settings.get().graphics];
+const handheld = isHandheld();
+const quality = () => qualityOf(settings.get().graphics, handheld);
 let adjustResolution;
 /** Pelaajan valitsema tarkkuus ja yksityiskohtien piirtoetäisyys. */
 function applyQuality() {
@@ -322,11 +325,36 @@ function setMode(next) {
   controls.setEnabled(mode === 'driving');
   sound.setPlaying(isMoving());
   hud.setVisible(mode === 'driving', world.day);
-  trickKeys.setVisible(mode === 'driving', driver.ride, world.day);
+  showKeys();
+  menu.setTurn(false);
   const together = online.isOpen();
   menu.show({ menu: together ? 'room' : 'main', paused: 'pause', finished: together ? 'room' : 'result', driving: null, replay: null }[mode], {
     level: level.id, car: carId, time: timeChoice.get(), direction: directionChoice.get(), gamepad: controls.usingPad(), online: online.racing(),
   });
+}
+
+/** Kosketusohjauksen painikkeet tai temppunapit, sen mukaan millä ajetaan. */
+function showKeys() {
+  const touch = controls.usingTouch();
+  touchControls.setVisible(mode === 'driving' && touch, driver.ride, world.day);
+  trickKeys.setVisible(mode === 'driving' && !touch, driver.ride, world.day);
+}
+
+let shownTouch = null;
+/** Ohjaustavan ja puhelimen asennon muutokset, kerran kuvassa. */
+function followDevice() {
+  const touch = controls.usingTouch();
+  if (touch !== shownTouch) {
+    shownTouch = touch;
+    menu.setTouch(touch);
+    showKeys();
+  }
+  const turn = watchTurn(mode);
+  if (turn) {
+    setMode(turn === 'pause' ? 'paused' : 'driving');
+    menu.setTurn(turn === 'pause');
+  }
+  touchControls.draw();
 }
 
 function selectLevel(id) {
@@ -473,7 +501,7 @@ function startReplay() {
   rivalReplays = rivals ? rivalRecorders.map((other) => other.take()).filter(Boolean).map((taken) => createPlayback(taken, vehicle.handling)) : [];
   showFrom(replay.vehicle);
   setMode('replay');
-  replayHint.show(controls.usingPad());
+  replayHint.show(controls.usingPad(), controls.usingTouch());
   previous = performance.now(); // kuvien suunnitteluun kulunut aika ei kuulu uusintaan
 }
 
@@ -530,6 +558,12 @@ function leaveRoom() {
   else if (drivenLevel().reverse && loader.ready) restart();
 }
 
+const pause = () => {
+  if (mode === 'driving') setMode('paused');
+};
+const touchControls = createTouchControls(pause);
+const upright = window.matchMedia('(orientation: portrait)');
+const watchTurn = createTurnWatch(() => controls.usingTouch() && upright.matches);
 const controls = createControls({
   onReset() {
     if (!online.racing()) restart();
@@ -553,10 +587,8 @@ const controls = createControls({
     if (mode === 'finished' && performance.now() - finishedAt < RESULT_DELAY) return;
     menu.navigate(action);
   },
-  onPadLost() {
-    if (mode === 'driving') setMode('paused');
-  },
-});
+  onPadLost: pause,
+}, undefined, touchControls, handheld);
 controls.configure(settings.get());
 const progress = createProgress();
 // Muuttujat luetellaan yksitellen: koko import.meta.env veisi pelin koodiin myös Vercelin omat julkaisutiedot.
@@ -629,7 +661,10 @@ const menu = createMenu({
   onSelectCar: selectCar,
   onSettings: applySettings,
   onRoom: () => online.open(carId),
-  onPlay: play,
+  onPlay() {
+    if (controls.usingTouch()) goLandscape();
+    play();
+  },
   onResume: () => setMode('driving'),
   onRestart: play,
   onReplay: startReplay,
@@ -646,11 +681,17 @@ setTimeout(account.sync, 1500);
 window.addEventListener('online', account.sync);
 // Ikkunasta poistuminen pysäyttää pelin.
 window.addEventListener('blur', () => {
-  if (mode === 'driving') setMode('paused');
+  if (!controls.usingTouch()) pause(); // puhelimella koko näytön avaus voi viedä kohdistuksen hetkeksi
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+renderer.domElement.addEventListener('click', () => {
+  if (mode === 'replay' && controls.usingTouch()) endReplay();
 });
 // Esc sulkee koko näytön, eikä selain kerro painalluksesta pelille.
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && mode === 'driving') setMode('paused');
+  if (!document.fullscreenElement) pause();
 });
 
 renderer.domElement.addEventListener('webglcontextlost', () => {
@@ -773,10 +814,12 @@ function crash() {
   screen?.show('crash');
 }
 const poll = guardFrames(controls.poll, crash);
+const follow = guardFrames(followDevice, crash);
 const draw = guardFrames(drawFrame, crash);
 loader.refresh();
 renderer.setAnimationLoop((now) => {
   poll();
+  follow();
   draw(now);
 });
 

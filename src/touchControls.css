@@ -1,0 +1,107 @@
+/* Kosketusohjaus. Kaikki on himmeää, kunnes siihen koskee, jotta tie näkyy. */
+.touch-controls {
+  --ring: rgb(241 242 241 / 0.6);
+  --size: clamp(4.2rem, 21vmin, 7rem);
+  position: fixed;
+  inset: 0;
+  color: #f1f2f1;
+  font: 600 clamp(12px, 3.3vmin, 17px) / 1 Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif;
+  text-shadow: 0 0 3px rgb(2 9 14 / 0.9);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.touch-controls[hidden] {
+  display: none;
+}
+.touch-steer {
+  position: absolute;
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  left: calc(env(safe-area-inset-left) + 1.8rem);
+  width: 11rem;
+  height: 3.6rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ring);
+  border-radius: 1.8rem;
+  background: rgb(21 26 30 / 0.3);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.touch-steer svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  opacity: 0.75;
+}
+.touch-steer i {
+  grid-area: 1 / 1;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 50%;
+  background: rgb(232 229 220 / 0.55);
+}
+.touch-steer.on {
+  opacity: 0.85;
+}
+.touch-steer.on i {
+  background: #e8e5dc;
+}
+.touch-buttons {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 1.4rem);
+  bottom: max(1.2rem, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template: 'flip handbrake' 'brake throttle' / var(--size) var(--size);
+  grid-auto-rows: var(--size);
+  gap: 0.5rem;
+  pointer-events: none;
+}
+.touch-buttons span {
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--ring);
+  border-radius: 50%;
+  background: rgb(21 26 30 / 0.42);
+  opacity: 0.8;
+}
+.touch-buttons [data-input='throttle'] { grid-area: throttle; }
+.touch-buttons [data-input='brake'] { grid-area: brake; }
+.touch-buttons [data-input='handbrake'] { grid-area: handbrake; }
+.touch-buttons [data-input='flip'] { grid-area: flip; }
+.touch-buttons .on {
+  background: #e8e5dc;
+  color: #15181b;
+  opacity: 0.95;
+  text-shadow: none;
+}
+/* Vaalealla lumella ja hiekalla tarvitaan tummempi pohja. */
+.touch-controls.day :is(.touch-steer, .touch-buttons span:not(.on), .touch-pause) {
+  background: rgb(21 26 30 / 0.56);
+}
+.touch-pause {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  right: calc(env(safe-area-inset-right) + 1.4rem);
+  width: 3rem;
+  height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(21 26 30 / 0.42);
+  touch-action: none;
+}
+.touch-pause i {
+  width: 0.28rem;
+  height: 1.1rem;
+  background: #f1f2f1;
+}

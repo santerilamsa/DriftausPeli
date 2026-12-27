@@ -4,6 +4,8 @@ Selaimessa pyörivä 3D-driftauspeli: kuusitoista yöllistä kenttää, katuvalo
 Kolmellatoista kentällä ajetaan autolla, Tunturissa moottorikelkalla, Motocrossradalla motocrosspyörällä ja Riutassa surffilaudalla.
 Tehty Three.js:llä ja Vitellä.
 
+Peliä voi pelata näppäimistöllä, peliohjaimella ja puhelimella. Puhelimella ajetaan vaakanäytöllä kosketusnapeilla, ja pelin voi lisätä aloitusnäyttöön.
+
 https://driftaus-peli.vercel.app/
 
 

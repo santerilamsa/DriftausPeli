@@ -31,8 +31,8 @@ export function createReplayHint() {
   hint.hidden = true;
   document.body.append(hint);
   return {
-    show(usingPad) {
-      hint.textContent = usingPad ? '○ lopettaa uusinnan' : 'Esc lopettaa uusinnan';
+    show(usingPad, usingTouch) {
+      hint.textContent = usingTouch ? 'Lopeta uusinta napauttamalla' : usingPad ? '○ lopettaa uusinnan' : 'Esc lopettaa uusinnan';
       hint.hidden = false;
     },
     hide() {

@@ -42,7 +42,7 @@ export function createSettingsView(settings, onChange, screen = browserScreen) {
       ${slider('engine', 'Moottori', 100)}
       ${slider('effects', 'Renkaat ja ympäristö', 100)}
     </section>
-    <section>
+    <section class="key-settings">
       <h3>Näppäimet</h3>
       <div class="key-list">${KEY_ACTIONS.map(([action, name]) => `
         <div class="key-row" role="group" aria-label="${name}"><span>${name}</span>${Array.from({ length: SLOTS }, (_, slot) =>
@@ -55,7 +55,7 @@ export function createSettingsView(settings, onChange, screen = browserScreen) {
       <h3>Cross</h3>
       ${chips('rivals', 'Vastustajat', CHOICES)}
     </section>
-    <section>
+    <section class="pad-settings">
       <h3>Ohjain</h3>
       ${chips('rumble', 'Tärinä', CHOICES)}
       ${slider('deadZone', 'Tatin kuollut alue', DEAD_ZONE.most * 100)}

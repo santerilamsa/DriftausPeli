@@ -9,7 +9,7 @@ import { keyName } from './keyBindings.js';
 import { goalText, medalCount, medalOf, medalText } from './medals.js';
 import { nextIndex } from './menuCursor.js';
 import { createTrack } from './road.js';
-import { rideOf } from './rides.js';
+import { hintOf, rideOf } from './rides.js';
 import { createRoomView } from './roomView.js';
 import { createSettingsView } from './settingsView.js';
 import { isTyping } from './typing.js';
@@ -102,6 +102,7 @@ export function createMenu({
     </form>
     <div class="menu-panel" data-view="pause" role="dialog" aria-label="Tauko">
       <h2>Tauko</h2>
+      <p class="turn" hidden>Käännä puhelin vaakaan, niin ajo jatkuu. Jos kuva ei käänny, poista puhelimen pystylukitus.</p>
       <p data-pause="room">Muut ajavat koko ajan. Autosi jarruttaa, kunnes jatkat.</p>
       <button class="primary" type="button" data-action="resume">Jatka</button>
       <button type="button" data-action="restart" data-pause="alone">Aloita alusta</button>
@@ -209,7 +210,7 @@ export function createMenu({
     for (const choice of root.querySelectorAll('.cars .choice')) choice.hidden = Boolean(ride);
     const hint = root.querySelector('.ride-hint');
     hint.hidden = !ride?.hint;
-    hint.textContent = (ride?.hint ?? '').replace('{flip}', keyName(settings.get().keys.flip.find(Boolean)));
+    hint.textContent = ride ? hintOf(ride, keyName(settings.get().keys.flip.find(Boolean)), touch) : '';
     const card = root.querySelector('.cars .ride');
     card.hidden = !ride;
     if (!ride) return;
@@ -231,6 +232,7 @@ export function createMenu({
   // Ohjaimen valinta piirretään omalla luokalla: selaimen :focus-visible ei näy hiiren jälkeen.
   let view = null;
   let signedIn = false;
+  let touch = false; // ohjataanko peliä sormella
   function setGamepad(value) {
     root.classList.toggle('gamepad', value);
   }
@@ -360,6 +362,19 @@ export function createMenu({
     /** Aja-painike kertoo, kun valittua kenttää vielä odotetaan. */
     setLoading(on) {
       form.querySelector('[type="submit"]').textContent = on ? 'Ladataan…' : 'Aja';
+    },
+
+    /** Ohjaustavan vaihtuessa ohjeet kertovat oikeista napeista. Kosketuksessa näppäinluettelot jäävät pois. */
+    setTouch(on) {
+      touch = on;
+      root.classList.toggle('touch', on);
+      showRide();
+    },
+
+    /** Tauko, joka johtuu pystyssä olevasta puhelimesta. */
+    setTurn(on) {
+      root.querySelector('.turn').hidden = !on;
+      root.querySelector('[data-action="resume"]').hidden = on;
     },
 
     /** Sulkee asetukset, jos ne ovat auki. Kertoo, olivatko ne. */

@@ -16,22 +16,27 @@ export function smoothSteering(current, key, { speed, handling }, dt) {
 }
 
 const DRIVING_ACTIONS = ['pause', 'reset'];
+const NO_TOUCH = { read: () => ({ throttle: 0, brake: 0, steer: 0, handbrake: 0, flip: 0, steering: false }), clear() {} };
 const MENU_ACTIONS = ['accept', 'back', 'pause', 'up', 'down', 'left', 'right'];
 
 /**
  * Näppäimistö ja peliohjain rinnakkain. onReset kutsutaan alkuun-näppäimestä ja kolmiosta, onMute äänet pois -näppäimestä,
  * onPause Escistä ja Optionsista, onMenu ohjaimen valikkotoiminnoista ja onPadLost ohjaimen irrotessa.
+ * touch on kosketusohjaus (touchControls.js), ja handheld kertoo, aloitetaanko sillä.
  */
-export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, pad = createGamepad()) {
+export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, pad = createGamepad(), touch = NO_TOUCH, handheld = false) {
   const pressed = new Set();
   let enabled = false;
   let keys = DEFAULT_KEYS;
   let steer = 0;
-  let usingPad = false; // viimeksi käytetty ohjain eikä näppäimistö
+  let device = handheld ? 'touch' : 'keys'; // viimeksi käytetty: 'keys', 'pad' tai 'touch'
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    usingPad = false;
-    if (isTyping(event)) return;
+    if (isTyping(event)) {
+      if (device === 'pad') device = 'keys'; // puhelimen ruutunäppäimistö ei vaihda kosketusta näppäimiin
+      return;
+    }
+    device = 'keys';
     if (!event.repeat) {
       if (event.code === 'Escape') onPause();
       if (keys.mute.includes(event.code)) onMute();
@@ -43,6 +48,9 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
     event.preventDefault();
     pressed.add(event.code);
   });
+  window.addEventListener('pointerdown', ({ pointerType }) => {
+    if (pointerType === 'touch') device = 'touch';
+  }, true);
   window.addEventListener('keyup', (event) => pressed.delete(event.code));
   // Näppäin ei saa jäädä pohjaan, kun ikkuna vaihtuu.
   window.addEventListener('blur', () => pressed.clear());
@@ -53,10 +61,12 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
       enabled = value;
       pressed.clear();
       steer = 0;
+      touch.clear();
       pad.blockHandbrake();
       if (!enabled) pad.stopRumble();
     },
-    usingPad: () => usingPad,
+    usingPad: () => device === 'pad',
+    usingTouch: () => device === 'touch',
     /** Pelaajan näppäimet (keyBindings.js) ja ohjaimen asetukset. */
     configure({ keys: chosen, rumble, deadZone }) {
       keys = chosen;
@@ -66,9 +76,9 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
     /** Lukee peliohjaimen. Kutsutaan kerran kuvassa myös valikoissa. */
     poll() {
       const { lost, pressed: actions } = pad.poll();
-      if (actions.size || Object.values(pad.read()).some(Boolean)) usingPad = true;
+      if (actions.size || Object.values(pad.read()).some(Boolean)) device = 'pad';
       if (lost) {
-        usingPad = false;
+        device = handheld ? 'touch' : 'keys';
         onPadLost();
         return;
       }
@@ -81,18 +91,21 @@ export function createControls({ onReset, onMute, onPause, onMenu, onPadLost }, 
     read(vehicle, dt) {
       steer = smoothSteering(steer, isDown('left') - isDown('right'), vehicle, dt);
       const analog = pad.read();
+      const finger = touch.read();
+      // Sormi ohjaa portaattomasti kuten tatti. Kun se nousee, pyörät suoristuvat pehmeästi.
+      if (finger.steering) steer = finger.steer;
       return {
-        throttle: Math.max(isDown('throttle'), analog.throttle),
-        brake: Math.max(isDown('brake'), analog.brake),
+        throttle: Math.max(isDown('throttle'), analog.throttle, finger.throttle),
+        brake: Math.max(isDown('brake'), analog.brake, finger.brake),
         // Tatti on jo portaaton, joten sitä ei pehmennetä.
         steer: analog.steer || steer,
-        handbrake: Math.max(isDown('handbrake'), analog.handbrake),
-        flip: Math.max(isDown('flip'), analog.flip ?? 0),
+        handbrake: Math.max(isDown('handbrake'), analog.handbrake, finger.handbrake),
+        flip: Math.max(isDown('flip'), analog.flip ?? 0, finger.flip),
       };
     },
     /** Tärinä vain sille, joka ajaa ohjaimella. */
     rumble(vehicle, dt) {
-      if (usingPad) pad.rumble(vehicle, dt);
+      if (device === 'pad') pad.rumble(vehicle, dt);
       else pad.stopRumble();
     },
   };
