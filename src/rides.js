@@ -22,7 +22,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  * tiedostonimi (public/models/<id>.glb), asentojen tekijä (rigs.js) ja jälkien ja hiukkasten tekijä (wakes.js).
  *
  *   category  kategorian nimi valikossa ja tulostaululla (categories.js)
- *   hint    ajo-ohje valikkoon; {flip} on voltin näppäin
+ *   hint    ajo-ohje valikkoon; {flip} ja {grab} korvataan käytössä olevan ohjaustavan napeilla (hintOf)
  *   spec    ajettavuus (rideModel.js), sound  moottorin tai muun äänen id (engines.js)
  *   model   { create(place, spec), update(ride, controls, dt, ground) }: oma ajomalli, jos yhteinen (rideModel.js) ei riitä
  *   ground  maan korkeus ja pinta (rideGround.js) tai { create(track) }, jos pinta liikkuu (surfGround.js)
@@ -30,6 +30,7 @@ import { createVehicle, updateVehicle } from './vehicle.js';
  *   camera  poikkeamat ajokamerasta (chaseCamera.js); steady tasaa kumpujen nyökkimisen (1/s), jumps  saako hypyistä ja tubes  putkesta pisteitä (race.js)
  *   rivals  kentällä on tietokoneen ohjaamia vastustajia (rivals.js), ja malli <id>-kevyt.glb on niitä varten
  *   tricks  ajon aikana ruudulla näkyvät temppunapit (trickButtons.js)
+ *   touch   kosketusohjauksen painikkeet [syöte, nimi] (touchControls.js), jos muut kuin autolla
  *   timed   ajetaan aikaa vastaan ilman driftipisteitä (race.js, results.js)
  *   slip    pienin luisukulma (rad), josta saa pisteitä (race.js)
  *   scoring oma laskutavan versio, jos pisteitä saa eri tavalla kuin muilla (records.js)
@@ -42,7 +43,7 @@ export const RIDES = [
     name: 'Moottorikelkka',
     category: 'Kelkka',
     description: 'Kaksitahtinen tunturikelkka',
-    hint: 'Hyppyreissä voi tehdä temppuja. Takavoltti: {flip} tai ohjaimen □ heti ponnistuksessa, myöhässä aloitettu jää kesken. Ohjaamalla ilmassa heität perän sivulle.',
+    hint: 'Hyppyreissä voi tehdä temppuja. Takavoltti: {flip} heti ponnistuksessa, myöhässä aloitettu jää kesken. Ohjaamalla ilmassa heität perän sivulle.',
     color: '#d9601a',
     spec: SLED,
     sound: 'kelkka',
@@ -52,6 +53,7 @@ export const RIDES = [
     drive: { create: createBeltDrive, update: updateBeltDrive },
     camera: { distance: 0.9, height: 0.5, lift: 0.35 },
     jumps: true,
+    touch: [['throttle', 'Kaasu'], ['brake', 'Jarru'], ['handbrake', 'Käsijarru'], ['flip', 'Voltti']],
   },
   {
     id: 'motocross',
@@ -75,7 +77,7 @@ export const RIDES = [
     name: 'Surffilauta',
     category: 'Surffi',
     description: 'Kolmen evän shortboard',
-    hint: 'Ohjaa vauhdilla aallon harjalle, niin ponnistat ilmaan. Ilmassa ohjaus pyörittää lautaa, ja käsijarrulla tai jarrulla tartut lautaan. Takavoltti: {flip} tai ohjaimen □. Vaihtelevat temput tuovat eniten pisteitä.',
+    hint: 'Ohjaa vauhdilla aallon harjalle, niin ponnistat ilmaan. Ilmassa ohjaus pyörittää lautaa, ja {grab} tartut lautaan. Takavoltti: {flip}. Vaihtelevat temput tuovat eniten pisteitä.',
     color: '#1f9fa6',
     spec: SURFBOARD,
     model: { create: createSurf, update: updateSurf },
@@ -85,6 +87,7 @@ export const RIDES = [
     jumps: true,
     tubes: true,
     tricks: [['rise', 'Harjalle ja ilmaan'], ['flip', 'Takavoltti'], ['spin', 'Pyörähdys'], ['toe', 'Indy-ote'], ['heel', 'Method-ote']],
+    touch: [['throttle', 'Vauhti'], ['brake', 'Method'], ['handbrake', 'Indy'], ['flip', 'Voltti']],
     slip: 0.5, // tavallinen kaarre ei ole luisu
     scoring: 2001,
     rolling: true,
@@ -93,6 +96,10 @@ export const RIDES = [
 ];
 
 export const rideOf = (id) => RIDES.find((ride) => ride.id === id) ?? null;
+/** Ajo-ohje valikkoon. flipKey on voltin näppäimen nimi. */
+export const hintOf = ({ hint = '' }, flipKey, touch = false) => hint
+  .replace('{flip}', touch ? 'Voltti-painike' : `${flipKey} tai ohjaimen □`)
+  .replace('{grab}', touch ? 'Indy- tai Method-painikkeella' : 'käsijarrulla tai jarrulla');
 /** Ajoneuvon ajettavuus id:n mukaan, oli se auto tai muu. */
 export const specOf = (id, grip) => rideOf(id)?.spec ?? handlingOf(id, grip);
 

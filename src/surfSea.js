@@ -277,7 +277,9 @@ export function createSurfSea(track, wave, theme, noise) {
   // Laudan vana: jokaiselle radan metrille kulkuaika, ikä, voimakkuus ja leveys
   const trailSize = 1024;
   const marks = new Float32Array(trailSize * 4);
-  const trail = new THREE.DataTexture(marks, trailSize, 1, THREE.RGBAFormat, THREE.FloatType);
+  // Puolikkaina liukulukuina, koska kaikki puhelimet eivät osaa pehmentää kokonaisia.
+  const packed = new Uint16Array(marks.length);
+  const trail = new THREE.DataTexture(packed, trailSize, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   trail.wrapS = THREE.RepeatWrapping;
   trail.magFilter = trail.minFilter = THREE.LinearFilter;
   trail.needsUpdate = true;
@@ -490,6 +492,7 @@ export function createSurfSea(track, wave, theme, noise) {
     update(dt, front) {
       uniforms.time.value = (uniforms.time.value + dt) % 3600;
       for (let i = 0; i < marks.length; i += 4) marks[i + 1] = Math.min(marks[i + 1] + dt, 30);
+      for (let i = 0; i < marks.length; i++) packed[i] = THREE.DataUtils.toHalfFloat(marks[i]);
       trail.needsUpdate = true;
       const all = drawn === null || Math.abs(wave.between(front - drawn)) > 6;
       reached = drawn === null ? front : reached + wave.between(front - drawn);

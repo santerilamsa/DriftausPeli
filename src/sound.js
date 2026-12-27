@@ -232,10 +232,10 @@ export function createSound() {
     else context.suspend();
   }
   document.addEventListener('visibilitychange', refresh);
-  // Ohjaimen nappi ei välttämättä riitä selaimelle, jolloin äänet alkavat ensimmäisestä näppäimestä tai napautuksesta.
-  for (const type of ['keydown', 'pointerdown']) {
+  // Ohjaimen nappi ei välttämättä riitä selaimelle, jolloin äänet alkavat ensimmäisestä näppäimestä tai napautuksesta. Kosketus kelpaa vasta sormen noustessa.
+  for (const type of ['keydown', 'pointerdown', 'pointerup']) {
     window.addEventListener(type, () => {
-      if (playing && context?.state === 'suspended') refresh();
+      if (playing && context && context.state !== 'running') refresh(); // iPhonessa tila voi olla myös interrupted
     });
   }
 
